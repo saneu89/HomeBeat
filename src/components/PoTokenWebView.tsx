@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { handlePoTokenMessage, PO_TOKEN_HTML, registerPoTokenWebView } from '@/services/youtube/poToken';
+import { handlePoTokenMessage, PO_TOKEN_HTML, registerPoTokenWebView } from '@/providers/youtube/poToken';
 
 const WEBVIEW_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';

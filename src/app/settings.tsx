@@ -1,19 +1,35 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PillButton } from '@/components/ui/PillButton';
+import { testSources } from '@/services/DiagnosticsService';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
 
 /**
- * Einstellungen (Zahnrad oben rechts). Phase 1: nur das Gerüst und die reine Anzeige
+ * Einstellungen (Zahnrad oben rechts). Bisher nur
  * „Über HomeBeat“. Alle Optionen aus Abschnitt 6 folgen in Phase 6 – mit echter Wirkung.
  */
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const version = Constants.expoConfig?.version ?? '–';
+  const [report, setReport] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  const runTest = async () => {
+    setTesting(true);
+    try {
+      setReport(await testSources());
+    } catch (e) {
+      setReport(`Quellentest fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setTesting(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -54,6 +70,22 @@ export default function SettingsScreen() {
                 <Text style={styles.rowLabel}>Version</Text>
                 <Text style={styles.rowValue}>{version}</Text>
               </View>
+            </View>
+            <View style={[styles.row, styles.rowBorder]}>
+              <Text style={styles.rowLabel}>Diagnose</Text>
+              <Text style={styles.rowDesc}>
+                Sucht bei jeder Quelle einen bekannten Song und probiert jeden Abrufweg einzeln (bei YouTube jeden Client-Typ).
+              </Text>
+              <View style={styles.buttonRow}>
+                <PillButton label={testing ? 'Teste Quellen …' : 'Quellen testen'} onPress={runTest} disabled={testing} />
+                {/* Android-Teilen-Menü bietet „Kopieren“; expo-clipboard bräuchte einen neuen Development Build. */}
+                <PillButton label="Bericht kopieren" onPress={() => report && Share.share({ message: report })} disabled={!report || testing} />
+              </View>
+              {report && (
+                <Text style={styles.report} selectable>
+                  {report}
+                </Text>
+              )}
             </View>
           </View>
         </View>
@@ -101,6 +133,8 @@ const styles = StyleSheet.create({
   rowLabel: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
   rowValue: { color: colors.accentTextSoft, fontSize: fonts.size.caption, fontWeight: fonts.weight.bold },
   rowDesc: { color: colors.textMuted, fontSize: 11.5, lineHeight: 16 },
+  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  report: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 15 },
   sourceList: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   sourceChip: {
     fontSize: fonts.size.sm,

@@ -1,11 +1,11 @@
 import type { YTNodes } from 'youtubei.js';
 
-import { proxyAttempts } from '@/services/streams/proxyInstances';
-import { youtubeDirectAttempts } from '@/services/streams/youtubeStreams';
-import { getInnertube } from '@/services/youtube/innertube';
+import { proxyAttempts } from './proxies';
+import { youtubeDirectAttempts } from './streams';
+import { getInnertube } from './innertube';
 import { makeItemId, parseItemId, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 
-import type { MusicProvider, SearchOptions } from './MusicProvider';
+import type { MusicProvider, SearchOptions } from '../MusicProvider';
 
 type ListItem = YTNodes.MusicResponsiveListItem;
 type Thumb = { url: string; width: number; height: number };

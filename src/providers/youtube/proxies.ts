@@ -1,6 +1,6 @@
-import { fetchJson, fetchWithTimeout } from './fetchUtils';
-import { pickFormat, splitMime } from './quality';
-import type { ResolvedStream, StreamAttempt, StreamQuality } from './types';
+import { fetchJson, fetchWithTimeout } from '@/services/streams/fetchUtils';
+import { pickFormat, splitMime } from '@/services/streams/quality';
+import type { ResolvedStream, StreamAttempt, StreamQuality } from '@/services/streams/types';
 
 /**
  * Ausweichwege für YouTube über öffentliche Piped- und Invidious-Instanzen.

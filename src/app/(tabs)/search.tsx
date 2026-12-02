@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
-import { youtubeMusicProvider } from '@/providers/youtubeMusic';
+import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
@@ -50,7 +50,7 @@ export default function SearchScreen() {
     abortRef.current = controller;
     setState({ kind: 'loading' });
     try {
-      const items = await youtubeMusicProvider.search(trimmed, { signal: controller.signal });
+      const items = await getProvider('yt')!.search(trimmed, { signal: controller.signal });
       if (!controller.signal.aborted) setState({ kind: 'ready', items });
     } catch (e) {
       if (controller.signal.aborted) return;

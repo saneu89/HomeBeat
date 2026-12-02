@@ -4,7 +4,7 @@ import { audiusProvider } from './audius';
 import { jiosaavnProvider } from './jiosaavn';
 import type { MusicProvider } from './MusicProvider';
 import { soundcloudProvider } from './soundcloud';
-import { youtubeMusicProvider } from './youtubeMusic';
+import { youtubeMusicProvider } from './youtube';
 
 /**
  * Alle Musikquellen. Es gibt bewusst keine Einstellung zum An-/Abschalten oder Sortieren:

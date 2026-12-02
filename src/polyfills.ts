@@ -23,7 +23,7 @@
  * 3. CustomEvent.
  *
  * Der Auswerter für die Stream-Entschlüsselung (Platform.shim.eval) wird in
- * src/services/youtube/innertube.ts gesetzt, nicht hier.
+ * src/providers/youtube/innertube.ts gesetzt, nicht hier.
  */
 import * as ExpoCrypto from 'expo-crypto';
 

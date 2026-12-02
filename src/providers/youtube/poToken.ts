@@ -102,7 +102,7 @@ let initPromise: Promise<void> | null = null;
 /** Von der WebView nach dem Laden aufgerufen; null beim Entfernen. */
 export function registerPoTokenWebView(run: Runner | null): void {
   runner = run;
-  minterUntil = 0; // neue Seite = neuer Minter nötig
+  resetPoToken(); // neue Seite = neuer Minter nötig
   if (run) {
     readyWaiters.forEach((w) => w());
     readyWaiters = [];
@@ -173,13 +173,26 @@ async function ensureMinter(): Promise<void> {
   await initPromise;
 }
 
+/** Erzeugte Tokens je Video-ID; gültig, solange der Minter gilt (wird vor Ablauf erneuert). */
+const tokens = new Map<string, { token: string; until: number }>();
+
+/** Verwirft Minter und Tokens – der nächste Abruf holt eine neue BotGuard-Challenge (Ausweichstufe „frischer PO-Token“). */
+export function resetPoToken(): void {
+  minterUntil = 0;
+  tokens.clear();
+}
+
 /** PO-Token für ein Video (Content-Binding = Video-ID), z. B. für `&pot=` an der YTMUSIC-Stream-URL. */
 export async function getPoToken(videoId: string): Promise<string> {
+  const cached = tokens.get(videoId);
+  if (cached && cached.until > Date.now()) return cached.token;
   await ensureMinter();
   try {
-    return await call<string>('hbMint', videoId, 5000);
+    const token = await call<string>('hbMint', videoId, 5000);
+    tokens.set(videoId, { token, until: minterUntil });
+    return token;
   } catch (e) {
-    minterUntil = 0; // beim nächsten Mal neu initialisieren (z. B. WebView neu geladen)
+    resetPoToken(); // beim nächsten Mal neu initialisieren (z. B. WebView neu geladen)
     throw e;
   }
 }

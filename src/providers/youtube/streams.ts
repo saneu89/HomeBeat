@@ -1,18 +1,12 @@
 import { Constants, type Types } from 'youtubei.js';
 
-import { getInnertube } from '@/services/youtube/innertube';
-import { getPoToken } from '@/services/youtube/poToken';
+import { noteClientSuccess, orderedClients } from './clients';
+import { getInnertube, resetInnertube } from './innertube';
+import { getPoToken, resetPoToken } from './poToken';
 
-import { assertStreamReadable } from './fetchUtils';
-import { pickFormat, splitMime } from './quality';
-import type { ResolvedStream, StreamAttempt, StreamQuality } from './types';
-
-/**
- * Reihenfolge der InnerTube-Clients für den Direktabruf.
- * YTMUSIC (WEB_REMIX) liefert auf dem Handy getestet funktionierende URLs (Phase 1).
- * ANDROID_VR und TV sind Ausweich-Clients, falls YouTube einen Client sperrt.
- */
-const CLIENTS: readonly Types.InnerTubeClient[] = ['YTMUSIC', 'ANDROID_VR', 'TV'];
+import { assertStreamReadable } from '@/services/streams/fetchUtils';
+import { pickFormat, splitMime } from '@/services/streams/quality';
+import type { ResolvedStream, StreamAttempt, StreamQuality } from '@/services/streams/types';
 
 const BROWSER_UA =
   'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -104,10 +98,45 @@ async function resolveWithClient(
   };
 }
 
-/** Ein Versuch pro Client – der StreamResolver probiert sie der Reihe nach. */
+async function resolveAndNote(
+  videoId: string,
+  client: Types.InnerTubeClient,
+  quality: Exclude<StreamQuality, 'auto'>,
+  signal?: AbortSignal,
+): Promise<ResolvedStream> {
+  const stream = await resolveWithClient(videoId, client, quality, signal);
+  // Der StreamResolver prüft danach nochmals ab 2 MB; ohne PO-Token (alle außer YTMUSIC) hier vorab, damit nur wirklich lesbare Clients nach vorn rücken.
+  if (client !== 'YTMUSIC' && !/mpegurl/i.test(stream.mimeType ?? '')) await assertStreamReadable(stream.url, stream.headers, signal);
+  noteClientSuccess(client);
+  return stream;
+}
+
+/** Frische Sitzung (Player-Code) und PO-Token höchstens alle 10 Minuten – sonst zahlt bei gesperrtem YouTube jeder Song die Wartezeit. */
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+let lastRefresh = 0;
+
+/**
+ * Ausweichstufen für YouTube direkt: ein Versuch pro Client-Typ (Reihenfolge aus clients.ts,
+ * zuletzt erfolgreicher zuerst), danach einmal mit frischem Player-Code und PO-Token.
+ */
 export function youtubeDirectAttempts(videoId: string, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[] {
-  return CLIENTS.map((client) => ({
-    key: `yt-direct:${client}`,
-    resolve: (signal?: AbortSignal) => resolveWithClient(videoId, client, quality, signal),
-  }));
+  const clients = orderedClients();
+  return [
+    ...clients.map((client) => ({
+      key: `yt-direct:${client}`,
+      resolve: (signal?: AbortSignal) => resolveAndNote(videoId, client, quality, signal),
+    })),
+    {
+      key: 'yt-direct:frisch',
+      resolve: async (signal?: AbortSignal) => {
+        if (Date.now() - lastRefresh < REFRESH_INTERVAL_MS) {
+          throw new Error('Player-Code und PO-Token wurden vor weniger als 10 Minuten erneuert – übersprungen');
+        }
+        lastRefresh = Date.now();
+        resetInnertube();
+        resetPoToken();
+        return resolveAndNote(videoId, clients[0], quality, signal);
+      },
+    },
+  ];
 }
