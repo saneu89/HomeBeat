@@ -1,32 +1,44 @@
-import { getInnertube } from './innertube';
-
 /**
  * PO-Token (Proof of Origin) für YouTube-Streams (GVS), erzeugt auf dem Gerät.
  *
  * BotGuard (Googles Prüf-VM) braucht eine echte Browser-Umgebung → unsichtbare WebView
  * (src/components/PoTokenWebView.tsx), Seite mit Ursprung https://www.youtube.com.
- * Ablauf wie in BgUtils v4 (github.com/LuanRT/BgUtils, core/BotGuardClient.js + WebPoMinter.js):
- *   1. Challenge per InnerTube `att/get` (youtubei.js getAttestationChallenge)
- *   2. WebView: Interpreter laden, `vm.a(program, …)`, Snapshot mit webPoSignalOutput
- *   3. WebView: Integritäts-Token per `api/jnn/v1/GenerateIT`
- *   4. WebView: Minter aus webPoSignalOutput[0] → Token je Video-ID (an die Video-ID gebunden)
+ * Ablauf wie NewPipe (PoTokenWebView/JavaScriptUtil, nur als Vorbild gelesen, Dez. 2026):
+ *   1. App (nicht die WebView): Challenge per POST https://www.youtube.com/api/jnn/v1/Create,
+ *      Antwort ggf. entschlüsseln (Base64, jedes Byte +97) → Interpreter-Skript als Text, Programm, globaler Name
+ *   2. WebView: Interpreter per new Function ausführen, `vm.a(program, …)`, Snapshot mit webPoSignalOutput
+ *   3. App: Integritäts-Token per POST api/jnn/v1/GenerateIT (TTL, 10 min Puffer)
+ *   4. WebView: Minter aus webPoSignalOutput[0] → Token je Video-ID
+ * Die WebView lädt selbst nichts aus dem Netz (NewPipe: blockNetworkLoads). Für jeden neuen Minter wird sie neu geladen.
  * Diese Datei ist UI-frei; die WebView meldet sich über registerPoTokenWebView an.
  */
 
-/** Öffentliche Werte aus BgUtils (utils/constants.js, examples/index-innertube.ts). */
+/** Öffentliche Werte (BotGuard-Schlüssel der YouTube-Webseite, auch in BgUtils/NewPipe). */
 const GOOG_API_KEY = 'AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw';
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
+/** Desktop-Chrome wie NewPipe – für die WebView und die beiden Abrufe. */
+export const PO_TOKEN_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-/** Läuft in der WebView (normales Browser-JS). Antworten per ReactNativeWebView.postMessage. */
+const JNN_HEADERS = {
+  'User-Agent': PO_TOKEN_USER_AGENT,
+  Accept: 'application/json',
+  'Content-Type': 'application/json+protobuf',
+  'x-goog-api-key': GOOG_API_KEY,
+  'x-user-agent': 'grpc-web-javascript/0.1',
+};
+
+/** Läuft in der WebView (normales Browser-JS, kein Netz). Antworten per ReactNativeWebView.postMessage. */
 export const PO_TOKEN_HTML = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>
 (function () {
+  var signals = null;
   var minter = null;
   function reply(id, ok, value) {
     window.ReactNativeWebView.postMessage(JSON.stringify({ id: id, ok: ok, value: value }));
   }
   function fail(id, e) { reply(id, false, String((e && e.message) || e)); }
   function b64ToU8(b) {
-    var s = atob(b.replace(/-/g, '+').replace(/_/g, '/'));
+    var s = atob(b.replace(/-/g, '+').replace(/_/g, '/').replace(/\\./g, '='));
     var u = new Uint8Array(s.length);
     for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
     return u;
@@ -36,53 +48,45 @@ export const PO_TOKEN_HTML = `<!doctype html><html><head><meta charset="utf-8"><
     for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
     return btoa(s).replace(/\\+/g, '-').replace(/\\//g, '_');
   }
-  function withTimeout(p, ms, what) {
-    return Promise.race([p, new Promise(function (_, rej) {
-      setTimeout(function () { rej(new Error(what + ': Zeitüberschreitung')); }, ms);
-    })]);
-  }
-  function loadScript(url) {
+  function waitFor(get, what) {
     return new Promise(function (res, rej) {
-      var el = document.createElement('script');
-      el.src = url.indexOf('//') === 0 ? 'https:' + url : url;
-      el.onload = res;
-      el.onerror = function () { rej(new Error('BotGuard-Interpreter nicht ladbar')); };
-      document.head.appendChild(el);
+      var n = 0;
+      var t = setInterval(function () {
+        var v = get();
+        if (v) { clearInterval(t); res(v); }
+        else if (++n > 10000) { clearInterval(t); rej(new Error(what + ': Zeitüberschreitung')); }
+      }, 1);
     });
   }
-  window.hbInit = async function (id, c) {
+  window.hbRunBotGuard = async function (id, c) {
     try {
-      minter = null;
-      if (c.script) new Function(c.script)(); else await loadScript(c.url);
+      signals = null; minter = null;
+      new Function(c.script)();
       var vm = window[c.globalName];
       if (!vm || !vm.a) throw new Error('BotGuard nicht verfügbar');
+      var snapshotFn = null;
       var noop = function () {};
-      var vmFns = await withTimeout(new Promise(function (res) {
-        vm.a(c.program, function (snap) { res({ snap: snap }); }, true, undefined, noop, [[], []], undefined, false, [noop, noop, noop, noop, noop]);
-      }), 10000, 'BotGuard-Start');
-      var signals = [];
-      var bgResponse = await withTimeout(new Promise(function (res) {
-        vmFns.snap(res, [undefined, undefined, signals, undefined]);
-      }), 10000, 'BotGuard-Snapshot');
-      var r = await fetch('https://www.youtube.com/api/jnn/v1/GenerateIT', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json+protobuf', 'x-goog-api-key': '${GOOG_API_KEY}', 'x-user-agent': 'grpc-web-javascript/0.1' },
-        body: JSON.stringify(['${REQUEST_KEY}', bgResponse])
-      });
-      if (!r.ok) throw new Error('GenerateIT: HTTP ' + r.status);
-      var it = await r.json();
-      if (typeof it[0] !== 'string') throw new Error('GenerateIT: kein Integritäts-Token');
-      if (!signals[0]) throw new Error('BotGuard: kein Minter (PMD)');
-      var m = await signals[0](b64ToU8(it[0]));
-      if (typeof m !== 'function') throw new Error('BotGuard: Minter ungültig (APF)');
-      minter = m;
-      reply(id, true, { ttl: it[1] || 3600 });
+      vm.a(c.program, function (fn) { snapshotFn = fn; }, true, undefined, noop, [[], []]);
+      var snap = await waitFor(function () { return snapshotFn; }, 'BotGuard-Start');
+      var out = [];
+      var bgResponse = await new Promise(function (res) { snap(res, [undefined, undefined, out, undefined]); });
+      signals = out;
+      reply(id, true, bgResponse);
     } catch (e) { fail(id, e); }
   };
-  window.hbMint = async function (id, videoId) {
+  window.hbSetIntegrityToken = async function (id, it) {
+    try {
+      if (!signals || !signals[0]) throw new Error('BotGuard: kein Minter (PMD)');
+      var m = await signals[0](b64ToU8(it));
+      if (typeof m !== 'function') throw new Error('BotGuard: Minter ungültig (APF)');
+      minter = m;
+      reply(id, true, null);
+    } catch (e) { fail(id, e); }
+  };
+  window.hbMint = async function (id, identifier) {
     try {
       if (!minter) throw new Error('Minter nicht bereit');
-      var t = await minter(new TextEncoder().encode(videoId));
+      var t = await minter(new TextEncoder().encode(identifier));
       if (!(t instanceof Uint8Array)) throw new Error('Token ungültig (ODM)');
       reply(id, true, u8ToB64Url(t));
     } catch (e) { fail(id, e); }
@@ -93,15 +97,20 @@ export const PO_TOKEN_HTML = `<!doctype html><html><head><meta charset="utf-8"><
 type Runner = (js: string) => void;
 
 let runner: Runner | null = null;
+let reloadWebView: (() => void) | null = null;
+/** true, solange die geladene Seite noch keinen BotGuard-Lauf hatte. */
+let freshPage = false;
 let readyWaiters: (() => void)[] = [];
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 let minterUntil = 0;
 let initPromise: Promise<void> | null = null;
 
-/** Von der WebView nach dem Laden aufgerufen; null beim Entfernen. */
-export function registerPoTokenWebView(run: Runner | null): void {
+/** Von der WebView nach dem Laden aufgerufen (run = JS ausführen, reload = Seite neu laden); null beim Entfernen. */
+export function registerPoTokenWebView(run: Runner | null, reload?: () => void): void {
   runner = run;
+  reloadWebView = run ? (reload ?? null) : reloadWebView;
+  freshPage = !!run;
   resetPoToken(); // neue Seite = neuer Minter nötig
   if (run) {
     readyWaiters.forEach((w) => w());
@@ -136,7 +145,7 @@ function waitForWebView(timeoutMs: number): Promise<Runner> {
   });
 }
 
-async function call<T>(fn: 'hbInit' | 'hbMint', arg: unknown, timeoutMs: number): Promise<T> {
+async function call<T>(fn: 'hbRunBotGuard' | 'hbSetIntegrityToken' | 'hbMint', arg: unknown, timeoutMs: number): Promise<T> {
   const run = await waitForWebView(5000);
   const id = nextId++;
   return new Promise<T>((resolve, reject) => {
@@ -149,24 +158,54 @@ async function call<T>(fn: 'hbInit' | 'hbMint', arg: unknown, timeoutMs: number)
   });
 }
 
+async function postJnn(method: 'Create' | 'GenerateIT', body: unknown[]): Promise<unknown[]> {
+  const res = await fetch(`https://www.youtube.com/api/jnn/v1/${method}`, {
+    method: 'POST',
+    headers: JNN_HEADERS,
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`PO-Token: ${method} HTTP ${res.status}`);
+  const data: unknown = await res.json();
+  if (!Array.isArray(data)) throw new Error(`PO-Token: ${method} – unerwartete Antwort`);
+  return data;
+}
+
+/** Create-Antwort: [challenge] oder [?, verschlüsselte challenge] (Base64-Variante, jedes Byte +97, dann UTF-8-JSON). */
+export function parseChallenge(data: unknown[]): { script: string; program: string; globalName: string } {
+  let c = data[0];
+  if (typeof data[1] === 'string') {
+    const bin = atob(data[1].replace(/-/g, '+').replace(/_/g, '/').replace(/\./g, '='));
+    const bytes = Uint8Array.from(bin, (ch) => (ch.charCodeAt(0) + 97) & 0xff);
+    c = JSON.parse(new TextDecoder().decode(bytes));
+  }
+  if (!Array.isArray(c)) throw new Error('PO-Token: Challenge unlesbar');
+  const firstString = (v: unknown) => (Array.isArray(v) ? v.find((x): x is string => typeof x === 'string') : undefined);
+  const script = firstString(c[1]);
+  const [program, globalName] = [c[4], c[5]];
+  if (!script || typeof program !== 'string' || typeof globalName !== 'string') {
+    throw new Error('PO-Token: Challenge ohne Interpreter/Programm');
+  }
+  return { script, program, globalName };
+}
+
 async function ensureMinter(): Promise<void> {
   if (Date.now() < minterUntil) return;
   initPromise ??= (async () => {
-    const yt = await getInnertube();
-    const { bg_challenge: bg } = await yt.getAttestationChallenge('ENGAGEMENT_TYPE_UNBOUND');
-    if (!bg) throw new Error('PO-Token: keine BotGuard-Challenge von YouTube');
-    const { ttl } = await call<{ ttl: number }>(
-      'hbInit',
-      {
-        url: bg.interpreter_url.private_do_not_access_or_else_trusted_resource_url_wrapped_value,
-        script: bg.interpreter_url.private_do_not_access_or_else_safe_script_wrapped_value,
-        program: bg.program,
-        globalName: bg.global_name,
-      },
-      30_000,
-    );
-    // Etwas vor Ablauf erneuern; mindestens 5 Minuten verwenden.
-    minterUntil = Date.now() + Math.max(300, ttl - 300) * 1000;
+    // Wie NewPipe: jeder neue Minter in einer frischen Seite.
+    if (!freshPage && reloadWebView) {
+      runner = null;
+      reloadWebView();
+    }
+    await waitForWebView(10_000);
+    freshPage = false;
+    const challenge = parseChallenge(await postJnn('Create', [REQUEST_KEY]));
+    const bgResponse = await call<string>('hbRunBotGuard', challenge, 20_000);
+    const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse]);
+    if (typeof it[0] !== 'string') throw new Error('PO-Token: GenerateIT ohne Integritäts-Token');
+    await call<null>('hbSetIntegrityToken', it[0], 10_000);
+    const ttl = typeof it[1] === 'number' ? it[1] : 3600;
+    // 10 Minuten vor Ablauf erneuern (NewPipe), mindestens 5 Minuten verwenden.
+    minterUntil = Date.now() + Math.max(300, ttl - 600) * 1000;
   })().finally(() => {
     initPromise = null;
   });

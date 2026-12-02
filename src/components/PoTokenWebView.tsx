@@ -1,28 +1,34 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { handlePoTokenMessage, PO_TOKEN_HTML, registerPoTokenWebView } from '@/providers/youtube/poToken';
+import { handlePoTokenMessage, PO_TOKEN_HTML, PO_TOKEN_USER_AGENT, registerPoTokenWebView } from '@/providers/youtube/poToken';
 
-const WEBVIEW_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
-/** Unsichtbare WebView für die PO-Token-Erzeugung (BotGuard braucht eine Browser-Umgebung). */
+/**
+ * Unsichtbare WebView für die PO-Token-Erzeugung (BotGuard braucht eine Browser-Umgebung).
+ * Einstellungen wie NewPipe: Desktop-Chrome-UA, HTML mit Ursprung youtube.com, keine eigenen Netzabrufe
+ * (Challenge und GenerateIT holt poToken.ts), Safe Browsing aus (Config-Plugin plugins/withWebViewSafeBrowsingOff.js).
+ */
 export function PoTokenWebView() {
   const ref = useRef<WebView<object>>(null);
+  // Neuer key = neue WebView; poToken.ts fordert das für jeden neuen Minter an.
+  const [generation, setGeneration] = useState(0);
   useEffect(() => () => registerPoTokenWebView(null), []);
 
   return (
     <View style={styles.hidden} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <WebView<object>
+        key={generation}
         ref={ref}
-        // Ursprung youtube.com: BotGuard und GenerateIT erwarten ihn.
-        source={{ html: PO_TOKEN_HTML, baseUrl: 'https://www.youtube.com/' }}
+        source={{ html: PO_TOKEN_HTML, baseUrl: 'https://www.youtube.com' }}
         originWhitelist={['*']}
-        // Wie NewPipe (PoTokenWebView.kt): Desktop-Chrome statt WebView-Kennung „; wv“ –
-        // mit Standard-UA erzeugte Tokens lehnt YouTube ab (Handytest 25.11.2026: 403, derselbe Ablauf in jsdom: 206).
-        userAgent={WEBVIEW_USER_AGENT}
-        onLoadEnd={() => registerPoTokenWebView((js) => ref.current?.injectJavaScript(js))}
+        userAgent={PO_TOKEN_USER_AGENT}
+        onLoadEnd={() =>
+          registerPoTokenWebView(
+            (js) => ref.current?.injectJavaScript(js),
+            () => setGeneration((g) => g + 1),
+          )
+        }
         onMessage={(e) => handlePoTokenMessage(e.nativeEvent.data)}
         onContentProcessDidTerminate={() => registerPoTokenWebView(null)}
         onRenderProcessGone={() => registerPoTokenWebView(null)}

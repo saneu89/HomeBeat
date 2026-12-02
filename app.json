@@ -49,7 +49,8 @@
           "resizeMode": "contain"
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/withWebViewSafeBrowsingOff"
     ],
     "experiments": {
       "typedRoutes": true,
