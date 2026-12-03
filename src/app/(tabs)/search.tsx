@@ -3,9 +3,11 @@ import { useCallback, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { StateView } from '@/components/ui/StateView';
+import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { rankResults, type RankedResults } from '@/services/searchRanking';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
@@ -13,7 +15,7 @@ import { formatDuration } from '@/utils/format';
 type SearchState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'ready'; items: UnifiedItem[] }
+  | { kind: 'ready'; ranked: RankedResults; all: UnifiedItem[] }
   | { kind: 'error'; message: string };
 
 const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
@@ -52,7 +54,9 @@ export default function SearchScreen() {
     setState({ kind: 'loading' });
     try {
       const items = await getProvider('yt')!.search(trimmed, { signal: controller.signal });
-      if (!controller.signal.aborted) setState({ kind: 'ready', items });
+      if (controller.signal.aborted) return;
+      const ranked = rankResults(trimmed, items);
+      setState({ kind: 'ready', ranked, all: ranked.topHit ? [ranked.topHit, ...ranked.items] : ranked.items });
     } catch (e) {
       if (controller.signal.aborted) return;
       setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -64,6 +68,14 @@ export default function SearchScreen() {
     const tracks = items.filter((i) => i.type === 'track');
     AudioPlayerService.playItems(tracks, Math.max(0, tracks.indexOf(item)));
   }, []);
+
+  const open = useCallback(
+    (item: UnifiedItem, items: UnifiedItem[]) => {
+      if (item.type === 'track') play(item, items);
+      else if (item.type === 'artist') router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } });
+    },
+    [play],
+  );
 
   return (
     <View style={styles.container}>
@@ -103,18 +115,28 @@ export default function SearchScreen() {
             onRetry={() => runSearch(query)}
           />
         </View>
-      ) : state.items.length === 0 ? (
+      ) : state.all.length === 0 ? (
         <View style={styles.pad}>
           <StateView kind="empty" icon="🤷" title="Keine Treffer" message="Versuch es mit einem anderen Suchbegriff." />
         </View>
       ) : (
         <FlatList
-          data={state.items}
+          data={state.ranked.items}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           initialNumToRender={12}
           windowSize={7}
+          ListHeaderComponent={
+            state.ranked.topHit ? (
+              <TopHitCard
+                item={state.ranked.topHit}
+                label={TYPE_LABEL[state.ranked.topHit.type]}
+                badge={SOURCE_BADGE[state.ranked.topHit.source]}
+                onPress={() => open(state.ranked.topHit!, state.all)}
+              />
+            ) : undefined
+          }
           renderItem={({ item }) => (
             <TrackCard
               title={item.title}
@@ -122,13 +144,7 @@ export default function SearchScreen() {
               badge={SOURCE_BADGE[item.source]}
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
-              onPress={
-                item.type === 'track'
-                  ? () => play(item, state.items)
-                  : item.type === 'artist'
-                    ? () => router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } })
-                    : undefined
-              }
+              onPress={item.type === 'track' || item.type === 'artist' ? () => open(item, state.all) : undefined}
               meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

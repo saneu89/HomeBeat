@@ -1,8 +1,10 @@
+import { YTNodes } from 'youtubei.js';
+
 import { proxyAttempts } from './proxies';
 import { youtubeDirectAttempts } from './streams';
 import { getYtAlbumTracks, getYtArtist, getYtArtistReleases, ytArtistSongs } from './artist';
 import { getInnertube } from './innertube';
-import { mapItem, type ListItem } from './mapping';
+import { mapArtistCard, mapItem, type ListItem } from './mapping';
 import { makeItemId, parseItemId, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 
 import type { MusicProvider, SearchOptions } from '../MusicProvider';
@@ -52,10 +54,16 @@ export const youtubeMusicProvider: MusicProvider = {
     const items: UnifiedItem[] = [];
     const seen = new Set<string>();
     for (const shelf of result.contents ?? []) {
+      const card = shelf.is(YTNodes.MusicCardShelf) ? mapArtistCard(shelf) : null;
+      if (card && !seen.has(card.id)) {
+        seen.add(card.id);
+        items.push(card);
+      }
       const entries = (shelf as { contents?: unknown[] }).contents ?? [];
       for (const node of entries) {
         if ((node as { type?: string }).type !== 'MusicResponsiveListItem') continue;
         const mapped = mapItem(node as ListItem);
+        if (mapped && card && mapped.type === 'track' && !mapped.artist) mapped.artist = card.title;
         if (mapped && !seen.has(mapped.id)) {
           seen.add(mapped.id);
           items.push(mapped);

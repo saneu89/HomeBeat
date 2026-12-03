@@ -71,3 +71,23 @@ export function mapItem(item: ListItem): UnifiedItem | null {
   }
   return null;
 }
+
+/**
+ * „Top-Ergebnis“-Karte der Suche: Ist sie ein Künstler, wird er als eigener Treffer übernommen
+ * (sonst fehlt er in der Trefferliste ganz). Songs in der Karte tragen keinen Künstlernamen.
+ */
+export function mapArtistCard(card: YTNodes.MusicCardShelf): UnifiedItem | null {
+  const browseId = (card.on_tap?.payload as { browseId?: string } | undefined)?.browseId;
+  if (!browseId?.startsWith('UC')) return null;
+  return {
+    id: makeItemId('yt', `artist:${browseId}`),
+    type: 'artist',
+    title: card.title.text ?? '',
+    artist: '',
+    artworkUrl: bestArtwork(card.thumbnail?.contents),
+    source: 'yt',
+    isLive: false,
+    isExplicit: false,
+    isOfficial: true,
+  };
+}

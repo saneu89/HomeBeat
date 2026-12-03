@@ -41,6 +41,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/check-matching.mts && node scripts/check-search-ranking.mts",
     "icons": "node scripts/generate-icons.mjs",
     "postinstall": "node scripts/ensure-secrets.mjs",
     "lint": "expo lint"
