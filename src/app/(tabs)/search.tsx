@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -121,7 +122,13 @@ export default function SearchScreen() {
               badge={SOURCE_BADGE[item.source]}
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
-              onPress={item.type === 'track' ? () => play(item, state.items) : undefined}
+              onPress={
+                item.type === 'track'
+                  ? () => play(item, state.items)
+                  : item.type === 'artist'
+                    ? () => router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } })
+                    : undefined
+              }
               meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

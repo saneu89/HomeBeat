@@ -262,7 +262,7 @@ export const AudioPlayerService = {
     TrackPlayer.setupPlayer({
       contentType: 'music',
       handleAudioBecomingNoisy: true,
-      android: { wakeMode: 'network', taskRemovedBehavior: 'continue' },
+      android: { wakeMode: 'network', taskRemovedBehavior: 'stop' },
     });
     TrackPlayer.setCommands({
       capabilities: [PlayerCommand.PlayPause, PlayerCommand.Next, PlayerCommand.Previous, PlayerCommand.Seek, PlayerCommand.Stop],

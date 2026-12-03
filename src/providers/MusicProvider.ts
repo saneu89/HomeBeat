@@ -9,6 +9,23 @@ export interface SearchOptions {
   limit?: number;
 }
 
+export type ReleaseKind = 'albums' | 'singles';
+
+/** Künstlerseite: Kopf plus Vorschau (Top-Songs, erste Alben/Singles). */
+export interface ArtistDetails {
+  /** Der Künstler selbst (type 'artist'; title = Name). */
+  item: UnifiedItem;
+  topSongs: UnifiedItem[];
+  albums: UnifiedItem[];
+  singles: UnifiedItem[];
+}
+
+export interface ArtistReleases {
+  items: UnifiedItem[];
+  /** false = die Quelle hat nicht alle Seiten geliefert (Liste unvollständig). */
+  complete: boolean;
+}
+
 /** Gemeinsames Interface aller Musikquellen unter src/providers/. */
 export interface MusicProvider {
   readonly id: SourceId;
@@ -27,4 +44,12 @@ export interface MusicProvider {
   fallbackStreamAttempts?(item: UnifiedItem, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[];
   /** true = Quelle eignet sich, um Songs ohne eigenen Stream per „Künstler – Titel“ aufzulösen. */
   readonly canResolveMatches?: boolean;
+  /** Künstlerseite (artistId = UnifiedItem-ID mit Präfix). Fehlt die Methode, hat die Quelle keine Künstlerseiten. */
+  getArtist?(artistId: string): Promise<ArtistDetails>;
+  /** Alle Alben bzw. alle Singles & EPs des Künstlers, vollständig. */
+  getArtistReleases?(artistId: string, kind: ReleaseKind): Promise<ArtistReleases>;
+  /** Alle Songs des Künstlers seitenweise (jeder Schritt = eine nachgeladene Seite, Doppelte schon zusammengefasst). */
+  artistSongs?(artistId: string): AsyncGenerator<UnifiedItem[], void, void>;
+  /** Titel eines Albums bzw. einer Single. */
+  getAlbumTracks?(album: UnifiedItem): Promise<UnifiedItem[]>;
 }

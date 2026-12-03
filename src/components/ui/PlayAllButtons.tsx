@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { toast } from '@/services/toastStore';
+import { spacing } from '@/theme/theme';
+import type { UnifiedItem } from '@/types/UnifiedItem';
+import { shuffled } from '@/utils/shuffle';
+
+import { PillButton } from './PillButton';
+
+/** „Alle abspielen“ und „Zufallswiedergabe“. `getItems` darf erst noch nachladen (z. B. alle Seiten einer Liste). */
+export function PlayAllButtons({ getItems, disabled }: { getItems: () => Promise<UnifiedItem[]>; disabled?: boolean }) {
+  const [busy, setBusy] = useState(false);
+
+  const run = async (shuffle: boolean) => {
+    setBusy(true);
+    try {
+      const items = await getItems();
+      if (items.length === 0) {
+        toast.show('Keine Songs gefunden.');
+        return;
+      }
+      await AudioPlayerService.playItems(shuffle ? shuffled(items) : items);
+    } catch (e) {
+      toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.row}>
+      <PillButton
+        label={busy ? 'Songs werden gesammelt …' : '▶ Alle abspielen'}
+        variant="primary"
+        disabled={busy || disabled}
+        onPress={() => run(false)}
+      />
+      <PillButton label="🔀 Zufallswiedergabe" disabled={busy || disabled} onPress={() => run(true)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+});

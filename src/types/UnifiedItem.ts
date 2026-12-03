@@ -34,6 +34,8 @@ export interface UnifiedItem {
   title: string;
   artist: string;
   album?: string;
+  /** Erscheinungsjahr (z. B. für Alben, sortierbar). */
+  year?: number;
   durationSec?: number;
   /** Höchste verfügbare Auflösung. */
   artworkUrl?: string;
