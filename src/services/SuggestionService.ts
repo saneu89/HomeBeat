@@ -1,0 +1,65 @@
+import { router } from 'expo-router';
+
+import { findLibraryTracks } from '@/database/libraryRepo';
+import { deezerSuggest } from '@/providers/deezer';
+import { getProvider } from '@/providers';
+import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
+
+import { normalizeText, primaryArtist } from './matching';
+import { buildSuggestions, type Suggestion } from './suggestions';
+
+/**
+ * SuggestionService (Master-Prompt v8.8): Vorschläge aus der eigenen Bibliothek, YouTube Music
+ * (Text-Vervollständigung + Künstler/Songs/Alben) und Deezer, gleichzeitig abgefragt, 60 s zwischengespeichert.
+ * Eine ausgefallene Quelle fällt still weg.
+ * Nicht eingebaut: letzte Suchen (eigene Tabelle + „Private Sitzung“, kommt mit Phase 4/6).
+ */
+const CACHE_TTL_MS = 60_000;
+const cache = new Map<string, { at: number; result: Suggestion[] }>();
+
+/** Künstler aus Bibliotheks-Songs (ohne eigene ID: Quelle „local“ nur als Kennzeichen, wird nie gespeichert). */
+function libraryArtists(tracks: UnifiedItem[]): UnifiedItem[] {
+  const seen = new Map<string, UnifiedItem>();
+  for (const t of tracks) {
+    const name = t.artist.split(/,|;|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+/i)[0]?.trim();
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.set(name.toLowerCase(), { id: makeItemId('local', `artist:${name}`), type: 'artist', title: name, artist: '', source: 'local', isLive: false, isExplicit: false, artworkUrl: undefined });
+    }
+  }
+  return [...seen.values()];
+}
+
+const settle = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
+
+export async function getSuggestions(query: string, signal: AbortSignal): Promise<Suggestion[]> {
+  const key = query.trim().toLowerCase();
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+
+  const longestWord = key.split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? key;
+  const [library, yt, deezer] = await Promise.all([
+    settle(findLibraryTracks(longestWord), []),
+    settle(getProvider('yt')?.suggest?.(key, signal) ?? Promise.resolve(undefined), undefined),
+    settle(deezerSuggest(key, signal), []),
+  ]);
+  signal.throwIfAborted();
+  const result = buildSuggestions(key, {
+    items: [...libraryArtists(library), ...library, ...(yt?.items ?? []), ...deezer],
+    texts: yt?.texts ?? [],
+  });
+  cache.set(key, { at: Date.now(), result });
+  return result;
+}
+
+/**
+ * Künstler ohne YouTube-Kanal (aus Deezer oder der Bibliothek) antippen: passenden YouTube-Music-Künstler
+ * suchen und seine Seite öffnen. Gibt false zurück, wenn keiner gleich heißt (dann volle Suche).
+ */
+export async function openArtistByName(name: string): Promise<boolean> {
+  const results = await getProvider('yt')?.search(name, { types: ['artist'], limit: 5 }).catch(() => []);
+  const wanted = primaryArtist(name);
+  const match = results?.find((a) => a.type === 'artist' && normalizeText(a.title) === wanted);
+  if (!match) return false;
+  router.push({ pathname: '/artist/[id]', params: { id: match.id, name: match.title } });
+  return true;
+}

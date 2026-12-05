@@ -66,3 +66,27 @@ export async function getRecentlyPlayed(limit = 10): Promise<UnifiedItem[]> {
   );
   return rows.map(rowToItem);
 }
+
+/**
+ * Songs aus der eigenen Bibliothek (Favoriten, Playlists, Verlauf), deren Titel oder Künstler
+ * `word` enthält – Vorauswahl für die Suchvorschläge (genauer Wortanfang-Abgleich danach in JS).
+ */
+export async function findLibraryTracks(word: string, limit = 40): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const like = `%${word.replace(/[\%_]/g, (c) => `\${c}`)}%`;
+  const rows = await db.getAllAsync<TrackRow>(
+    `SELECT t.* FROM tracks t
+     LEFT JOIN history h ON h.track_id = t.id
+     WHERE t.type = 'track'
+       AND (t.title LIKE ? ESCAPE '\' OR t.artist LIKE ? ESCAPE '\')
+       AND (h.track_id IS NOT NULL
+            OR EXISTS (SELECT 1 FROM favorites f WHERE f.track_id = t.id)
+            OR EXISTS (SELECT 1 FROM playlist_items p WHERE p.track_id = t.id))
+     ORDER BY COALESCE(h.play_count, 0) DESC, t.updated_at DESC
+     LIMIT ?`,
+    like,
+    like,
+    limit,
+  );
+  return rows.map(rowToItem);
+}

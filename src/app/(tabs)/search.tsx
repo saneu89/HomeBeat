@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { SuggestionDropdown } from '@/components/SuggestionDropdown';
 
 import { Chip } from '@/components/ui/Chip';
 import { StateView } from '@/components/ui/StateView';
@@ -10,6 +12,8 @@ import { searchAll } from '@/services/AggregatorService';
 import { playAlbum } from '@/services/albums';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import type { RankedResults } from '@/services/searchRanking';
+import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
+import type { Suggestion } from '@/services/suggestions';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
@@ -56,6 +60,11 @@ const FILTERS: { label: string; types?: ItemType[] }[] = [
   { label: 'Podcasts', types: ['podcast', 'podcast_episode'] },
 ];
 
+const ALBUM_FILTER = FILTERS.findIndex((f) => f.label === 'Alben');
+/** Vorschläge ab dem 2. Buchstaben, nach kurzer Pause beim Tippen. */
+const SUGGEST_MIN_CHARS = 2;
+const SUGGEST_DELAY_MS = 250;
+
 /** Einträge, die selbst nur Container sind: Antippen lädt ihre Titel und spielt sie. */
 const CONTAINERS = new Set<ItemType>(['album', 'playlist', 'audiobook', 'podcast']);
 
@@ -64,6 +73,40 @@ export default function SearchScreen() {
   const [filter, setFilter] = useState(0);
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [inputBottom, setInputBottom] = useState(0);
+
+  // Vorschläge: verzögert holen, veraltete Anfrage abbrechen, sobald weitergetippt wird.
+  useEffect(() => {
+    const q = query.trim();
+    if (!suggestOpen || q.length < SUGGEST_MIN_CHARS) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      getSuggestions(q, controller.signal)
+        .then((s) => !controller.signal.aborted && setSuggestions(s))
+        .catch(() => undefined);
+    }, SUGGEST_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, suggestOpen]);
+
+  const showDropdown = suggestOpen && suggestions.length > 0 && query.trim().length >= SUGGEST_MIN_CHARS;
+
+  // Zurück-Taste schließt zuerst das Vorschlagsfenster.
+  useEffect(() => {
+    if (!showDropdown) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSuggestOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [showDropdown]);
 
   const runSearch = useCallback(async (q: string, filterIndex: number) => {
     const trimmed = q.trim();
@@ -102,14 +145,50 @@ export default function SearchScreen() {
     } else AudioPlayerService.playItems([item]);
   }, []);
 
+  const search = useCallback(
+    (q: string, filterIndex: number) => {
+      setSuggestOpen(false);
+      setQuery(q);
+      runSearch(q, filterIndex);
+    },
+    [runSearch],
+  );
+
+  /** Vorschlag antippen: Künstler → Künstlerseite, Song → abspielen, Album → abspielen, Text → volle Suche. */
+  const selectSuggestion = useCallback(
+    async (s: Suggestion) => {
+      setSuggestOpen(false);
+      Keyboard.dismiss();
+      if (s.kind === 'text') return search(s.text, filter);
+      const { item } = s;
+      if (item.type === 'artist') {
+        if (item.id.startsWith('yt:artist:')) open(item, []);
+        else if (!(await openArtistByName(item.title))) search(item.title, filter);
+      } else if (item.type === 'album') {
+        // Deezer-Alben haben keine Titelliste → Albumsuche bei allen Quellen.
+        if (item.source === 'yt') playAlbum(item);
+        else {
+          setFilter(ALBUM_FILTER);
+          search(`${item.artist} ${item.title}`.trim(), ALBUM_FILTER);
+        }
+      } else AudioPlayerService.playItems([item]);
+    },
+    [filter, open, search],
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.top}>
         <TextInput
           style={styles.input}
           value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={() => runSearch(query, filter)}
+          onChangeText={(t) => {
+            setQuery(t);
+            setSuggestOpen(true);
+          }}
+          onFocus={() => setSuggestOpen(true)}
+          onSubmitEditing={() => search(query, filter)}
+          onLayout={(e) => setInputBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
           placeholder="Songs, Künstler, Alben, Hörbücher …"
           placeholderTextColor={colors.textMuted}
           returnKeyType="search"
@@ -180,6 +259,15 @@ export default function SearchScreen() {
           )}
         />
       )}
+      {showDropdown && (
+        <>
+          {/* Tippen daneben schließt das Fenster. */}
+          <Pressable style={[styles.backdrop, { top: inputBottom }]} onPress={() => setSuggestOpen(false)} accessibilityLabel="Vorschläge schließen" />
+          <View style={[styles.dropdown, { top: inputBottom + spacing.xs }]}>
+            <SuggestionDropdown query={query.trim()} suggestions={suggestions} onSelect={selectSuggestion} />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -199,6 +287,8 @@ const styles = StyleSheet.create({
   },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
   chips: { gap: spacing.sm },
+  backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  dropdown: { position: 'absolute', left: spacing.screen, right: spacing.screen },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
 });

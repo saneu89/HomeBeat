@@ -43,6 +43,25 @@ export const youtubeMusicProvider: MusicProvider = {
   artistSongs: (artistId) => ytArtistSongs(channelOf(artistId)),
   getAlbumTracks: (album) => getYtAlbumTracks(album),
 
+  async suggest(query, signal) {
+    const yt = await getInnertube();
+    signal?.throwIfAborted();
+    const sections = await yt.music.getSearchSuggestions(query);
+    signal?.throwIfAborted();
+    const texts: string[] = [];
+    const items: UnifiedItem[] = [];
+    for (const section of sections) {
+      for (const node of section.contents ?? []) {
+        if (node.is(YTNodes.SearchSuggestion)) texts.push(node.suggestion.toString());
+        else if (node.is(YTNodes.MusicResponsiveListItem)) {
+          const mapped = mapItem(node as ListItem);
+          if (mapped) items.push(mapped);
+        }
+      }
+    }
+    return { texts, items };
+  },
+
   async search(query: string, options?: SearchOptions): Promise<UnifiedItem[]> {
     const yt = await getInnertube();
     options?.signal?.throwIfAborted();

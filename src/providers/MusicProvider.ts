@@ -50,6 +50,8 @@ export interface MusicProvider {
   getArtistReleases?(artistId: string, kind: ReleaseKind): Promise<ArtistReleases>;
   /** Alle Songs des Künstlers seitenweise (jeder Schritt = eine nachgeladene Seite, Doppelte schon zusammengefasst). */
   artistSongs?(artistId: string): AsyncGenerator<UnifiedItem[], void, void>;
+  /** Suchvorschläge beim Tippen: Text-Vervollständigungen und passende Künstler/Songs/Alben. */
+  suggest?(query: string, signal?: AbortSignal): Promise<{ texts: string[]; items: UnifiedItem[] }>;
   /** Titel eines Albums bzw. einer Single. */
   getAlbumTracks?(album: UnifiedItem): Promise<UnifiedItem[]>;
 }
