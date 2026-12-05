@@ -11,6 +11,7 @@ import { TrackCard } from '@/components/ui/TrackCard';
 import { searchAll } from '@/services/AggregatorService';
 import { playAlbum } from '@/services/albums';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { longPressAddToPlaylist } from '@/services/playlistStore';
 import type { RankedResults } from '@/services/searchRanking';
 import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
 import type { Suggestion } from '@/services/suggestions';
@@ -254,6 +255,7 @@ export default function SearchScreen() {
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
               onPress={() => open(item, state.all)}
+              onLongPress={longPressAddToPlaylist(item)}
               meta={item.isLive ? 'LIVE' : [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

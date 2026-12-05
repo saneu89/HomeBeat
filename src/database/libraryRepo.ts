@@ -90,3 +90,13 @@ export async function findLibraryTracks(word: string, limit = 40): Promise<Unifi
   );
   return rows.map(rowToItem);
 }
+
+/** Favoriten, zuletzt gemerkte zuerst. */
+export async function getFavoriteTracks(limit = 30): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow>(
+    'SELECT t.* FROM favorites f JOIN tracks t ON t.id = f.track_id ORDER BY f.added_at DESC LIMIT ?',
+    limit,
+  );
+  return rows.map(rowToItem);
+}

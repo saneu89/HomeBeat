@@ -12,6 +12,7 @@ import { getProvider } from '@/providers';
 import type { ArtistDetails, ReleaseKind } from '@/providers/MusicProvider';
 import { playAlbum } from '@/services/albums';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { longPressAddToPlaylist } from '@/services/playlistStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { parseItemId, SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
@@ -111,6 +112,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
                 badge={SOURCE_BADGE[t.source]}
                 artworkUrl={t.artworkUrl}
                 onPress={() => AudioPlayerService.playItems(topSongs, i)}
+                onLongPress={longPressAddToPlaylist(t)}
                 meta={formatDuration(t.durationSec)}
               />
             ))}

@@ -9,6 +9,7 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getRecentlyPlayed } from '@/database/libraryRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { longPressAddToPlaylist } from '@/services/playlistStore';
 import { spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
@@ -55,6 +56,7 @@ export default function StartScreen() {
                 artworkUrl={item.artworkUrl}
                 meta={formatDuration(item.durationSec)}
                 onPress={() => AudioPlayerService.playItems(all, i)}
+                onLongPress={longPressAddToPlaylist(item)}
               />
             ))}
           </View>
