@@ -50,7 +50,8 @@
         }
       ],
       "expo-sqlite",
-      "./plugins/withWebViewSafeBrowsingOff"
+      "./plugins/withWebViewSafeBrowsingOff",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
