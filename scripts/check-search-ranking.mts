@@ -174,3 +174,18 @@ const before = (list: string[], a: string, b: string) => {
 }
 
 console.log('search-ranking: ok');
+
+// Doppelte über Quellen zusammenfassen (AggregatorService)
+{
+  const { mergeDuplicates } = await import('../src/services/searchRanking.ts');
+  const withDur = (i: UnifiedItem, d: number) => ({ ...i, durationSec: d });
+  const yt = withDur(song('Midnight City', 'M83', true), 243);
+  const sc = withDur(song('Midnight City', 'M83', false, 'sc'), 245);
+  const remix = withDur(song('Midnight City (Club Edit)', 'M83', false, 'sc'), 258);
+  const long = withDur(song('Midnight City', 'M83', false, 'audius'), 330);
+  const merged = mergeDuplicates(rankResults('midnight city', [yt, sc, remix, long]));
+  const ids = [merged.topHit, ...merged.items].map((i) => i!.id);
+  assert.ok(ids.includes(yt.id) && !ids.includes(sc.id), 'gleicher Song bei 2 Quellen → einmal');
+  assert.ok(ids.includes(remix.id) && ids.includes(long.id), 'andere Fassung/Dauer bleibt');
+  console.log('✓ Doppelte über Quellen zusammengefasst');
+}

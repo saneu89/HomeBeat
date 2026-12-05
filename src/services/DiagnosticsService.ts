@@ -13,7 +13,16 @@ import type { StreamAttempt } from './streams/types';
  */
 
 /** JioSaavn liefert aus DE fast nur indische Musik (siehe CLAUDE.md), Audius eigenen Katalog. */
-const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = { jiosaavn: 'Arijit Singh Tum Hi Ho', audius: 'lofi' };
+const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = {
+  jiosaavn: 'Arijit Singh Tum Hi Ho',
+  audius: 'lofi',
+  archive: 'Grateful Dead',
+  librivox: 'Alice Wonderland',
+  openverse: 'piano',
+  hearthis: 'house',
+  podcastindex: 'Deutschlandfunk',
+  radiobrowser: 'SWR3',
+};
 const DEFAULT_QUERY = 'Daft Punk Get Lucky';
 const ATTEMPT_TIMEOUT_MS = 15_000;
 
@@ -38,7 +47,9 @@ async function testProvider(provider: MusicProvider): Promise<string[]> {
   const query = TEST_QUERY[provider.id] ?? DEFAULT_QUERY;
   let track;
   try {
-    track = (await provider.search(query, { types: ['track'], limit: 5 })).find((i) => i.type === 'track');
+    const first = (await provider.search(query, { types: provider.supportedTypes.includes('track') ? ['track'] : undefined, limit: 5 }))[0];
+    // Container (Album, Hörbuch, Podcast) → erster Titel daraus.
+    track = first && provider.getAlbumTracks && !provider.supportedTypes.includes('track') ? (await provider.getAlbumTracks(first))[0] : first;
   } catch (e) {
     return [`${provider.name}: Suche „${query}“ fehlgeschlagen – ${e instanceof Error ? e.message : String(e)}`];
   }

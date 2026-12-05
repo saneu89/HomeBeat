@@ -143,20 +143,23 @@ export async function getYtArtistReleases(channelId: string, kind: ReleaseKind):
 /** Titel eines Albums bzw. einer Single; fehlende Angaben (Künstler, Cover, Jahr) kommen vom Album. */
 export async function getYtAlbumTracks(
   album: UnifiedItem): Promise<UnifiedItem[]> {
-  const browseId = album.id.replace(/^yt:album:/, '');
   const yt = await getInnertube();
-  const res = await yt.music.getAlbum(browseId);
+  // Playlists (Suche) haben eine eigene Seite; die erste Seite (bis ~100 Titel) reicht zum Abspielen.
+  // shortcut: keine Folgeseiten bei sehr langen Playlists; bei Bedarf getContinuation() wie bei artistSongs.
+  const nodes = album.type === 'playlist'
+    ? (await yt.music.getPlaylist(album.id.replace(/^yt:playlist:/, ''))).items.filter((n) => n.is(YTNodes.MusicResponsiveListItem))
+    : (await yt.music.getAlbum(album.id.replace(/^yt:album:/, ''))).contents;
   const tracks: UnifiedItem[] = [];
-  for (const node of res.contents) {
+  for (const node of nodes) {
     const t = mapItem(node);
     if (!t || t.type !== 'track') continue;
     tracks.push({
       ...t,
       artist: t.artist || album.artist,
-      album: album.title,
+      album: album.type === 'playlist' ? t.album : album.title,
       artworkUrl: t.artworkUrl ?? album.artworkUrl,
-      year: album.year,
-      isOfficial: true,
+      year: album.type === 'playlist' ? t.year : album.year,
+      isOfficial: album.type === 'playlist' ? t.isOfficial : true,
     });
   }
   return tracks;

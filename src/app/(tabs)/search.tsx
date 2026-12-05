@@ -1,21 +1,23 @@
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Chip } from '@/components/ui/Chip';
 import { StateView } from '@/components/ui/StateView';
 import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
-import { getProvider } from '@/providers';
+import { searchAll } from '@/services/AggregatorService';
+import { playAlbum } from '@/services/albums';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { rankResults, type RankedResults } from '@/services/searchRanking';
+import type { RankedResults } from '@/services/searchRanking';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
-import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
+import { SOURCE_BADGE, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
 type SearchState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'ready'; ranked: RankedResults; all: UnifiedItem[] }
+  | { kind: 'ready'; ranked: RankedResults; all: UnifiedItem[]; pending: number }
   | { kind: 'error'; message: string };
 
 const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
@@ -25,7 +27,8 @@ const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
   playlist: 'Playlist',
   station: 'Sender',
   audiobook: 'Hörbuch',
-  podcast_episode: 'Podcast',
+  podcast: 'Podcast',
+  podcast_episode: 'Podcast-Folge',
   mix: 'DJ-Set',
 };
 
@@ -36,46 +39,68 @@ const TYPE_ICON: Record<UnifiedItem['type'], string> = {
   playlist: '🎶',
   station: '📻',
   audiobook: '📖',
+  podcast: '🎙',
   podcast_episode: '🎙',
   mix: '🎧',
 };
 
+/** Such-Filter nach Inhaltsart (Vorschau v8); undefined = alle. */
+const FILTERS: { label: string; types?: ItemType[] }[] = [
+  { label: 'Alle' },
+  { label: 'Songs', types: ['track'] },
+  { label: 'Künstler', types: ['artist'] },
+  { label: 'Alben', types: ['album'] },
+  { label: 'Playlists', types: ['playlist'] },
+  { label: 'DJ-Sets & Live', types: ['mix'] },
+  { label: 'Hörbücher', types: ['audiobook'] },
+  { label: 'Podcasts', types: ['podcast', 'podcast_episode'] },
+];
+
+/** Einträge, die selbst nur Container sind: Antippen lädt ihre Titel und spielt sie. */
+const CONTAINERS = new Set<ItemType>(['album', 'playlist', 'audiobook', 'podcast']);
+
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(0);
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
 
-  const runSearch = useCallback(async (q: string) => {
+  const runSearch = useCallback(async (q: string, filterIndex: number) => {
     const trimmed = q.trim();
     if (!trimmed) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ kind: 'loading' });
-    try {
-      const items = await getProvider('yt')!.search(trimmed, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      const ranked = rankResults(trimmed, items);
-      setState({ kind: 'ready', ranked, all: ranked.topHit ? [ranked.topHit, ...ranked.items] : ranked.items });
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    const show = ({ ranked, pending }: { ranked: RankedResults; pending: number }) => {
+      const all = ranked.topHit ? [ranked.topHit, ...ranked.items] : ranked.items;
+      // Solange noch Quellen fehlen und nichts da ist: weiter „Suche läuft“.
+      if (all.length > 0 || pending === 0) setState({ kind: 'ready', ranked, all, pending });
+    };
+    const final = await searchAll(trimmed, { types: FILTERS[filterIndex].types, signal: controller.signal, onUpdate: show });
+    if (controller.signal.aborted) return;
+    if (final.ranked.items.length === 0 && !final.ranked.topHit && final.errors.length > 0) {
+      setState({ kind: 'error', message: final.errors.join('\n') });
     }
   }, []);
 
-  /** Antippen eines Songs: alle Songs der Trefferliste ab diesem Song in die Warteschlange. */
-  const play = useCallback((item: UnifiedItem, items: UnifiedItem[]) => {
-    const tracks = items.filter((i) => i.type === 'track');
-    AudioPlayerService.playItems(tracks, Math.max(0, tracks.indexOf(item)));
-  }, []);
-
-  const open = useCallback(
-    (item: UnifiedItem, items: UnifiedItem[]) => {
-      if (item.type === 'track') play(item, items);
-      else if (item.type === 'artist') router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } });
+  const chooseFilter = useCallback(
+    (index: number) => {
+      setFilter(index);
+      runSearch(query, index);
     },
-    [play],
+    [query, runSearch],
   );
+
+  /** Antippen: Songs mit allen Songs der Trefferliste ab hier; Sender, Sets, Folgen einzeln; Container laden ihre Titel. */
+  const open = useCallback((item: UnifiedItem, items: UnifiedItem[]) => {
+    if (item.type === 'artist') router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } });
+    else if (CONTAINERS.has(item.type)) playAlbum(item);
+    else if (item.type === 'track') {
+      const tracks = items.filter((i) => i.type === 'track');
+      AudioPlayerService.playItems(tracks, Math.max(0, tracks.indexOf(item)));
+    } else AudioPlayerService.playItems([item]);
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -84,7 +109,7 @@ export default function SearchScreen() {
           style={styles.input}
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={() => runSearch(query)}
+          onSubmitEditing={() => runSearch(query, filter)}
           placeholder="Songs, Künstler, Alben, Hörbücher …"
           placeholderTextColor={colors.textMuted}
           returnKeyType="search"
@@ -92,10 +117,12 @@ export default function SearchScreen() {
           accessibilityLabel="Suche"
           selectionColor={colors.accent}
         />
-        <Text style={styles.hint}>
-          Die Suche läuft in dieser Testversion vorerst nur über YouTube Music. Weitere Quellen folgen im nächsten
-          Ausbauschritt.
-        </Text>
+        <Text style={styles.hint}>Jede Suche läuft automatisch über alle Musikquellen. Doppelte Treffer werden zusammengefasst.</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+          {FILTERS.map((f, i) => (
+            <Chip key={f.label} label={f.label} active={i === filter} onPress={() => chooseFilter(i)} />
+          ))}
+        </ScrollView>
       </View>
 
       {state.kind === 'idle' ? (
@@ -111,8 +138,8 @@ export default function SearchScreen() {
           <StateView
             kind="error"
             title="Suche fehlgeschlagen"
-            message={`Keine Verbindung zu YouTube Music.\n${state.message}`}
-            onRetry={() => runSearch(query)}
+            message={`Keine Quelle hat geantwortet.\n${state.message}`}
+            onRetry={() => runSearch(query, filter)}
           />
         </View>
       ) : state.all.length === 0 ? (
@@ -137,6 +164,9 @@ export default function SearchScreen() {
               />
             ) : undefined
           }
+          ListFooterComponent={
+            state.pending > 0 ? <Text style={styles.hint}>Weitere Quellen werden durchsucht …</Text> : undefined
+          }
           renderItem={({ item }) => (
             <TrackCard
               title={item.title}
@@ -144,8 +174,8 @@ export default function SearchScreen() {
               badge={SOURCE_BADGE[item.source]}
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
-              onPress={item.type === 'track' || item.type === 'artist' ? () => open(item, state.all) : undefined}
-              meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
+              onPress={() => open(item, state.all)}
+              meta={item.isLive ? 'LIVE' : [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}
         />
@@ -168,6 +198,7 @@ const styles = StyleSheet.create({
     fontSize: fonts.size.md,
   },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
+  chips: { gap: spacing.sm },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
 });

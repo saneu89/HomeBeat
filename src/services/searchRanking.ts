@@ -1,6 +1,6 @@
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
-import { normalizeText } from './matching';
+import { normalizeText, primaryArtist } from './matching';
 
 /**
  * Rangfolge der Suchtreffer (Master-Prompt v8.6, Abschnitt 2 „Rangfolge der Treffer“).
@@ -240,4 +240,29 @@ function overlap(core: string, q: string): number {
   if (qt.size === 0) return 0;
   const ct = tokens(core);
   return [...qt].filter((t) => ct.has(t)).length / qt.size;
+}
+
+/** Dauer-Toleranz, ab der zwei gleich benannte Songs als verschiedene Fassungen gelten. */
+const SAME_SONG_MAX_DIFF_SEC = 5;
+
+/**
+ * Doppelte Songs verschiedener Quellen zusammenfassen (nach `rankResults`, damit der Bonus
+ * „bei mehreren Quellen gefunden“ schon vergeben ist): gleicher Titel + gleicher erster Künstler
+ * und – wenn beide bekannt – Dauer ±5 s. Die besser platzierte Fassung bleibt; die anderen findet
+ * der StreamResolver beim Abspielen ohnehin über den Abgleich.
+ */
+export function mergeDuplicates(ranked: RankedResults): RankedResults {
+  const kept = new Map<string, UnifiedItem[]>();
+  const isDuplicate = (item: UnifiedItem) => {
+    if (item.type !== 'track') return false;
+    const key = `${normalizeText(item.title)}|${primaryArtist(item.artist)}`;
+    const same = kept.get(key) ?? [];
+    const dup = same.some(
+      (k) => k.source !== item.source && (!k.durationSec || !item.durationSec || Math.abs(k.durationSec - item.durationSec) <= SAME_SONG_MAX_DIFF_SEC),
+    );
+    if (!dup) kept.set(key, [...same, item]);
+    return dup;
+  };
+  if (ranked.topHit) isDuplicate(ranked.topHit);
+  return { ...ranked, items: ranked.items.filter((i) => !isDuplicate(i)) };
 }
