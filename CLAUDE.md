@@ -114,7 +114,7 @@ Die Handys laden es beim nächsten Start im Hintergrund und nutzen es ab dem Sta
 - Jamendo und Podcast Index ohne Schlüssel ungetestet (nur Fehlerantwort ohne Schlüssel geprüft). Nach dem Eintragen einmal „Quellen testen“.
 - Filter „DJ-Sets & Live“ zeigt nur DJ-Sets (`mix`, derzeit hearthis.at). Konzertmitschnitte aus dem Internet Archive sind Alben mit mehreren Dateien und stehen unter „Alben“.
 - YouTube-Music-Playlists aus der Suche: nur die erste Seite (~100 Titel) wird abgespielt.
-- Fern-Konfiguration: `REMOTE_CONFIG_URL` ist noch leer, bis der Nutzer das öffentliche Repository angelegt hat (05.12.2026). Bis dahin gelten die eingebauten Werte.
+- Fern-Konfiguration: Adresse eingetragen (`saneu89/homebeat-config`, 05.12.2026). Stand 05.12.2026 enthält die Datei nur den Text eines Dateipfads statt JSON → die Apps verwerfen sie und nutzen die eingebauten Werte, bis der Inhalt von `remote-config.example.json` dort steht.
 - EAS Update auf dem Handy ungetestet: braucht neuen Development Build und neue Preview-APK (0.2.0). Updates erreichen nur Apps mit derselben `version` (Richtlinie `appVersion`).
 - Suchvorschläge: „down“ → „System of a Down“ liefern weder YouTube Music noch Deezer (geprüft 05.12.2026, auch mit 25 Deezer-Treffern); der Vorschlag kommt nur aus der eigenen Bibliothek (gehört, Favorit oder in einer Playlist). „Letzte Suchen“ (löschbar, nicht in der privaten Sitzung) fehlen noch – brauchen eigene Tabelle und die Einstellung „Private Sitzung“ (Phase 4/6).
 - Benachrichtigungs-Symbol: Standard-Symbol von @rntp/player; eigenes Symbol (Config-Plugin mit Drawable) in Phase 9.

@@ -7,7 +7,7 @@ import { SOURCE_BADGE, type SourceId } from '@/types/UnifiedItem';
  * https://raw.githubusercontent.com/<nutzer>/homebeat-config/main/remote-config.json
  * Aufbau und Erklärung: remote-config.example.json im Projektordner.
  */
-export const REMOTE_CONFIG_URL = '';
+export const REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/saneu89/homebeat-config/main/remote-config.json';
 
 export const REMOTE_SCHEMA_VERSION = 1;
 
