@@ -1,3 +1,4 @@
+import { remoteConfig } from '@/services/RemoteConfigService';
 import type { SourceId } from '@/types/UnifiedItem';
 
 import { archiveProvider } from './archive';
@@ -37,8 +38,13 @@ export const PROVIDERS: readonly MusicProvider[] = [
  */
 export const MATCH_ORDER: readonly SourceId[] = ['yt', 'jiosaavn', 'sc', 'audius'];
 
+/** Quelle nutzbar: Schlüssel vorhanden und nicht per Fern-Konfiguration abgeschaltet (Totalausfall). */
+export function isProviderActive(p: MusicProvider): boolean {
+  return p.isAvailable() && !remoteConfig().disabledSources?.includes(p.id);
+}
+
 export function getProvider(source: SourceId): MusicProvider | undefined {
-  return PROVIDERS.find((p) => p.id === source && p.isAvailable());
+  return PROVIDERS.find((p) => p.id === source && isProviderActive(p));
 }
 
 export function getMatchProviders(): MusicProvider[] {

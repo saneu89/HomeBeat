@@ -1,6 +1,7 @@
-import { PROVIDERS } from '@/providers';
+import { isProviderActive, PROVIDERS } from '@/providers';
 import type { ItemType, UnifiedItem } from '@/types/UnifiedItem';
 
+import { remoteConfig } from './RemoteConfigService';
 import { mergeDuplicates, rankResults, type RankedResults } from './searchRanking';
 
 /**
@@ -26,7 +27,7 @@ export async function searchAll(
   options: { types?: ItemType[]; signal: AbortSignal; onUpdate: (state: AggregateState) => void },
 ): Promise<AggregateState> {
   const { types, signal, onUpdate } = options;
-  const providers = PROVIDERS.filter((p) => p.isAvailable() && (!types || p.supportedTypes.some((t) => types.includes(t))));
+  const providers = PROVIDERS.filter((p) => isProviderActive(p) && (!types || p.supportedTypes.some((t) => types.includes(t))));
   // In Quellen-Reihenfolge zusammensetzen, nicht in Antwort-Reihenfolge – sonst springt die Liste je nach Netz.
   const results: UnifiedItem[][] = providers.map(() => []);
   const errors: string[] = [];
@@ -45,7 +46,7 @@ export async function searchAll(
       const controller = new AbortController();
       const onAbort = () => controller.abort();
       signal.addEventListener('abort', onAbort);
-      const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), remoteConfig().timeoutsMs?.search?.[provider.id] ?? SEARCH_TIMEOUT_MS);
       try {
         results[index] = await provider.search(query, { types, signal: controller.signal, limit: PER_SOURCE_LIMIT });
       } catch (e) {

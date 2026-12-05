@@ -6,7 +6,9 @@ import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PillButton } from '@/components/ui/PillButton';
-import { testSources } from '@/services/DiagnosticsService';
+import { testSources, versionLines } from '@/services/DiagnosticsService';
+import { refreshRemoteConfig } from '@/services/RemoteConfigService';
+import { checkForUpdateNow } from '@/services/UpdateService';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
 
@@ -19,6 +21,23 @@ export default function SettingsScreen() {
   const version = Constants.expoConfig?.version ?? '–';
   const [report, setReport] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [info, setInfo] = useState(versionLines);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const checkUpdates = async () => {
+    setChecking(true);
+    setUpdateMsg(null);
+    try {
+      const [msg] = await Promise.all([checkForUpdateNow(), refreshRemoteConfig()]);
+      setUpdateMsg(msg);
+    } catch (e) {
+      setUpdateMsg(`Suche nach Updates fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setInfo(versionLines());
+      setChecking(false);
+    }
+  };
 
   const runTest = async () => {
     setTesting(true);
@@ -70,6 +89,13 @@ export default function SettingsScreen() {
                 <Text style={styles.rowLabel}>Version</Text>
                 <Text style={styles.rowValue}>{version}</Text>
               </View>
+              <Text style={styles.report} selectable>
+                {info.join('\n')}
+              </Text>
+              <View style={styles.buttonRow}>
+                <PillButton label={checking ? 'Suche …' : 'Jetzt nach Updates suchen'} onPress={checkUpdates} disabled={checking} />
+              </View>
+              {updateMsg && <Text style={styles.rowDesc}>{updateMsg}</Text>}
             </View>
             <View style={[styles.row, styles.rowBorder]}>
               <Text style={styles.rowLabel}>Diagnose</Text>

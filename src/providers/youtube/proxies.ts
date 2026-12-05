@@ -1,6 +1,7 @@
 import { fetchJson, fetchWithTimeout } from '@/services/streams/fetchUtils';
 import { pickFormat, splitMime } from '@/services/streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from '@/services/streams/types';
+import { remoteConfig } from '@/services/RemoteConfigService';
 
 /**
  * Ausweichwege für YouTube über öffentliche Piped- und Invidious-Instanzen.
@@ -53,8 +54,10 @@ async function getHosts(kind: Kind): Promise<string[]> {
       lists[kind] = { at: Date.now(), hosts: cached?.hosts ?? [] };
     }
   }
-  const hosts = lists[kind]?.hosts ?? [];
-  return [...hosts].sort((a, b) => (failures.get(a) ?? 0) - (failures.get(b) ?? 0)).slice(0, MAX_INSTANCES_PER_KIND);
+  // Fern-Konfiguration: zusätzliche Instanzen vorne, gesperrte raus.
+  const rules = remoteConfig().instances?.[kind];
+  const hosts = [...new Set([...(rules?.add ?? []), ...(lists[kind]?.hosts ?? [])])].filter((h) => !rules?.block.includes(h));
+  return hosts.sort((a, b) => (failures.get(a) ?? 0) - (failures.get(b) ?? 0)).slice(0, MAX_INSTANCES_PER_KIND);
 }
 
 function noteResult(host: string, ok: boolean) {

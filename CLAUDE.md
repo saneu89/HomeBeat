@@ -23,6 +23,8 @@ Kein eigener Server, keine Werbung, kein Login, keine Konten. Jedes Handy arbeit
 - Player: **@rntp/player** (= react-native-track-player v5). v4.1.2 baut unter RN 0.88/New Architecture nicht mehr (Kotlin-/Bridgeless-Fehler, Issues ohne Fix geschlossen). v5 ist frei für private, nicht-kommerzielle Nutzung (license.txt). Typen über `paths` in tsconfig auf `lib/typescript` gemappt (Deep-Import im TS-Quellcode).
 - **Schließen der App (Master-Prompt v8.5):** Nur minimiert (Home-Taste, andere App, Bildschirm aus) läuft die Musik weiter. Aus den letzten Apps weggewischt → Wiedergabe stoppt, Benachrichtigung verschwindet. Gesteuert über `android.taskRemovedBehavior: 'stop'` in `setupPlayer` (@rntp/player ≥ 5.4, Standard wäre `'continue'`); reine JS-Einstellung, kein neuer Development Build nötig.
 - Warteschlange gehört der App (`playerStore`); der native Player bekommt nur aktuellen + nächsten Titel mit frisch aufgelöster URL.
+- **EAS Update (Master-Prompt v8.7):** `expo-updates`, `runtimeVersion: { policy: "appVersion" }`, `updates.url` = `https://u.expo.dev/<projectId>`, Kanal `preview` (Profil `preview` in `eas.json`; `production` → Kanal `production`). Standardverhalten genügt: beim Start im Hintergrund prüfen/laden, beim nächsten Start aktiv, Absturz → automatischer Rückfall. **Jede Änderung an nativen Teilen (neue native Bibliothek, Config-Plugin, Expo-SDK) braucht eine höhere `version` in `app.json` + `package.json` (und `android.versionCode`) und eine neue APK** – sonst lädt ein Update auf eine unpassende App. Code in `src/services/UpdateService.ts` (Diagnose, „Jetzt nach Updates suchen“, Versionshinweis).
+- **Fern-Konfiguration (v8.7):** Adresse `REMOTE_CONFIG_URL` in `src/config/remote.ts` (leer = aus), Prüfung `parseRemoteConfig` dort (Test `scripts/check-remote-config.mts`), Laden/Speichern (SQLite `settings`, Schlüssel `remoteConfig`, 3 s Zeitlimit, nie blockierend) in `src/services/RemoteConfigService.ts`. Wirkt auf: Client-Reihenfolge (`clients.ts`), abgeschaltete Abrufwege (StreamResolver + Diagnose, genauer Schlüssel oder Anfang bis `:`), abgeschaltete Quellen (`isProviderActive` in `providers/index.ts`), Invidious-/Piped-Instanzen (`proxies.ts`), Zeitlimits (Suche je Quelle, Abrufweg), Versionshinweis. Beispiel mit Erklärung: `remote-config.example.json`.
 - Geheimnisse: `src/config/secrets.ts` (in `.gitignore`, wird bei `npm install` aus `secrets.example.ts` angelegt). Fehlt ein Schlüssel, wird die betroffene Quelle **still übersprungen** – die App muss ohne jeden einzelnen Schlüssel funktionieren.
 
 ## Architektur
@@ -65,6 +67,21 @@ npx eas-cli@latest build -p android --profile preview          # .apk in der Exp
 npx eas-cli@latest build -p android --profile preview --local  # .apk lokal (Linux/macOS/WSL)
 ```
 
+## Updates und Fern-Konfiguration (Anleitung, bis es `ANLEITUNG.md` gibt)
+
+**Update veröffentlichen** (nur JavaScript/Bilder, keine neuen nativen Bibliotheken):
+```bash
+npx tsc --noEmit && npm test
+npx eas-cli@latest update --channel preview --message "Kurz, was sich ändert" --environment preview
+```
+Die Handys laden es beim nächsten Start im Hintergrund und nutzen es ab dem Start danach (App zweimal schließen/öffnen). Welche Geräte es geladen haben: expo.dev → Projekt homebeat → Updates → Update anklicken (Installationen). In der App: Einstellungen → Über HomeBeat zeigt Update-ID und Datum.
+
+**Fehlerhaftes Update zurückrollen:** `npx eas-cli@latest update:rollback` (fragt Kanal und Ziel ab: vorheriges Update oder eingebaute Fassung der APK). Alternativ den letzten funktionierenden Stand neu veröffentlichen (`git checkout <commit>` + `eas update`).
+
+**Neue APK nötig** (native Änderung): `version` in `app.json` und `package.json` erhöhen, `android.versionCode` +1, dann `npx eas-cli@latest build -p android --profile preview`. Link aus expo.dev verteilen und in der Fern-Konfiguration `app.latestVersion`/`downloadUrl` setzen → alle älteren Apps zeigen den Hinweis.
+
+**Fern-Konfiguration ändern:** Datei `remote-config.json` im öffentlichen GitHub-Repository `homebeat-config` bearbeiten (Felder siehe `remote-config.example.json`, `schemaVersion` muss 1 bleiben, `configVersion` hochzählen). Wirkt beim nächsten App-Start (GitHub-Raw-Adressen werden bis zu ~5 min zwischengespeichert). Diagnose zeigt die geladene `configVersion`. Ungültige Datei → die Apps behalten die zuletzt gültige.
+
 ## Phasen
 
 1. Grundgerüst: Projekt, Branding/Icon, Polyfills, Theme, Navigation (4 Tabs, leere Einstellungen), Datenbank mit Migrationen, Test-Suche über youtubei.js, erster .apk-Build. **← erledigt (auf Handy getestet)**
@@ -96,4 +113,6 @@ npx eas-cli@latest build -p android --profile preview --local  # .apk lokal (Lin
 - Jamendo und Podcast Index ohne Schlüssel ungetestet (nur Fehlerantwort ohne Schlüssel geprüft). Nach dem Eintragen einmal „Quellen testen“.
 - Filter „DJ-Sets & Live“ zeigt nur DJ-Sets (`mix`, derzeit hearthis.at). Konzertmitschnitte aus dem Internet Archive sind Alben mit mehreren Dateien und stehen unter „Alben“.
 - YouTube-Music-Playlists aus der Suche: nur die erste Seite (~100 Titel) wird abgespielt.
+- Fern-Konfiguration: `REMOTE_CONFIG_URL` ist noch leer, bis der Nutzer das öffentliche Repository angelegt hat (05.12.2026). Bis dahin gelten die eingebauten Werte.
+- EAS Update auf dem Handy ungetestet: braucht neuen Development Build und neue Preview-APK (0.2.0). Updates erreichen nur Apps mit derselben `version` (Richtlinie `appVersion`).
 - Benachrichtigungs-Symbol: Standard-Symbol von @rntp/player; eigenes Symbol (Config-Plugin mit Drawable) in Phase 9.

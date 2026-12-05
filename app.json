@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeat",
     "slug": "homebeat",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "homebeat",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "app.homebeat.music",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -66,6 +66,12 @@
       "eas": {
         "projectId": "2779bc38-10a6-44fc-822f-0d0a33aeaffc"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2779bc38-10a6-44fc-822f-0d0a33aeaffc"
     }
   }
 }

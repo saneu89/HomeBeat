@@ -9,6 +9,8 @@ import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
 import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
+import { initRemoteConfig } from '@/services/RemoteConfigService';
+import { showVersionHintIfNeeded } from '@/services/UpdateService';
 import { colors, spacing } from '@/theme/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -32,7 +34,11 @@ export default function RootLayout() {
   const init = useCallback(() => {
     setState('loading');
     getDb()
-      .then(() => setState('ready'))
+      .then(() => {
+        setState('ready');
+        // Im Hintergrund, verzögert den Start nicht.
+        initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined);
+      })
       .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))
       .finally(() => SplashScreen.hideAsync());
   }, []);

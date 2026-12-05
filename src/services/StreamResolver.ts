@@ -2,7 +2,10 @@ import { getDownloadedFile } from '@/database/trackRepo';
 import { getMatchProviders, getProvider, MATCH_ORDER } from '@/providers';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
+import { isAttemptDisabled } from '@/config/remote';
+
 import { bestMatch } from './matching';
+import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
 import { resolveAutoQuality } from './streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/types';
@@ -90,13 +93,17 @@ class StreamResolverImpl {
 
     const failures: string[] = [];
     for await (const candidate of this.candidates(item, quality, exclude, failures, options)) {
+      if (isAttemptDisabled(remoteConfig(), candidate.key)) {
+        failures.push(`${candidate.key}: per Fern-Konfiguration abgeschaltet`);
+        continue;
+      }
       try {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
           // HLS-Wiedergabelisten sind klein – dort nichts zu prüfen.
           if (!s.isLocal && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, signal);
           return s;
-        }, ATTEMPT_TIMEOUT_MS, options.signal);
+        }, remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
         if (!stream.isLocal) {
           this.cache.set(cacheKey, { result, until: Math.min(stream.expiresAt, Date.now() + CACHE_TTL_MS) });
