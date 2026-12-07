@@ -8,6 +8,7 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { longPressAddToPlaylist } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { parseItemId, SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
@@ -74,6 +75,7 @@ export default function ArtistSongsScreen() {
               badge={SOURCE_BADGE[item.source]}
               artworkUrl={item.artworkUrl}
               onPress={() => AudioPlayerService.playItems(items, index)}
+              onLongPress={longPressAddToPlaylist(item)}
               meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

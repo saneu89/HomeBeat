@@ -23,6 +23,7 @@ export type ItemType =
   | 'playlist'
   | 'station'
   | 'audiobook'
+  | 'podcast'
   | 'podcast_episode'
   | 'mix';
 
@@ -69,7 +70,10 @@ export const SOURCE_BADGE: Record<SourceId, string> = {
   local: 'OFFLINE',
 };
 
-/** Anzeigename der Quellen (Einstellungen → Über HomeBeat). */
+/**
+ * Anzeigename der Quellen (Einstellungen → Über HomeBeat).
+ * Bandcamp und Mixcloud fehlen bewusst: keine offizielle Schnittstelle für Streams (siehe CLAUDE.md).
+ */
 export const SOURCE_NAMES: { id: SourceId; name: string }[] = [
   { id: 'yt', name: 'YouTube Music' },
   { id: 'sc', name: 'SoundCloud' },
@@ -80,8 +84,6 @@ export const SOURCE_NAMES: { id: SourceId; name: string }[] = [
   { id: 'librivox', name: 'LibriVox' },
   { id: 'podcastindex', name: 'Podcast Index' },
   { id: 'hearthis', name: 'hearthis.at' },
-  { id: 'bandcamp', name: 'Bandcamp' },
-  { id: 'mixcloud', name: 'Mixcloud' },
   { id: 'jiosaavn', name: 'JioSaavn' },
   { id: 'radiobrowser', name: 'Radio Browser' },
 ];

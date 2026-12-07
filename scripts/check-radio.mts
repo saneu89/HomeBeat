@@ -20,7 +20,7 @@ assert.equal(normalizeQuery('Die ÄRZTE'), 'die ärzte'); // Akzente bleiben in 
 // ── Doppelte und defekte Sender ─────────────────────────────
 let n = 0;
 const station = (name: string, more: Partial<Station> = {}): Station => ({
-  stationuuid: `u${n}`, name, url_resolved: `https://s/${n++}`, favicon: '', tags: 'pop,rock', countrycode: 'DE',
+  stationuuid: `u${n}`, name, url_resolved: `https://s/${n++}`, favicon: '', tags: 'pop,rock', country: 'Germany', countrycode: 'DE',
   codec: 'MP3', bitrate: 128, hls: 0, votes: 1, lastcheckok: 1, ssl_error: 0, ...more,
 });
 assert.equal(stationKey(station('SWR3 | 48k aac')), stationKey(station('swr3')));

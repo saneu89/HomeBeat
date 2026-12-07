@@ -5,10 +5,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PlaylistSheets } from '@/components/PlaylistSheets';
 import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
 import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
+import { initRemoteConfig } from '@/services/RemoteConfigService';
+import { showVersionHintIfNeeded } from '@/services/UpdateService';
 import { colors, spacing } from '@/theme/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -32,7 +35,11 @@ export default function RootLayout() {
   const init = useCallback(() => {
     setState('loading');
     getDb()
-      .then(() => setState('ready'))
+      .then(() => {
+        setState('ready');
+        // Im Hintergrund, verzögert den Start nicht.
+        initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined);
+      })
       .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))
       .finally(() => SplashScreen.hideAsync());
   }, []);
@@ -44,11 +51,15 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
         {state === 'ready' ? (
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="player" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-          </Stack>
+          <>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="player" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+            </Stack>
+            {/* Playlist-Fenster: aus Suche, Listen und Player erreichbar. */}
+            <PlaylistSheets />
+          </>
         ) : state === 'loading' ? (
           <View style={styles.center} />
         ) : (

@@ -29,6 +29,7 @@ export interface Station {
   url_resolved: string;
   favicon: string;
   tags: string;
+  country: string;
   countrycode: string;
   codec: string;
   bitrate: number;
@@ -79,12 +80,13 @@ export function cleanStations(page: Station[], seen: Set<string>): Station[] {
 }
 
 export function toItem(s: Station): UnifiedItem {
+  const tags = s.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 2).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
   return {
     id: makeItemId('radiobrowser', s.stationuuid),
     type: 'station',
     source: 'radiobrowser',
     title: s.name.trim(),
-    artist: s.countrycode && s.countrycode !== 'DE' ? `Live-Radio (${s.countrycode})` : 'Live-Radio',
+    artist: tags.join(' & ') || s.country || 'Live-Radio',
     artworkUrl: /^https:/.test(s.favicon) && !/\.(ico|svg)(\?|$)/i.test(s.favicon) ? s.favicon : undefined,
     isLive: true,
     isExplicit: false,

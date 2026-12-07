@@ -13,6 +13,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, usePlayerState, type QueueEntry, type SleepTimerChoice } from '@/services/playerStore';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
 import { SOURCE_BADGE } from '@/types/UnifiedItem';
@@ -103,6 +104,16 @@ export default function PlayerScreen() {
             {[item.artist, item.album].filter(Boolean).join(' • ')}
           </Text>
         </View>
+        {canAddToPlaylist(item) ? (
+          <Pressable
+            onPress={() => playlistSheets.openAdd(item)}
+            accessibilityRole="button"
+            accessibilityLabel="Zu Playlist hinzufügen"
+            hitSlop={8}
+            style={styles.addButton}>
+            <Ionicons name="add-circle-outline" size={28} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
         <HeartButton item={item} size={26} />
       </View>
 
@@ -268,6 +279,7 @@ const styles = StyleSheet.create({
   coverEmoji: { fontSize: 72 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   titleTexts: { flex: 1, minWidth: 0 },
+  addButton: { padding: 4 },
   title: { color: colors.text, fontSize: fonts.size.xxl + 2, fontWeight: fonts.weight.heavy, letterSpacing: -0.3 },
   artist: { color: colors.textMuted, fontSize: fonts.size.md, marginTop: 3 },
   sourceRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md, marginBottom: spacing.sm },

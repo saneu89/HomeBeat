@@ -1,3 +1,4 @@
+import { foldText } from '@/services/matching';
 import type { ItemType, SourceId, UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb } from './db';
@@ -73,6 +74,40 @@ export async function getRecentlyPlayed(limit = 10): Promise<UnifiedItem[]> {
   const rows = await db.getAllAsync<TrackRow>(
     `SELECT t.* FROM history h JOIN tracks t ON t.id = h.track_id
      ORDER BY h.last_played_at DESC LIMIT ?`,
+    limit,
+  );
+  return rows.map(rowToItem);
+}
+
+/**
+ * Songs aus der eigenen Bibliothek (Favoriten, Playlists, Verlauf), deren Titel oder Künstler
+ * `word` enthält – Vorauswahl für die Suchvorschläge (genauer Wortanfang-Abgleich danach in JS).
+ * Verglichen wird in JS: SQLite-LIKE unterscheidet „Ä“ und „ä“ und kennt keine Akzente.
+ * shortcut: liest je Anfrage die ganze Bibliothek, ab einigen zehntausend Songs eine gefaltete Suchspalte anlegen.
+ */
+export async function findLibraryTracks(word: string, limit = 40): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow>(
+    `SELECT t.* FROM tracks t
+     LEFT JOIN history h ON h.track_id = t.id
+     WHERE t.type = 'track'
+       AND (h.track_id IS NOT NULL
+            OR EXISTS (SELECT 1 FROM favorites f WHERE f.track_id = t.id)
+            OR EXISTS (SELECT 1 FROM playlist_items p WHERE p.track_id = t.id))
+     ORDER BY COALESCE(h.play_count, 0) DESC, t.updated_at DESC`,
+  );
+  const wanted = foldText(word);
+  return rows
+    .filter((r) => foldText(r.title).includes(wanted) || foldText(r.artist).includes(wanted))
+    .slice(0, limit)
+    .map(rowToItem);
+}
+
+/** Favoriten, zuletzt gemerkte zuerst. */
+export async function getFavoriteTracks(limit = 30): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow>(
+    'SELECT t.* FROM favorites f JOIN tracks t ON t.id = f.track_id ORDER BY f.added_at DESC LIMIT ?',
     limit,
   );
   return rows.map(rowToItem);

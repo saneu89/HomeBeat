@@ -62,16 +62,6 @@ export const DISCOVER: readonly DiscoverSection[] = [
           { provider: 'deezer', kind: 'playlist', id: '1111143121' },
         ],
       },
-      {
-        id: 'charts-welt',
-        title: 'Top 50 weltweit',
-        color: 'blue',
-        limit: 50,
-        sources: [
-          { provider: 'yt', kind: 'playlist', id: 'PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i' },
-          { provider: 'deezer', kind: 'playlist', id: '3155776842' },
-        ],
-      },
     ],
   },
   {

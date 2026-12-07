@@ -9,6 +9,7 @@ import { TrackCard } from '@/components/ui/TrackCard';
 import { DISCOVER } from '@/config/discover';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { loadDiscoverTile } from '@/services/DiscoverService';
+import { longPressAddToPlaylist } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration, pluralize } from '@/utils/format';
@@ -64,6 +65,7 @@ export default function DiscoverScreen() {
               badge={SOURCE_BADGE[item.source]}
               artworkUrl={item.artworkUrl}
               onPress={() => AudioPlayerService.playItems(state.items, index)}
+              onLongPress={longPressAddToPlaylist(item)}
               meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

@@ -1,49 +1,49 @@
 import { fetchJson } from '@/services/streams/fetchUtils';
 import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
 
-import type { MusicProvider } from './MusicProvider';
-
 /**
- * Deezer – öffentliche API ohne Schlüssel (https://developers.deezer.com/api), nur Metadaten.
- * Abgespielt wird der gleiche Song über die anderen Quellen (StreamResolver, „Künstler – Titel“).
+ * Deezer – offene Such-API ohne Schlüssel (https://developers.deezer.com/api/search), nur Metadaten.
+ * Für Suchvorschläge (v8.8) und als Ausweichquelle der Charts (v8.9); Deezer-Songs spielt der StreamResolver über den Abgleich
+ * „Künstler – Titel“ mit Dauer bei den anderen Quellen. Keine Künstlerseiten (siehe SuggestionService).
  */
 const API = 'https://api.deezer.com';
 
-interface DeezerTrack {
-  id: number;
-  title: string;
-  duration: number;
-  isrc?: string;
-  explicit_lyrics?: boolean;
-  artist: { name: string };
-  album?: { title?: string; cover_xl?: string };
-}
+interface DzArtist { id: number; name: string; picture_medium?: string; picture_xl?: string }
+interface DzAlbum { id: number; title: string; cover_medium?: string; cover_xl?: string; artist?: { name: string } }
+interface DzTrack { id: number; title: string; duration?: number; explicit_lyrics?: boolean; isrc?: string; artist?: { name: string }; album?: DzAlbum }
 
-async function tracks(path: string, signal?: AbortSignal): Promise<UnifiedItem[]> {
+const base = { source: 'deezer' as const, isLive: false, isExplicit: false };
+
+const mapTrack = (t: DzTrack): UnifiedItem => ({
+  ...base,
+  id: makeItemId('deezer', String(t.id)),
+  type: 'track',
+  title: t.title,
+  artist: t.artist?.name ?? '',
+  album: t.album?.title,
+  durationSec: t.duration || undefined,
+  artworkUrl: t.album?.cover_xl ?? t.album?.cover_medium,
+  isExplicit: !!t.explicit_lyrics,
+  isrc: t.isrc,
+});
+
+export async function deezerPlaylistTracks(id: string, limit: number): Promise<UnifiedItem[]> {
   // Fehler meldet Deezer mit HTTP 200 und einem error-Objekt.
-  const res = await fetchJson<{ data?: DeezerTrack[]; error?: { message?: string } }>(`${API}/${path}`, { signal });
+  const res = await fetchJson<{ data?: DzTrack[]; error?: { message?: string } }>(`${API}/playlist/${id}/tracks?limit=${limit}`);
   if (res.error) throw new Error(`Deezer: ${res.error.message ?? 'unbekannter Fehler'}`);
-  return (res.data ?? []).map((t) => ({
-    id: makeItemId('deezer', String(t.id)),
-    type: 'track',
-    source: 'deezer',
-    title: t.title,
-    artist: t.artist.name,
-    album: t.album?.title,
-    durationSec: t.duration || undefined,
-    artworkUrl: t.album?.cover_xl,
-    isLive: false,
-    isExplicit: !!t.explicit_lyrics,
-    isrc: t.isrc || undefined,
-  }));
+  return (res.data ?? []).map(mapTrack);
 }
 
-export const deezerProvider: MusicProvider = {
-  id: 'deezer',
-  name: 'Deezer (nur Listen)',
-  supportedTypes: ['track'],
-  isAvailable: () => true,
-  search: (query, options) => tracks(`search?q=${encodeURIComponent(query)}&limit=${options?.limit ?? 20}`, options?.signal),
-  getDiscoverTracks: async (source, limit) =>
-    source.provider === 'deezer' ? tracks(`playlist/${source.id}/tracks?limit=${limit}`) : [],
-};
+export async function deezerSuggest(query: string, signal?: AbortSignal): Promise<UnifiedItem[]> {
+  const q = encodeURIComponent(query);
+  const [artists, tracks, albums] = await Promise.all([
+    fetchJson<{ data?: DzArtist[] }>(`${API}/search/artist?q=${q}&limit=5`, { signal, timeoutMs: 4000 }),
+    fetchJson<{ data?: DzTrack[] }>(`${API}/search?q=${q}&limit=6`, { signal, timeoutMs: 4000 }),
+    fetchJson<{ data?: DzAlbum[] }>(`${API}/search/album?q=${q}&limit=3`, { signal, timeoutMs: 4000 }),
+  ]);
+  return [
+    ...(artists.data ?? []).map((a) => ({ ...base, id: makeItemId('deezer', `artist:${a.id}`), type: 'artist' as const, title: a.name, artist: '', artworkUrl: a.picture_xl ?? a.picture_medium })),
+    ...(tracks.data ?? []).map(mapTrack),
+    ...(albums.data ?? []).map((a) => ({ ...base, id: makeItemId('deezer', `album:${a.id}`), type: 'album' as const, title: a.title, artist: a.artist?.name ?? '', artworkUrl: a.cover_xl ?? a.cover_medium })),
+  ];
+}

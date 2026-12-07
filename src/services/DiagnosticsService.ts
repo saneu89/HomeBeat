@@ -1,9 +1,12 @@
 import Constants from 'expo-constants';
 
-import { PROVIDERS } from '@/providers';
+import { isAttemptDisabled } from '@/config/remote';
+import { isProviderActive, PROVIDERS } from '@/providers';
 import type { MusicProvider } from '@/providers/MusicProvider';
 
 import { playerStore } from './playerStore';
+import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
+import { updateInfo } from './UpdateService';
 import { assertStreamReadable } from './streams/fetchUtils';
 import type { StreamAttempt } from './streams/types';
 
@@ -16,6 +19,11 @@ import type { StreamAttempt } from './streams/types';
 const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = {
   jiosaavn: 'Arijit Singh Tum Hi Ho',
   audius: 'lofi',
+  archive: 'Grateful Dead',
+  librivox: 'Alice Wonderland',
+  openverse: 'piano',
+  hearthis: 'house',
+  podcastindex: 'Deutschlandfunk',
   radiobrowser: 'SWR3',
 };
 const DEFAULT_QUERY = 'Daft Punk Get Lucky';
@@ -39,11 +47,13 @@ async function runAttempt(attempt: StreamAttempt, isLive: boolean): Promise<stri
 
 async function testProvider(provider: MusicProvider): Promise<string[]> {
   if (!provider.isAvailable()) return [`${provider.name}: ohne Schlüssel – übersprungen`];
+  if (!isProviderActive(provider)) return [`${provider.name}: per Fern-Konfiguration abgeschaltet`];
   const query = TEST_QUERY[provider.id] ?? DEFAULT_QUERY;
-  const type = provider.supportedTypes.includes('station') ? 'station' : 'track';
   let track;
   try {
-    track = (await provider.search(query, { types: [type], limit: 5 })).find((i) => i.type === type);
+    const first = (await provider.search(query, { types: provider.supportedTypes.includes('track') ? ['track'] : undefined, limit: 5 }))[0];
+    // Container (Album, Hörbuch, Podcast) → erster Titel daraus.
+    track = first && provider.getAlbumTracks && !provider.supportedTypes.includes('track') ? (await provider.getAlbumTracks(first))[0] : first;
   } catch (e) {
     return [`${provider.name}: Suche „${query}“ fehlgeschlagen – ${e instanceof Error ? e.message : String(e)}`];
   }
@@ -51,8 +61,21 @@ async function testProvider(provider: MusicProvider): Promise<string[]> {
   const lines = [`${provider.name}: „${track.title}“ – ${track.artist} (${track.id})`];
   const attempts = [...(provider.streamAttempts?.(track, 'normal') ?? []), ...(provider.fallbackStreamAttempts?.(track, 'normal') ?? [])];
   // Nacheinander: YouTube-Wege teilen sich Sitzung und PO-Token.
-  for (const attempt of attempts) lines.push(await runAttempt(attempt, track.isLive));
+  for (const attempt of attempts) {
+    lines.push(isAttemptDisabled(remoteConfig(), attempt.key) ? `  – ${attempt.key}: per Fern-Konfiguration abgeschaltet` : await runAttempt(attempt, track.isLive));
+  }
   return lines;
+}
+
+/** App-Version, aktives Update und Fern-Konfiguration (Diagnose, Master-Prompt v8.7). */
+export function versionLines(): string[] {
+  const s = remoteConfigStatus();
+  let remote: string;
+  if (!s.url) remote = 'nicht eingerichtet (keine Adresse)';
+  else if (s.origin === 'eingebaut') remote = 'eingebaute Werte';
+  else remote = `${s.version ?? 'ohne configVersion'} (${s.origin}, abgerufen ${new Date(s.fetchedAt ?? 0).toLocaleString('de-DE')})`;
+  if (s.error) remote += ` – letzter Abruf fehlgeschlagen: ${s.error}`;
+  return [...updateInfo(), `Fern-Konfiguration: ${remote}`];
 }
 
 /** Testet alle Quellen gleichzeitig und liefert den Bericht als Text. */
@@ -61,6 +84,7 @@ export async function testSources(): Promise<string> {
   const { error, errorDetails } = playerStore.get();
   return [
     `HomeBeat ${Constants.expoConfig?.version ?? '–'} – Quellentest ${new Date().toLocaleString('de-DE')}`,
+    ...versionLines(),
     '',
     ...results.flatMap((lines) => [...lines, '']),
     ...(error ? ['Letzter Wiedergabefehler:', error, ...errorDetails.map((d) => `  ${d}`)] : []),

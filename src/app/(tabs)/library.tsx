@@ -1,25 +1,33 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
+import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
+import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { formatBytes, pluralize } from '@/utils/format';
 
-type LoadState = { kind: 'loading' } | { kind: 'ready'; counts: LibraryCounts } | { kind: 'error'; message: string };
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'ready'; counts: LibraryCounts; playlists: PlaylistSummary[] }
+  | { kind: 'error'; message: string };
 
 export default function LibraryScreen() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const version = usePlaylistsVersion();
 
+  // `version`: nach Anlegen/Ändern einer Playlist sofort neu laden.
   const load = useCallback(() => {
-    getLibraryCounts()
-      .then((counts) => setState({ kind: 'ready', counts }))
+    Promise.all([getLibraryCounts(), listPlaylists()])
+      .then(([counts, playlists]) => setState({ kind: 'ready', counts, playlists }))
       .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
-  }, []);
+  }, [version]);
 
   useFocusEffect(load);
 
@@ -38,11 +46,21 @@ export default function LibraryScreen() {
     );
   }
 
-  const { counts } = state;
+  const { counts, playlists } = state;
   return (
     <Screen>
       <View>
-        <SectionHeader title="Bibliothek" />
+        <SectionHeader
+          title="Bibliothek"
+          right={
+            <PillButton
+              label="➕ Neue Playlist"
+              variant="primary"
+              onPress={() => playlistSheets.openCreate()}
+              style={styles.newButton}
+            />
+          }
+        />
         <View style={styles.list}>
           <TrackCard
             fallbackIcon="❤"
@@ -63,14 +81,24 @@ export default function LibraryScreen() {
       <View>
         <SectionHeader
           title="Eigene Playlists"
-          right={<Text style={styles.sub}>{pluralize(counts.playlists, 'Playlist', 'Playlists')}</Text>}
+          right={<Text style={styles.sub}>{pluralize(playlists.length, 'Playlist', 'Playlists')}</Text>}
         />
-        <StateView
-          kind="empty"
-          icon="🎶"
-          title="Noch keine Playlists"
-          message="Playlists anlegen und aus Spotify oder CSV importieren folgt im nächsten Ausbauschritt."
-        />
+        {playlists.length === 0 ? (
+          <StateView kind="empty" icon="🎶" title="Noch keine Playlists" message="Tippe oben auf „Neue Playlist“, um deine erste anzulegen." />
+        ) : (
+          <View style={styles.list}>
+            {playlists.map((p) => (
+              <TrackCard
+                key={p.id}
+                fallbackIcon={p.icon}
+                title={p.name}
+                subtitle={pluralize(p.songCount, 'Song', 'Songs')}
+                meta="›"
+                onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id), name: p.name } })}
+              />
+            ))}
+          </View>
+        )}
       </View>
     </Screen>
   );
@@ -79,4 +107,5 @@ export default function LibraryScreen() {
 const styles = StyleSheet.create({
   list: { gap: spacing.md },
   sub: { color: colors.textMuted, fontSize: fonts.size.caption },
+  newButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xl },
 });

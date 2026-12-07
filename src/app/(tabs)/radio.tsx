@@ -11,7 +11,6 @@ import { getRecentStationIds } from '@/database/libraryRepo';
 import { stationPager, stationTotal, type StationFilter, type StationOrder } from '@/providers/radiobrowser';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { colors, fonts, spacing } from '@/theme/theme';
-import { SOURCE_BADGE } from '@/types/UnifiedItem';
 import { usePagedList } from '@/utils/usePagedList';
 
 const ORDERS: { label: string; order: StationOrder }[] = [
@@ -116,9 +115,9 @@ export default function RadioScreen() {
           <TrackCard
             title={item.title}
             subtitle={[item.artist, [item.bitrateKbps && `${item.bitrateKbps} kbps`, item.codec].filter(Boolean).join(' ')].filter(Boolean).join(' • ')}
-            badge={SOURCE_BADGE[item.source]}
             artworkUrl={item.artworkUrl}
             fallbackIcon="📻"
+            meta={<Text style={styles.live}>LIVE</Text>}
             onPress={() => AudioPlayerService.playItems([item])}
           />
         )}
@@ -161,5 +160,6 @@ const styles = StyleSheet.create({
   chipScroll: { marginHorizontal: -spacing.screen },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.screen },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
+  live: { color: colors.accent, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   footer: { marginVertical: spacing.xl },
 });

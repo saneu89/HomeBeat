@@ -1,6 +1,7 @@
 import { DISCOVER, type DiscoverTile } from '@/config/discover';
 import { readCache, writeCache } from '@/database/cacheRepo';
 import { getProvider } from '@/providers';
+import { deezerPlaylistTracks } from '@/providers/deezer';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 /** Inhalte der Entdecken-Kacheln: Zwischenspeicher (SQLite) → Quellen der Reihe nach → notfalls veralteter Zwischenspeicher. */
@@ -26,7 +27,10 @@ async function fetchTile(tile: DiscoverTile): Promise<UnifiedItem[]> {
   let lastError: unknown = new Error('Keine Songs gefunden.');
   for (const source of tile.sources) {
     try {
-      const items = (await getProvider(source.provider)?.getDiscoverTracks?.(source, tile.limit)) ?? [];
+      const items =
+        source.provider === 'deezer'
+          ? await deezerPlaylistTracks(source.id, tile.limit)
+          : ((await getProvider(source.provider)?.getDiscoverTracks?.(source, tile.limit)) ?? []);
       const unique = [...new Map(items.map((i) => [i.id, i])).values()].slice(0, tile.limit);
       if (unique.length > 0) return unique;
     } catch (e) {
