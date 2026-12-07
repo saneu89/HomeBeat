@@ -93,8 +93,8 @@ class StreamResolverImpl {
       try {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
-          // HLS-Wiedergabelisten sind klein – dort nichts zu prüfen.
-          if (!s.isLocal && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, signal);
+          // HLS-Wiedergabelisten sind klein, Live-Streams endlos – dort nichts zu prüfen.
+          if (!s.isLocal && !item.isLive && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, signal);
           return s;
         }, ATTEMPT_TIMEOUT_MS, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };

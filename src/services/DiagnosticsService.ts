@@ -13,17 +13,21 @@ import type { StreamAttempt } from './streams/types';
  */
 
 /** JioSaavn liefert aus DE fast nur indische Musik (siehe CLAUDE.md), Audius eigenen Katalog. */
-const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = { jiosaavn: 'Arijit Singh Tum Hi Ho', audius: 'lofi' };
+const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = {
+  jiosaavn: 'Arijit Singh Tum Hi Ho',
+  audius: 'lofi',
+  radiobrowser: 'SWR3',
+};
 const DEFAULT_QUERY = 'Daft Punk Get Lucky';
 const ATTEMPT_TIMEOUT_MS = 15_000;
 
-async function runAttempt(attempt: StreamAttempt): Promise<string> {
+async function runAttempt(attempt: StreamAttempt, isLive: boolean): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
   const started = Date.now();
   try {
     const s = await attempt.resolve(controller.signal);
-    if (!/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, controller.signal);
+    if (!isLive && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, controller.signal);
     return `  ✓ ${attempt.key}: ${[s.via, s.mimeType, s.bitrateKbps && `${s.bitrateKbps} kbps`].filter(Boolean).join(', ')} (${Date.now() - started} ms)`;
   } catch (e) {
     const msg = controller.signal.aborted ? 'Zeitüberschreitung' : e instanceof Error ? e.message : String(e);
@@ -36,9 +40,10 @@ async function runAttempt(attempt: StreamAttempt): Promise<string> {
 async function testProvider(provider: MusicProvider): Promise<string[]> {
   if (!provider.isAvailable()) return [`${provider.name}: ohne Schlüssel – übersprungen`];
   const query = TEST_QUERY[provider.id] ?? DEFAULT_QUERY;
+  const type = provider.supportedTypes.includes('station') ? 'station' : 'track';
   let track;
   try {
-    track = (await provider.search(query, { types: ['track'], limit: 5 })).find((i) => i.type === 'track');
+    track = (await provider.search(query, { types: [type], limit: 5 })).find((i) => i.type === type);
   } catch (e) {
     return [`${provider.name}: Suche „${query}“ fehlgeschlagen – ${e instanceof Error ? e.message : String(e)}`];
   }
@@ -46,7 +51,7 @@ async function testProvider(provider: MusicProvider): Promise<string[]> {
   const lines = [`${provider.name}: „${track.title}“ – ${track.artist} (${track.id})`];
   const attempts = [...(provider.streamAttempts?.(track, 'normal') ?? []), ...(provider.fallbackStreamAttempts?.(track, 'normal') ?? [])];
   // Nacheinander: YouTube-Wege teilen sich Sitzung und PO-Token.
-  for (const attempt of attempts) lines.push(await runAttempt(attempt));
+  for (const attempt of attempts) lines.push(await runAttempt(attempt, track.isLive));
   return lines;
 }
 

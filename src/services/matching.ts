@@ -7,16 +7,32 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 
 const NOISE = /\b(official|offizielles?|music|musik|video|audio|lyrics?|lyric video|hd|hq|4k|visualizer|remaster(ed)?(\s+\d{4})?|\d{4}\s+remaster(ed)?|explicit|clean|version)\b/g;
 
-export function normalizeText(s: string): string {
+/** Für jeden Textvergleich: Groß-/Kleinschreibung, Akzente und doppelte Leerzeichen egal („  MÜNCHEN “ = „munchen“). */
+export function foldText(s: string): string {
   return s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Für Abfragen an Quellen: klein, ohne doppelte Leerzeichen. Akzente bleiben, weil YouTube „schön“ und
+ * „schon“ unterscheidet; „beyonce“ findet dort trotzdem „Beyoncé“.
+ */
+export function normalizeQuery(s: string): string {
+  return s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+export function normalizeText(s: string): string {
+  return foldText(s)
     .replace(/[\(\[][^\)\]]*(official|video|audio|lyric|remaster|visualizer|hd|4k)[^\)\]]*[\)\]]/g, ' ')
     .replace(/\b(feat|ft|featuring)\.?\s+[^-()[\]]+/g, ' ')
     .replace(NOISE, ' ')
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9äöüß\s]/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

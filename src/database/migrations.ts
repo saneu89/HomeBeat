@@ -87,6 +87,14 @@ export const MIGRATIONS: readonly string[] = [
     fetched_at  INTEGER NOT NULL
   );
   `,
+  // 2 – Zwischenspeicher für Online-Inhalte (Entdecken-Listen)
+  `
+  CREATE TABLE content_cache (
+    cache_key  TEXT PRIMARY KEY NOT NULL,
+    value      TEXT NOT NULL,                -- JSON
+    fetched_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

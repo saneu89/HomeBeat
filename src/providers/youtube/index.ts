@@ -3,6 +3,7 @@ import { YTNodes } from 'youtubei.js';
 import { proxyAttempts } from './proxies';
 import { youtubeDirectAttempts } from './streams';
 import { getYtAlbumTracks, getYtArtist, getYtArtistReleases, ytArtistSongs } from './artist';
+import { getYtDiscoverTracks } from './discover';
 import { getInnertube } from './innertube';
 import { mapArtistCard, mapItem, type ListItem } from './mapping';
 import { makeItemId, parseItemId, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
@@ -42,6 +43,7 @@ export const youtubeMusicProvider: MusicProvider = {
   getArtistReleases: (artistId, kind) => getYtArtistReleases(channelOf(artistId), kind),
   artistSongs: (artistId) => ytArtistSongs(channelOf(artistId)),
   getAlbumTracks: (album) => getYtAlbumTracks(album),
+  getDiscoverTracks: getYtDiscoverTracks,
 
   async search(query: string, options?: SearchOptions): Promise<UnifiedItem[]> {
     const yt = await getInnertube();

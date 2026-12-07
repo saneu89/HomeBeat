@@ -223,7 +223,7 @@ async function onPlaybackError(code: string, message: string) {
   if (!entry) return;
   const a = attemptState(entry.uid);
   const failed = resolved.get(entry.uid);
-  const probe = failed ? await probeStream(failed) : 'kein Stream bekannt';
+  const probe = entry.item.isLive ? 'entfällt (Live)' : failed ? await probeStream(failed) : 'kein Stream bekannt';
   a.log.push(`${a.lastKey ?? '?'}: Player-Fehler (${code}): ${message} – Prüfabruf: ${probe}`);
   if (entry !== currentEntry()) return; // inzwischen anderer Titel gewählt
   if (a.lastKey) a.exclude.add(a.lastKey);

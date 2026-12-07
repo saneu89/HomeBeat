@@ -43,6 +43,24 @@ export const colors = {
   sheet: '#151822',
 } as const;
 
+/** Entdecken-Kacheln: kräftig, aber dunkel genug für weiße Schrift. */
+export const tileColors = {
+  red: '#be123c',
+  orange: '#b4430d',
+  amber: '#92560a',
+  olive: '#4d6b12',
+  green: '#15703c',
+  teal: '#0f6b66',
+  cyan: '#0e6685',
+  blue: '#1d4fc4',
+  indigo: '#4338ca',
+  violet: '#6d28d9',
+  purple: '#8a1fae',
+  pink: '#b01767',
+  slate: '#475569',
+  overlay: 'rgba(0, 0, 0, 0.28)',
+} as const;
+
 export const fonts = {
   family: Platform.select({ ios: 'System', android: 'sans-serif', default: 'System' }),
   size: {

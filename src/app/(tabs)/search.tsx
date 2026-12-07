@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 
+import { DiscoverGrid } from '@/components/DiscoverGrid';
+import { SearchField } from '@/components/ui/SearchField';
 import { StateView } from '@/components/ui/StateView';
 import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { normalizeQuery } from '@/services/matching';
 import { rankResults, type RankedResults } from '@/services/searchRanking';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { colors, fonts, spacing } from '@/theme/theme';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
@@ -46,21 +49,29 @@ export default function SearchScreen() {
   const abortRef = useRef<AbortController | null>(null);
 
   const runSearch = useCallback(async (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
+    const normalized = normalizeQuery(q);
+    if (!normalized) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ kind: 'loading' });
     try {
-      const items = await getProvider('yt')!.search(trimmed, { signal: controller.signal });
+      const items = await getProvider('yt')!.search(normalized, { signal: controller.signal });
       if (controller.signal.aborted) return;
-      const ranked = rankResults(trimmed, items);
+      const ranked = rankResults(normalized, items);
       setState({ kind: 'ready', ranked, all: ranked.topHit ? [ranked.topHit, ...ranked.items] : ranked.items });
     } catch (e) {
       if (controller.signal.aborted) return;
       setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
+  }, []);
+
+  /** Feld geleert → laufende Suche abbrechen und wieder die Entdecken-Kacheln zeigen. */
+  const changeQuery = useCallback((text: string) => {
+    setQuery(text);
+    if (text.trim()) return;
+    abortRef.current?.abort();
+    setState({ kind: 'idle' });
   }, []);
 
   /** Antippen eines Songs: alle Songs der Trefferliste ab diesem Song in die Warteschlange. */
@@ -80,17 +91,12 @@ export default function SearchScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.top}>
-        <TextInput
-          style={styles.input}
+        <SearchField
           value={query}
-          onChangeText={setQuery}
+          onChangeText={changeQuery}
           onSubmitEditing={() => runSearch(query)}
           placeholder="Songs, Künstler, Alben, Hörbücher …"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="search"
-          autoCorrect={false}
           accessibilityLabel="Suche"
-          selectionColor={colors.accent}
         />
         <Text style={styles.hint}>
           Die Suche läuft in dieser Testversion vorerst nur über YouTube Music. Weitere Quellen folgen im nächsten
@@ -99,9 +105,7 @@ export default function SearchScreen() {
       </View>
 
       {state.kind === 'idle' ? (
-        <View style={styles.pad}>
-          <StateView kind="empty" icon="🔍" title="Wonach suchst du?" message="Gib einen Song, Künstler oder ein Album ein." />
-        </View>
+        <DiscoverGrid />
       ) : state.kind === 'loading' ? (
         <View style={styles.pad}>
           <StateView kind="loading" message="Suche läuft …" />
@@ -157,16 +161,6 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg - 1,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-    color: colors.text,
-    fontSize: fonts.size.md,
-  },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },

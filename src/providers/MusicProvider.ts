@@ -1,3 +1,4 @@
+import type { DiscoverSource } from '@/config/discover';
 import type { StreamAttempt, StreamQuality } from '@/services/streams/types';
 import type { ItemType, SourceId, UnifiedItem } from '@/types/UnifiedItem';
 
@@ -52,4 +53,6 @@ export interface MusicProvider {
   artistSongs?(artistId: string): AsyncGenerator<UnifiedItem[], void, void>;
   /** Titel eines Albums bzw. einer Single. */
   getAlbumTracks?(album: UnifiedItem): Promise<UnifiedItem[]>;
+  /** Songs einer Entdecken-Kachel (nur Einträge mit `provider` = eigene ID). */
+  getDiscoverTracks?(source: DiscoverSource, limit: number): Promise<UnifiedItem[]>;
 }

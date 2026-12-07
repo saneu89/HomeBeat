@@ -1,21 +1,10 @@
 // Selbsttest für die Rangfolge der Suchtreffer: `node scripts/check-search-ranking.mts`
 // Testdaten = echte YouTube-Music-Treffer (Abruf 03.12.2026, gekürzt), in Quellen-Reihenfolge.
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 
+import './ts-hooks.mjs';
 import type { SourceId, UnifiedItem } from '../src/types/UnifiedItem.ts';
 
-// Node löst Importe ohne Endung („./matching“) nicht auf – im App-Code ist das Metro-Standard.
-registerHooks({
-  resolve(spec, ctx, next) {
-    try {
-      return next(spec, ctx);
-    } catch (e) {
-      if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx);
-      throw e;
-    }
-  },
-});
 const { rankResults } = await import('../src/services/searchRanking.ts');
 
 let n = 0;
@@ -171,6 +160,35 @@ const before = (list: string[], a: string, b: string) => {
   const merged = rankResults('get lucky', [...[first.topHit!], later], { pinnedTopId: first.topHit!.id });
   assert.equal(merged.topHit, first.topHit, 'später antwortende Quelle verdrängt den Top-Treffer nicht');
   assert.equal(rankResults('get lucky', [first.topHit!, later]).topHit, later, 'ohne Pin gewinnt die offizielle Fassung');
+}
+
+// ── Groß-/Kleinschreibung, Akzente und Leerzeichen egal; Anzeige bleibt im Original ──────
+{
+  const metallica = [
+    item('artist', 'Metallica', '', true),
+    song('Nothing Else Matters', 'Metallica', true),
+    song('Enter Sandman', 'Metallica', true),
+    song('METALLICA BEST OF', 'Some Uploader'),
+  ];
+  const soad = [
+    song('Chop Suey!', 'System Of A Down', true),
+    item('artist', 'System Of A Down', '', true),
+    song('Toxicity', 'System Of A Down', true),
+    item('album', 'Toxicity', 'System Of A Down'),
+  ];
+  const cases: [string[], UnifiedItem[], string][] = [
+    [['metallica', 'METALLICA', '  Metallica ', 'Métallica'], metallica, 'Metallica'],
+    [['System Of A Down', 'system of a down', 'SYSTEM  OF A   DOWN'], soad, 'System Of A Down'],
+  ];
+  for (const [queries, items, name] of cases) {
+    const expected = order(rankResults(queries[0], items));
+    for (const q of queries) {
+      const r = rankResults(q, items);
+      assert.equal(r.intent, 'artist', q);
+      assert.equal(r.topHit?.title, name, q);
+      assert.deepEqual(order(r), expected, q);
+    }
+  }
 }
 
 console.log('search-ranking: ok');

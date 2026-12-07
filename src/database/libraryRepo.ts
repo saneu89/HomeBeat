@@ -56,6 +56,17 @@ export async function getLibraryCounts(): Promise<LibraryCounts> {
   };
 }
 
+/** IDs der zuletzt gehörten Radiosender, neueste zuerst. */
+export async function getRecentStationIds(limit = 50): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string }>(
+    `SELECT t.id FROM history h JOIN tracks t ON t.id = h.track_id
+     WHERE t.type = 'station' AND h.play_count > 0 ORDER BY h.last_played_at DESC LIMIT ?`,
+    limit,
+  );
+  return rows.map((r) => r.id);
+}
+
 /** „Zuletzt gehört“ aus dem Verlauf. */
 export async function getRecentlyPlayed(limit = 10): Promise<UnifiedItem[]> {
   const db = await getDb();
