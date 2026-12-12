@@ -81,7 +81,7 @@ export function versionLines(): string[] {
 
 /** Testet alle Quellen gleichzeitig und liefert den Bericht als Text. */
 export async function testSources(): Promise<string> {
-  const results = await Promise.all(PROVIDERS.map(testProvider));
+  const results = await Promise.all(PROVIDERS.filter((p) => p.id !== 'local').map(testProvider));
   const { error, errorDetails } = playerStore.get();
   return [
     `HomeBeat ${Constants.expoConfig?.version ?? '–'} – Quellentest ${new Date().toLocaleString('de-DE')}`,

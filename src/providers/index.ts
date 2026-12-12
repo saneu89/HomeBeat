@@ -12,6 +12,7 @@ import { openverseProvider } from './openverse';
 import { podcastIndexProvider } from './podcastindex';
 import { radioBrowserProvider } from './radiobrowser';
 import { librivoxProvider } from './librivox';
+import { localProvider } from './local';
 import { soundcloudProvider } from './soundcloud';
 import { youtubeMusicProvider } from './youtube';
 
@@ -20,6 +21,7 @@ import { youtubeMusicProvider } from './youtube';
  * Jede Quelle ist immer aktiv; Quellen ohne Schlüssel melden isAvailable() = false.
  */
 export const PROVIDERS: readonly MusicProvider[] = [
+  localProvider,
   youtubeMusicProvider,
   soundcloudProvider,
   audiusProvider,

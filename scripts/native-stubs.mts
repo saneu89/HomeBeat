@@ -7,7 +7,19 @@ const stubs: Record<string, string> = {
   'expo-sqlite': new URL('./expo-sqlite-stub.mts', import.meta.url).href,
   'expo-haptics': js('export const ImpactFeedbackStyle = {}; export const impactAsync = async () => undefined;'),
   'expo-network': js("export const NetworkStateType = {}; export const getNetworkStateAsync = async () => ({ type: 'WIFI' });"),
-  'react-native': js("export const Platform = { OS: 'android' };"),
+  // `device.granted` = Berechtigung erteilt, `device.answer` = Antwort auf die Nachfrage.
+  'react-native': js(`
+    export const device = { granted: false, answer: 'granted' };
+    export const Platform = { OS: 'android', Version: 34 };
+    export const PermissionsAndroid = {
+      PERMISSIONS: { READ_MEDIA_AUDIO: 'audio', READ_EXTERNAL_STORAGE: 'storage' },
+      check: async () => device.granted,
+      request: async () => { device.granted = device.answer === 'granted'; return device.answer; },
+    };`),
+  // Musikdateien des nativen Moduls „LocalMusic“; `fail` lässt das Lesen scheitern.
+  'expo': js(`
+    export const music = { files: [], fail: false };
+    export const requireOptionalNativeModule = () => ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
   // Auswahlfenster: `picker.files` = gewählte Dateien, `picker.saved` = gespeicherte (null = abgebrochen).
   'expo-file-system': js(`
     export const picker = { files: [], saved: [], cancel: false };

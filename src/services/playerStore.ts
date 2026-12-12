@@ -10,8 +10,8 @@ export interface QueueEntry {
 
 export interface NowPlayingInfo {
   uid: string;
-  /** Quelle des tatsächlich gespielten Streams (für das Kürzel). */
-  playedSource: UnifiedItem['source'];
+  /** Kürzel der Quelle, die tatsächlich spielt (bei Downloads OFFLINE). */
+  badge: string;
   via: string;
   bitrateKbps?: number;
   codec?: string;

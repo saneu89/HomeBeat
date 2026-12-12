@@ -6,7 +6,7 @@ import TrackPlayer, {
 } from '@rntp/player';
 
 import { recordPlay, recordSkip } from '@/database/trackRepo';
-import type { UnifiedItem } from '@/types/UnifiedItem';
+import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { shuffled } from '@/utils/shuffle';
 
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
@@ -91,7 +91,7 @@ function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
   playerStore.set({
     nowPlaying: {
       uid: entry.uid,
-      playedSource: result.stream.isLocal ? 'local' : result.stream.source,
+      badge: result.attemptKey === 'local' ? 'OFFLINE' : SOURCE_BADGE[result.stream.source],
       via: result.stream.via,
       bitrateKbps: result.stream.bitrateKbps,
       codec: result.stream.codec,

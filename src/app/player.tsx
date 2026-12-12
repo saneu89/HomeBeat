@@ -10,13 +10,13 @@ import { SeekBar } from '@/components/player/SeekBar';
 import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { Artwork } from '@/components/ui/Artwork';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, usePlayerState, type QueueEntry, type SleepTimerChoice } from '@/services/playerStore';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
-import { SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
 const SLEEP_OPTIONS: { value: SleepTimerChoice; label: string }[] = [
@@ -85,13 +85,16 @@ export default function PlayerScreen() {
         </View>
 
         <View style={styles.coverWrap}>
-          {item.artworkUrl ? (
-            <Image source={{ uri: item.artworkUrl }} style={styles.cover} contentFit="cover" transition={150} />
-          ) : (
-            <View style={[styles.cover, styles.coverFallback]}>
-              <Text style={styles.coverEmoji}>🎵</Text>
-            </View>
-          )}
+          <Artwork
+            uri={item.artworkUrl}
+            style={styles.cover}
+            transition={150}
+            fallback={
+              <View style={[styles.cover, styles.coverFallback]}>
+                <Text style={styles.coverEmoji}>🎵</Text>
+              </View>
+            }
+          />
         </View>
       </View>
 
@@ -118,7 +121,7 @@ export default function PlayerScreen() {
       </View>
 
       <View style={styles.sourceRow}>
-        {info ? <SourceBadge label={SOURCE_BADGE[info.playedSource]} /> : null}
+        {info ? <SourceBadge label={info.badge} /> : null}
         <Text style={styles.sourceText} numberOfLines={1}>
           {qualityText}
         </Text>

@@ -1,13 +1,12 @@
 import { useProgress } from '@rntp/player';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Artwork } from '@/components/ui/Artwork';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { currentEntry, usePlayerState } from '@/services/playerStore';
 import { colors, fonts, radius, shadows, sizes, spacing } from '@/theme/theme';
-import { SOURCE_BADGE } from '@/types/UnifiedItem';
 
 import { HeartButton, PlayPauseButton } from './PlayerButtons';
 
@@ -35,7 +34,7 @@ export function MiniPlayer() {
   const { item } = entry;
   const total = duration > 0 ? duration : (item.durationSec ?? 0);
   const ratio = item.isLive ? 1 : total > 0 ? Math.min(1, position / total) : 0;
-  const badge = nowPlaying?.uid === entry.uid ? SOURCE_BADGE[nowPlaying.playedSource] : undefined;
+  const badge = nowPlaying?.uid === entry.uid ? nowPlaying.badge : undefined;
 
   return (
     <View style={styles.wrap} {...swipeUp.panHandlers}>
@@ -45,11 +44,7 @@ export function MiniPlayer() {
         accessibilityLabel={`Läuft: ${item.title} von ${item.artist}. Vollbild-Player öffnen`}
         style={styles.info}>
         <View style={styles.cover}>
-          {item.artworkUrl ? (
-            <Image source={{ uri: item.artworkUrl }} style={styles.coverImg} contentFit="cover" />
-          ) : (
-            <Text style={styles.emoji}>🎵</Text>
-          )}
+          <Artwork uri={item.artworkUrl} style={styles.coverImg} fallback={<Text style={styles.emoji}>🎵</Text>} />
         </View>
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>

@@ -17,6 +17,7 @@ export type SourceId =
   | 'deezer'
   /** Aus Spotify-Export oder CSV: nur Titel und Künstler, die Quelle wird gesucht (importMatcher.ts). */
   | 'import'
+  /** Musikdatei auf dem Handy (localMusic.ts). */
   | 'local';
 
 export type ItemType =
@@ -76,7 +77,7 @@ export const SOURCE_BADGE: Record<SourceId, string> = {
   radiobrowser: 'RADIO',
   deezer: 'DZ',
   import: 'IMPORT',
-  local: 'OFFLINE',
+  local: 'LOKAL',
 };
 
 /**

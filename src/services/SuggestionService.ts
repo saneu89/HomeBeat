@@ -5,11 +5,12 @@ import { deezerSuggest } from '@/providers/deezer';
 import { getProvider } from '@/providers';
 import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
 
+import { searchLocalMusic } from './localMusic';
 import { normalizeQuery, normalizeText, primaryArtist } from './matching';
 import { buildSuggestions, type Suggestion } from './suggestions';
 
 /**
- * SuggestionService (Master-Prompt v8.8): Vorschläge aus der eigenen Bibliothek, YouTube Music
+ * SuggestionService (Master-Prompt v8.8): Vorschläge aus der eigenen Bibliothek, den Dateien auf dem Handy, YouTube Music
  * (Text-Vervollständigung + Künstler/Songs/Alben) und Deezer, gleichzeitig abgefragt, 60 s zwischengespeichert.
  * Eine ausgefallene Quelle fällt still weg.
  * Nicht eingebaut: letzte Suchen (eigene Tabelle + „Private Sitzung“, kommt mit Phase 4/6).
@@ -37,14 +38,15 @@ export async function getSuggestions(query: string, signal: AbortSignal): Promis
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
 
   const longestWord = key.split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? key;
-  const [library, yt, deezer] = await Promise.all([
+  const [library, local, yt, deezer] = await Promise.all([
     settle(findLibraryTracks(longestWord), []),
+    searchLocalMusic(longestWord),
     settle(getProvider('yt')?.suggest?.(key, signal) ?? Promise.resolve(undefined), undefined),
     settle(deezerSuggest(key, signal), []),
   ]);
   signal.throwIfAborted();
   const result = buildSuggestions(key, {
-    items: [...libraryArtists(library), ...library, ...(yt?.items ?? []), ...deezer],
+    items: [...libraryArtists([...library, ...local]), ...library, ...local, ...(yt?.items ?? []), ...deezer],
     texts: yt?.texts ?? [],
   });
   cache.set(key, { at: Date.now(), result });

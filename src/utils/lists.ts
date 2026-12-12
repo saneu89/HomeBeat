@@ -1,6 +1,7 @@
+import type { LocalTrack } from '@/services/localMusic';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
-import { sortByName } from './sortName';
+import { sortByName, type NameOrder } from './sortName';
 
 export type FavoriteOrder = 'added' | 'title' | 'titleDesc' | 'artist' | 'artistDesc';
 
@@ -18,4 +19,26 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
   const out = [...list];
   out.splice(to, 0, ...out.splice(from, 1));
   return out;
+}
+
+export type LocalField = 'title' | 'artist' | 'album' | 'folder';
+
+export const LOCAL_FIELDS: readonly { label: string; order: LocalField }[] = [
+  { label: 'Titel', order: 'title' },
+  { label: 'Künstler', order: 'artist' },
+  { label: 'Album', order: 'album' },
+  { label: 'Ordner', order: 'folder' },
+];
+
+/** Eigene Musikdateien sortieren; innerhalb eines Albums nach Titelnummer, innerhalb eines Ordners nach Dateiname. */
+export function sortLocal(items: readonly LocalTrack[], field: LocalField, order: NameOrder): LocalTrack[] {
+  const title = (t: LocalTrack) => t.title;
+  const album = (t: LocalTrack) => t.album ?? '';
+  const names = {
+    title: [title, (t: LocalTrack) => t.artist],
+    artist: [(t: LocalTrack) => t.artist, title],
+    album: [album, (t: LocalTrack) => String(t.trackNo), title],
+    folder: [(t: LocalTrack) => t.folder, (t: LocalTrack) => t.fileName],
+  }[field];
+  return sortByName(items, order, ...names);
 }

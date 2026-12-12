@@ -4,6 +4,7 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { isAttemptDisabled } from '@/config/remote';
 
+import { findLocalFile } from './localMusic';
 import { bestMatch } from './matching';
 import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
@@ -13,7 +14,7 @@ import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/typ
 /**
  * StreamResolver (Abschnitt 2):
  * - Stream-URLs werden erst beim Abspielen geholt und nur kurz zwischengespeichert.
- * - Reihenfolge: lokale Datei → eigene Quelle (bei YouTube: Direktabruf mit mehreren Clients)
+ * - Reihenfolge: Download → Musikdatei auf dem Handy (auch wenn sie denselben Song enthält) → eigene Quelle (bei YouTube: Direktabruf mit mehreren Clients)
  *   → gleicher Song bei anderen Quellen („Künstler – Titel“ mit Dauer-Abgleich ±5 s) in der
  *   Reihenfolge YouTube Music, JioSaavn, SoundCloud, Audius → zuletzt Invidious/Piped (langsam,
  *   meist offline – stünden sie vorne, käme die Ausweichquelle erst nach bis zu ~50 s).
@@ -147,6 +148,20 @@ class StreamResolverImpl {
           }),
         },
       };
+    }
+    if (!exclude.has('local:datei')) {
+      const own = await findLocalFile(item);
+      if (own) {
+        const { uri } = own;
+        yield {
+          key: 'local:datei',
+          item: own,
+          attempt: {
+            key: 'local:datei',
+            resolve: async () => ({ url: uri, source: 'local', via: 'Auf diesem Handy', isLocal: true, expiresAt: Number.MAX_SAFE_INTEGER }),
+          },
+        };
+      }
     }
     if (options.offlineOnly) return;
 

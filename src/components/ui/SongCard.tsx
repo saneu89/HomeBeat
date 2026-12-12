@@ -6,12 +6,12 @@ import { formatDuration } from '@/utils/format';
 
 import { TrackCard } from './TrackCard';
 
-/** Ein Titel einer Liste; langes Drücken öffnet das Menü. `meta` ersetzt die Dauer rechts. */
-export function SongCard({ item, onPress, meta }: { item: UnifiedItem; onPress: () => void; meta?: ReactNode }) {
+/** Ein Titel einer Liste; langes Drücken öffnet das Menü. `meta` ersetzt die Dauer rechts, `detail` das Album. */
+export function SongCard({ item, onPress, meta, detail }: { item: UnifiedItem; onPress: () => void; meta?: ReactNode; detail?: string }) {
   return (
     <TrackCard
       title={item.title}
-      subtitle={[item.unresolved && '⚠ Keine Quelle gefunden', item.artist, item.album].filter(Boolean).join(' • ')}
+      subtitle={[item.unresolved && '⚠ Keine Quelle gefunden', item.artist, detail ?? item.album].filter(Boolean).join(' • ')}
       badge={SOURCE_BADGE[item.source]}
       artworkUrl={item.artworkUrl}
       fallbackIcon={TYPE_ICON[item.type]}

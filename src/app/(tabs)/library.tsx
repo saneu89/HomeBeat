@@ -11,6 +11,7 @@ import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
 import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
 import { useFavoritesVersion } from '@/services/favoritesStore';
+import { localMusicAvailable, useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { formatBytes, pluralize } from '@/utils/format';
@@ -29,6 +30,7 @@ export default function LibraryScreen() {
   const [order, setOrder] = useState<'newest' | NameOrder>('newest');
   const version = usePlaylistsVersion();
   const favoritesVersion = useFavoritesVersion();
+  const local = useLocalMusic();
 
   // Versionen: nach Änderungen an Playlists, Favoriten oder Lieblingssendern sofort neu laden.
   const load = useCallback(() => {
@@ -101,6 +103,15 @@ export default function LibraryScreen() {
                 : 'Noch nichts heruntergeladen'
             }
           />
+          {localMusicAvailable ? (
+            <TrackCard
+              fallbackIcon="📱"
+              title={local ? `Auf diesem Handy (${local.length})` : 'Auf diesem Handy'}
+              subtitle="Deine eigenen Musikdateien"
+              meta="›"
+              onPress={() => router.push('/local')}
+            />
+          ) : null}
         </View>
       </View>
       <View>

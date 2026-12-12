@@ -1,9 +1,9 @@
-import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, radius, sizes } from '@/theme/theme';
 
+import { Artwork } from './Artwork';
 import { SourceBadge } from './SourceBadge';
 
 interface Props {
@@ -39,11 +39,7 @@ export function TrackCard({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.info}>
         <View style={styles.icon}>
-          {artworkUrl ? (
-            <Image source={{ uri: artworkUrl }} style={styles.artwork} contentFit="cover" recyclingKey={artworkUrl} />
-          ) : (
-            <Text style={styles.emoji}>{fallbackIcon}</Text>
-          )}
+          <Artwork uri={artworkUrl} style={styles.artwork} recyclingKey={artworkUrl} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
         </View>
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>
