@@ -9,7 +9,8 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import type { ArtistReleases, ReleaseKind } from '@/providers/MusicProvider';
-import { collectAlbumTracks, playAlbum } from '@/services/albums';
+import { collectAlbumTracks } from '@/services/albums';
+import { openDetail } from '@/services/details';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { parseItemId } from '@/types/UnifiedItem';
 
@@ -97,8 +98,7 @@ export default function ArtistReleasesScreen() {
               subtitle={item.year ? String(item.year) : undefined}
               artworkUrl={item.artworkUrl}
               fallbackIcon="💿"
-              onPress={() => playAlbum(item)}
-              accessibilityLabel={`${item.title}${item.year ? `, ${item.year}` : ''} abspielen`}
+              onPress={() => openDetail(item)}
             />
           )}
         />

@@ -7,7 +7,10 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
  * Steuert die Playlist-Fenster (liegen einmal im RootLayout, damit Suche, Listen und Player sie öffnen können)
  * und meldet Änderungen, damit Bibliothek und Playlist-Seite neu laden.
  */
-export type PlaylistSheet = { kind: 'add'; item: UnifiedItem } | { kind: 'create'; preselect?: UnifiedItem } | null;
+export type PlaylistSheet =
+  | { kind: 'menu'; item: UnifiedItem }
+  | { kind: 'add'; item: UnifiedItem }
+  | { kind: 'create'; preselect?: UnifiedItem } | null;
 
 let sheet: PlaylistSheet = null;
 let version = 0;
@@ -19,8 +22,13 @@ const subscribe = (l: () => void) => {
 };
 
 export const playlistSheets = {
-  openAdd(item: UnifiedItem) {
+  /** Lang-Drück-Menü eines Songs. */
+  openMenu(item: UnifiedItem) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    sheet = { kind: 'menu', item };
+    emit();
+  },
+  openAdd(item: UnifiedItem) {
     sheet = { kind: 'add', item };
     emit();
   },
@@ -46,6 +54,5 @@ export const usePlaylistsVersion = () => useSyncExternalStore(subscribe, () => v
 export const canAddToPlaylist = (item: UnifiedItem) =>
   !item.isLive && (item.type === 'track' || item.type === 'mix' || item.type === 'podcast_episode');
 
-/** Für `onLongPress` in Listen: öffnet „Zu Playlist hinzufügen“, sonst nichts. */
-export const longPressAddToPlaylist = (item: UnifiedItem) =>
-  canAddToPlaylist(item) ? () => playlistSheets.openAdd(item) : undefined;
+/** Für `onLongPress` in Listen: öffnet das Menü eines Songs, sonst nichts. */
+export const longPressMenu = (item: UnifiedItem) => (canAddToPlaylist(item) ? () => playlistSheets.openMenu(item) : undefined);

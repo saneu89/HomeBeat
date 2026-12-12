@@ -1,5 +1,6 @@
 import { YTNodes, type Innertube } from 'youtubei.js';
 
+import { playlistTracks } from './discover';
 import { getInnertube } from './innertube';
 import { bestArtwork, mapItem, type ListItem } from './mapping';
 import { normalizeText } from '@/services/matching';
@@ -13,6 +14,8 @@ type TwoRow = YTNodes.MusicTwoRowItem;
 
 /** Alben parallel laden (Weiterladen der Songliste, „Alle abspielen“ bei Alben/Singles). */
 const ALBUM_BATCH = 6;
+/** shortcut: längere Playlists enden hier (5 Abrufe), bei Bedarf seitenweise nachladen wie bei „Alle Songs“. */
+const PLAYLIST_LIMIT = 500;
 const ARTIST_TTL_MS = 10 * 60_000;
 const artistCache = new Map<string, { at: number; page: Promise<YtArtist> }>();
 
@@ -143,12 +146,12 @@ export async function getYtArtistReleases(channelId: string, kind: ReleaseKind):
 /** Titel eines Albums bzw. einer Single; fehlende Angaben (Künstler, Cover, Jahr) kommen vom Album. */
 export async function getYtAlbumTracks(
   album: UnifiedItem): Promise<UnifiedItem[]> {
+  if (album.type === 'playlist') {
+    const list = await playlistTracks(album.id.replace(/^yt:playlist:/, ''), PLAYLIST_LIMIT);
+    return list.map((t) => ({ ...t, artist: t.artist || album.artist, artworkUrl: t.artworkUrl ?? album.artworkUrl }));
+  }
   const yt = await getInnertube();
-  // Playlists (Suche) haben eine eigene Seite; die erste Seite (bis ~100 Titel) reicht zum Abspielen.
-  // shortcut: keine Folgeseiten bei sehr langen Playlists; bei Bedarf getContinuation() wie bei artistSongs.
-  const nodes = album.type === 'playlist'
-    ? (await yt.music.getPlaylist(album.id.replace(/^yt:playlist:/, ''))).items.filter((n) => n.is(YTNodes.MusicResponsiveListItem))
-    : (await yt.music.getAlbum(album.id.replace(/^yt:album:/, ''))).contents;
+  const nodes = (await yt.music.getAlbum(album.id.replace(/^yt:album:/, ''))).contents;
   const tracks: UnifiedItem[] = [];
   for (const node of nodes) {
     const t = mapItem(node);
@@ -156,10 +159,10 @@ export async function getYtAlbumTracks(
     tracks.push({
       ...t,
       artist: t.artist || album.artist,
-      album: album.type === 'playlist' ? t.album : album.title,
+      album: album.title,
       artworkUrl: t.artworkUrl ?? album.artworkUrl,
-      year: album.type === 'playlist' ? t.year : album.year,
-      isOfficial: album.type === 'playlist' ? t.isOfficial : true,
+      year: album.year,
+      isOfficial: true,
     });
   }
   return tracks;

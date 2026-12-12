@@ -100,6 +100,14 @@ export async function archiveTracks(container: UnifiedItem, trackType: ItemType)
     }));
 }
 
+/** Beschreibung eines Archiv-Eintrags (HTML). */
+export async function archiveDescription(item: UnifiedItem): Promise<string> {
+  const identifier = parseItemId(item.id).nativeId.split('/')[0];
+  const data = await fetchJson<{ result?: { description?: string | string[] } }>(`${BASE}/metadata/${encodeURIComponent(identifier)}/metadata`);
+  const text = data.result?.description ?? '';
+  return Array.isArray(text) ? text.join('\n') : text;
+}
+
 /** Stream einer Archiv-Datei; die ID enthält Eintrag und Dateiname. */
 export function archiveStreamAttempts(item: UnifiedItem): StreamAttempt[] {
   const { source, nativeId } = parseItemId(item.id);
@@ -131,5 +139,6 @@ export const archiveProvider: MusicProvider = {
   search: (query, options) =>
     searchArchive('archive', 'album', query, 'collection:(etree OR netlabels OR audio_music OR opensource_audio) AND -collection:librivoxaudio', options),
   getAlbumTracks: (album) => archiveTracks(album, 'track'),
+  getDescription: archiveDescription,
   streamAttempts: (item) => archiveStreamAttempts(item),
 };

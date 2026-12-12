@@ -1,17 +1,11 @@
 // Selbsttest für eigene Playlists (Anlegen, Hinzufügen, Entfernen, Umbenennen, Löschen): `node scripts/check-playlists.mts`
 // Läuft gegen echtes SQLite (node:sqlite) mit allen Migrationen der App; expo-sqlite wird durch scripts/expo-sqlite-stub.mts ersetzt.
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 
 import './ts-hooks.mjs';
+import './native-stubs.mts';
 import type { UnifiedItem } from '../src/types/UnifiedItem.ts';
 
-const stub = new URL('./expo-sqlite-stub.mts', import.meta.url).href;
-registerHooks({
-  resolve(spec, ctx, next) {
-    return spec === 'expo-sqlite' ? { url: stub, shortCircuit: true } : next(spec, ctx);
-  },
-});
 const repo = await import('../src/database/playlistRepo.ts');
 const { getDb } = await import('../src/database/db.ts');
 const { findLibraryTracks, getLibraryCounts } = await import('../src/database/libraryRepo.ts');

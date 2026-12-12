@@ -42,8 +42,11 @@ export interface ResolveResult {
 }
 
 export class StreamUnavailableError extends Error {
-  constructor(public readonly failures: string[]) {
+  readonly failures: string[];
+
+  constructor(failures: string[]) {
     super('Für diesen Song wurde gerade keine abspielbare Quelle gefunden.');
+    this.failures = failures;
     this.name = 'StreamUnavailableError';
   }
 }

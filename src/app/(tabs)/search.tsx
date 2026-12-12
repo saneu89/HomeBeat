@@ -10,15 +10,15 @@ import { StateView } from '@/components/ui/StateView';
 import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { searchAll } from '@/services/AggregatorService';
-import { playAlbum } from '@/services/albums';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { isContainer, openDetail } from '@/services/details';
 import { normalizeQuery } from '@/services/matching';
-import { longPressAddToPlaylist } from '@/services/playlistStore';
+import { longPressMenu } from '@/services/playlistStore';
 import type { RankedResults } from '@/services/searchRanking';
 import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
 import type { Suggestion } from '@/services/suggestions';
 import { colors, fonts, spacing } from '@/theme/theme';
-import { SOURCE_BADGE, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
+import { SOURCE_BADGE, TYPE_ICON, TYPE_LABEL, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
 type SearchState =
@@ -26,30 +26,6 @@ type SearchState =
   | { kind: 'loading' }
   | { kind: 'ready'; ranked: RankedResults; all: UnifiedItem[]; pending: number }
   | { kind: 'error'; message: string };
-
-const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
-  track: 'Song',
-  album: 'Album',
-  artist: 'Künstler',
-  playlist: 'Playlist',
-  station: 'Sender',
-  audiobook: 'Hörbuch',
-  podcast: 'Podcast',
-  podcast_episode: 'Podcast-Folge',
-  mix: 'DJ-Set',
-};
-
-const TYPE_ICON: Record<UnifiedItem['type'], string> = {
-  track: '🎵',
-  album: '💿',
-  artist: '🎤',
-  playlist: '🎶',
-  station: '📻',
-  audiobook: '📖',
-  podcast: '🎙',
-  podcast_episode: '🎙',
-  mix: '🎧',
-};
 
 /** Such-Filter nach Inhaltsart (Vorschau v8); undefined = alle. */
 const FILTERS: { label: string; types?: ItemType[] }[] = [
@@ -63,13 +39,9 @@ const FILTERS: { label: string; types?: ItemType[] }[] = [
   { label: 'Podcasts', types: ['podcast', 'podcast_episode'] },
 ];
 
-const ALBUM_FILTER = FILTERS.findIndex((f) => f.label === 'Alben');
 /** Vorschläge ab dem 2. Buchstaben, nach kurzer Pause beim Tippen. */
 const SUGGEST_MIN_CHARS = 2;
 const SUGGEST_DELAY_MS = 250;
-
-/** Einträge, die selbst nur Container sind: Antippen lädt ihre Titel und spielt sie. */
-const CONTAINERS = new Set<ItemType>(['album', 'playlist', 'audiobook', 'podcast']);
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
@@ -138,10 +110,10 @@ export default function SearchScreen() {
     [query, runSearch],
   );
 
-  /** Antippen: Songs mit allen Songs der Trefferliste ab hier; Sender, Sets, Folgen einzeln; Container laden ihre Titel. */
+  /** Antippen: Songs mit allen Songs der Trefferliste ab hier; Alben, Playlists, DJ-Sets usw. öffnen ihre Detailseite; Sender spielen. */
   const open = useCallback((item: UnifiedItem, items: UnifiedItem[]) => {
     if (item.type === 'artist') router.push({ pathname: '/artist/[id]', params: { id: item.id, name: item.title } });
-    else if (CONTAINERS.has(item.type)) playAlbum(item);
+    else if (isContainer(item) || item.type === 'mix') openDetail(item);
     else if (item.type === 'track') {
       const tracks = items.filter((i) => i.type === 'track');
       AudioPlayerService.playItems(tracks, Math.max(0, tracks.indexOf(item)));
@@ -157,7 +129,7 @@ export default function SearchScreen() {
     [runSearch],
   );
 
-  /** Vorschlag antippen: Künstler → Künstlerseite, Song → abspielen, Album → abspielen, Text → volle Suche. */
+  /** Vorschlag antippen: Künstler → Künstlerseite, Song → abspielen, Album → Detailseite, Text → volle Suche. */
   const selectSuggestion = useCallback(
     async (s: Suggestion) => {
       setSuggestOpen(false);
@@ -167,14 +139,8 @@ export default function SearchScreen() {
       if (item.type === 'artist') {
         if (item.id.startsWith('yt:artist:')) open(item, []);
         else if (!(await openArtistByName(item.title))) search(item.title, filter);
-      } else if (item.type === 'album') {
-        // Deezer-Alben haben keine Titelliste → Albumsuche bei allen Quellen.
-        if (item.source === 'yt') playAlbum(item);
-        else {
-          setFilter(ALBUM_FILTER);
-          search(`${item.artist} ${item.title}`.trim(), ALBUM_FILTER);
-        }
-      } else AudioPlayerService.playItems([item]);
+      } else if (item.type === 'album') openDetail(item);
+      else AudioPlayerService.playItems([item]);
     },
     [filter, open, search],
   );
@@ -254,7 +220,7 @@ export default function SearchScreen() {
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
               onPress={() => open(item, state.all)}
-              onLongPress={longPressAddToPlaylist(item)}
+              onLongPress={longPressMenu(item)}
               meta={item.isLive ? 'LIVE' : [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

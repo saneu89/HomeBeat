@@ -52,13 +52,14 @@ export async function getSuggestions(query: string, signal: AbortSignal): Promis
 }
 
 /**
- * Künstler ohne YouTube-Kanal (aus Deezer oder der Bibliothek) antippen: passenden YouTube-Music-Künstler
+ * Künstler ohne YouTube-Kanal (aus Deezer, der Bibliothek oder dem Lang-Drück-Menü) öffnen: passenden YouTube-Music-Künstler
  * suchen und seine Seite öffnen. Gibt false zurück, wenn keiner gleich heißt (dann volle Suche).
  */
 export async function openArtistByName(name: string): Promise<boolean> {
   const results = await getProvider('yt')?.search(name, { types: ['artist'], limit: 5 }).catch(() => []);
-  const wanted = primaryArtist(name);
-  const match = results?.find((a) => a.type === 'artist' && normalizeText(a.title) === wanted);
+  // Erst der volle Name („Simon & Garfunkel“), dann der erste Künstler („Ed Sheeran, Beyoncé“).
+  const named = (wanted: string) => results?.find((a) => a.type === 'artist' && normalizeText(a.title) === wanted);
+  const match = named(normalizeText(name)) ?? named(primaryArtist(name));
   if (!match) return false;
   router.push({ pathname: '/artist/[id]', params: { id: match.id, name: match.title } });
   return true;

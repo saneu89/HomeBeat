@@ -35,6 +35,7 @@ export function rowToItem(row: TrackRow): UnifiedItem {
 
 export interface LibraryCounts {
   favorites: number;
+  stations: number;
   downloads: number;
   downloadBytes: number;
   playlists: number;
@@ -42,15 +43,17 @@ export interface LibraryCounts {
 
 export async function getLibraryCounts(): Promise<LibraryCounts> {
   const db = await getDb();
-  const row = await db.getFirstAsync<{ favorites: number; downloads: number; download_bytes: number | null; playlists: number }>(
+  const row = await db.getFirstAsync<{ favorites: number; stations: number; downloads: number; download_bytes: number | null; playlists: number }>(
     `SELECT
        (SELECT COUNT(*) FROM favorites) AS favorites,
+       (SELECT COUNT(*) FROM favorite_stations) AS stations,
        (SELECT COUNT(*) FROM downloads WHERE status = 'done') AS downloads,
        (SELECT SUM(bytes_done) FROM downloads WHERE status = 'done') AS download_bytes,
        (SELECT COUNT(*) FROM playlists) AS playlists`,
   );
   return {
     favorites: row?.favorites ?? 0,
+    stations: row?.stations ?? 0,
     downloads: row?.downloads ?? 0,
     downloadBytes: row?.download_bytes ?? 0,
     playlists: row?.playlists ?? 0,
@@ -103,12 +106,31 @@ export async function findLibraryTracks(word: string, limit = 40): Promise<Unifi
     .map(rowToItem);
 }
 
-/** Favoriten, zuletzt gemerkte zuerst. */
-export async function getFavoriteTracks(limit = 30): Promise<UnifiedItem[]> {
+/** Favoriten (Songs, Alben, Playlists …), zuletzt gemerkte zuerst; ohne `limit` alle. */
+export async function getFavoriteTracks(limit = -1): Promise<UnifiedItem[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<TrackRow>(
     'SELECT t.* FROM favorites f JOIN tracks t ON t.id = f.track_id ORDER BY f.added_at DESC LIMIT ?',
     limit,
   );
   return rows.map(rowToItem);
+}
+
+/** Lieblingssender in eigener Reihenfolge. */
+export async function getFavoriteStations(): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow & { stream_url: string | null }>(
+    'SELECT t.*, f.stream_url FROM favorite_stations f JOIN tracks t ON t.id = f.track_id ORDER BY f.position, f.added_at',
+  );
+  return rows.map((r) => ({ ...rowToItem(r), streamUrl: r.stream_url ?? undefined }));
+}
+
+/** Neue Reihenfolge der Lieblingssender speichern. */
+export async function setFavoriteStationOrder(ids: string[]): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const [position, id] of ids.entries()) {
+      await db.runAsync('UPDATE favorite_stations SET position = ? WHERE track_id = ?', position, id);
+    }
+  });
 }

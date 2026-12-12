@@ -1,7 +1,8 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
@@ -10,10 +11,12 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import type { ArtistDetails, ReleaseKind } from '@/providers/MusicProvider';
-import { playAlbum } from '@/services/albums';
+import { playArtistSongs } from '@/services/artistPlayback';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { longPressAddToPlaylist } from '@/services/playlistStore';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { openDetail } from '@/services/details';
+import { longPressMenu } from '@/services/playlistStore';
+import { toast } from '@/services/toastStore';
+import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
 import { parseItemId, SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
@@ -66,6 +69,19 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
   const params = { id: item.id, name: item.title };
   const empty = topSongs.length === 0 && artist.albums.length === 0 && artist.singles.length === 0;
 
+  /** Alle Songs des Künstlers: startet mit den ersten, der Rest lädt im Hintergrund nach. */
+  const [starting, setStarting] = useState<'shuffle' | 'play' | null>(null);
+  const start = async (mode: 'shuffle' | 'play') => {
+    setStarting(mode);
+    try {
+      await playArtistSongs(item.id, mode === 'shuffle');
+    } catch (e) {
+      toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+    } finally {
+      setStarting(null);
+    }
+  };
+
   const releaseSection = (kind: ReleaseKind, heading: string, more: string, list: UnifiedItem[]) =>
     list.length === 0 ? null : (
       <View>
@@ -78,8 +94,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
               subtitle={r.year ? String(r.year) : undefined}
               artworkUrl={r.artworkUrl}
               fallbackIcon="💿"
-              onPress={() => playAlbum(r)}
-              accessibilityLabel={`${r.title}${r.year ? `, ${r.year}` : ''} abspielen`}
+              onPress={() => openDetail(r)}
             />
           ))}
         </View>
@@ -96,6 +111,12 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
       <View style={styles.hero}>
         {item.artworkUrl ? <Image source={{ uri: item.artworkUrl }} style={styles.photo} contentFit="cover" /> : null}
         <Text style={styles.name}>{item.title}</Text>
+        {empty ? null : (
+          <View style={styles.playRow}>
+            <BigButton icon="shuffle" label="Zufallswiedergabe" primary busy={starting === 'shuffle'} disabled={!!starting} onPress={() => start('shuffle')} />
+            <BigButton icon="play" label="Abspielen" busy={starting === 'play'} disabled={!!starting} onPress={() => start('play')} />
+          </View>
+        )}
       </View>
 
       {empty ? <StateView kind="empty" icon="🎤" title="Keine Songs gefunden" message="Zu diesem Künstler liefert die Quelle keine Titel." /> : null}
@@ -112,7 +133,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
                 badge={SOURCE_BADGE[t.source]}
                 artworkUrl={t.artworkUrl}
                 onPress={() => AudioPlayerService.playItems(topSongs, i)}
-                onLongPress={longPressAddToPlaylist(t)}
+                onLongPress={longPressMenu(t)}
                 meta={formatDuration(t.durationSec)}
               />
             ))}
@@ -131,7 +152,53 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
   );
 }
 
+interface BigButtonProps {
+  icon: 'shuffle' | 'play';
+  label: string;
+  primary?: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}
+
+function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled }}
+      style={styles.big}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.round, primary && styles.roundPrimary, pressed && (primary ? styles.roundPrimaryPressed : styles.roundPressed)]}>
+            {busy ? <ActivityIndicator color={colors.onAccent} /> : <Ionicons name={icon} size={28} color={colors.onAccent} />}
+          </View>
+          <Text style={styles.bigLabel}>{label}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  playRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxxl },
+  big: { alignItems: 'center', gap: spacing.sm, minWidth: 120 },
+  round: {
+    width: 60,
+    height: 60,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundPressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
+  roundPrimary: { backgroundColor: colors.accent, borderColor: colors.accent, ...shadows.accentGlow },
+  roundPrimaryPressed: { backgroundColor: colors.accentPressed },
+  bigLabel: { color: colors.text, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   content: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.xxl },
   hero: { alignItems: 'center', gap: spacing.lg },

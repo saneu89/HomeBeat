@@ -25,7 +25,8 @@ const tracksOf = (nodes: readonly { type: string }[]): UnifiedItem[] =>
     .map((n) => (n.type === 'MusicResponsiveListItem' ? mapItem(n as YTNodes.MusicResponsiveListItem) : null))
     .filter((i): i is UnifiedItem => i?.type === 'track');
 
-async function playlistTracks(id: string, limit: number): Promise<UnifiedItem[]> {
+/** Playlist mit Folgeseiten, bis `limit` erreicht ist. */
+export async function playlistTracks(id: string, limit: number): Promise<UnifiedItem[]> {
   const yt = await getInnertube();
   let page = await yt.music.getPlaylist(id);
   const tracks = tracksOf(page.items);

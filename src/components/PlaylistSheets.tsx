@@ -13,7 +13,9 @@ import {
   PLAYLIST_ICONS,
   type PlaylistSummary,
 } from '@/database/playlistRepo';
+import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { canAddToPlaylist, playlistSheets, usePlaylistSheet } from '@/services/playlistStore';
+import { openArtistByName } from '@/services/SuggestionService';
 import { toast } from '@/services/toastStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import type { UnifiedItem } from '@/types/UnifiedItem';
@@ -21,14 +23,47 @@ import { pluralize } from '@/utils/format';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Einmal im RootLayout: „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
+/** Einmal im RootLayout: Lang-Drück-Menü, „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
 export function PlaylistSheets() {
   const sheet = usePlaylistSheet();
   return (
     <>
+      <TrackMenuSheet item={sheet?.kind === 'menu' ? sheet.item : null} />
       <AddToPlaylistSheet item={sheet?.kind === 'add' ? sheet.item : null} />
       <CreatePlaylistSheet visible={sheet?.kind === 'create'} preselect={sheet?.kind === 'create' ? sheet.preselect : undefined} />
     </>
+  );
+}
+
+function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
+  const favorite = useIsFavorite(item?.id);
+
+  const toggleFavorite = async (song: UnifiedItem) => {
+    playlistSheets.close();
+    try {
+      toast.show((await toggleFavoriteItem(song)) ? '❤ Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
+    } catch (e) {
+      toast.show(`Favorit konnte nicht geändert werden: ${errorText(e)}`, 4000);
+    }
+  };
+
+  const openArtist = async (name: string) => {
+    playlistSheets.close();
+    if (!(await openArtistByName(name))) toast.show(`Keine Künstlerseite zu „${name}“ gefunden.`);
+  };
+
+  return (
+    <Sheet visible={!!item} title={item?.title ?? ''} onClose={playlistSheets.close}>
+      {item ? (
+        <View style={styles.list}>
+          <Row icon="➕" label="Zu Playlist hinzufügen" onPress={() => playlistSheets.openAdd(item)} />
+          <Row icon={favorite ? '♥' : '♡'} label={favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'} onPress={() => toggleFavorite(item)} />
+          {item.type === 'track' && item.artist ? (
+            <Row icon="🎤" label="Zum Künstler" sub={item.artist} onPress={() => openArtist(item.artist)} />
+          ) : null}
+        </View>
+      ) : null}
+    </Sheet>
   );
 }
 

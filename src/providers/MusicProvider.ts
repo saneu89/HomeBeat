@@ -53,6 +53,8 @@ export interface MusicProvider {
   artistSongs?(artistId: string): AsyncGenerator<UnifiedItem[], void, void>;
   /** Suchvorschläge beim Tippen: Text-Vervollständigungen und passende Künstler/Songs/Alben. */
   suggest?(query: string, signal?: AbortSignal): Promise<{ texts: string[]; items: UnifiedItem[] }>;
+  /** Beschreibung eines Eintrags (Text oder HTML), z. B. Titelliste eines DJ-Sets. */
+  getDescription?(item: UnifiedItem): Promise<string>;
   /** Titel eines Albums bzw. einer Single. */
   getAlbumTracks?(album: UnifiedItem): Promise<UnifiedItem[]>;
   /** Songs einer Entdecken-Kachel (nur Einträge mit `provider` = eigene ID). */

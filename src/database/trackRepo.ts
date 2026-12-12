@@ -62,17 +62,32 @@ export async function recordSkip(item: UnifiedItem): Promise<void> {
 
 export async function isFavorite(trackId: string): Promise<boolean> {
   const db = await getDb();
-  const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM favorites WHERE track_id = ?', trackId);
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM (SELECT track_id FROM favorites UNION ALL SELECT track_id FROM favorite_stations)
+     WHERE track_id = ?`,
+    trackId,
+  );
   return (row?.n ?? 0) > 0;
 }
 
-/** Schaltet den Favoriten-Status um und liefert den neuen Zustand. */
+/** Schaltet den Favoriten-Status um und liefert den neuen Zustand. Radiosender landen bei den Lieblingssendern. */
 export async function toggleFavorite(item: UnifiedItem): Promise<boolean> {
   await upsertTrack(item);
   const db = await getDb();
+  const station = item.type === 'station';
   if (await isFavorite(item.id)) {
-    await db.runAsync('DELETE FROM favorites WHERE track_id = ?', item.id);
+    await db.runAsync(`DELETE FROM ${station ? 'favorite_stations' : 'favorites'} WHERE track_id = ?`, item.id);
     return false;
+  }
+  if (station) {
+    await db.runAsync(
+      `INSERT INTO favorite_stations (track_id, stream_url, position, added_at)
+       SELECT ?, ?, COALESCE(MAX(position), -1) + 1, ? FROM favorite_stations`,
+      item.id,
+      item.streamUrl ?? null,
+      Date.now(),
+    );
+    return true;
   }
   await db.runAsync('INSERT INTO favorites (track_id, added_at) VALUES (?, ?)', item.id, Date.now());
   return true;

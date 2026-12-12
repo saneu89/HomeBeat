@@ -1,4 +1,4 @@
-# HomeBeat – Master-Prompt für Claude Code (Stand: v8.8, 05.12.2026)
+# HomeBeat – Master-Prompt für Claude Code (Stand: v8.10, 12.12.2026)
 
 So benutzt du diesen Prompt:
 1. Leeren Projektordner anlegen, darin `claude` starten.
@@ -6,7 +6,7 @@ So benutzt du diesen Prompt:
 3. Alles ab der Linie unten kopieren und einfügen.
 4. Claude Code arbeitet in Phasen und hält nach jeder Phase an. Teste dann kurz auf dem Handy und schreibe „weiter“.
 
-**Projekt schon angefangen?** Dann nicht den ganzen Prompt neu einfügen, sondern nur den Nachtrag ganz unten (der neueste „Nachtrag … für ein bestehendes Projekt“).
+**Projekt schon angefangen?** Dann nicht den ganzen Prompt neu einfügen, sondern nur den Nachtrag ganz unten (der neueste „Nachtrag … für ein bestehendes Projekt“). Alternativ diese Datei als `HomeBeat-Master-Prompt.md` in den Projektordner legen und in Claude Code schreiben: *„Lies HomeBeat-Master-Prompt.md und führe den Abschnitt ‚Nachtrag v8.10 für ein bestehendes Projekt‘ aus.“*
 
 Änderungen in v8.2: Logo-Hinweis für die Icons, lokale Musikdateien als Quelle, fyyd als zweites Podcast-Verzeichnis, Suchvorschläge beim Tippen, Hinweis zum Playlist-Import aus Amazon Music über CSV.
 Änderungen in v8.3: Verhalten bei Abspielfehlern – kein automatisches Durchspringen der Warteschlange, Fehler werden mit Details angezeigt.
@@ -15,6 +15,8 @@ So benutzt du diesen Prompt:
 Änderungen in v8.6: Rangfolge der Suchergebnisse – Künstler als Top-Treffer bei Künstlersuche, genau passender Song zuerst bei Songsuche, danach Versionen und Ähnliches.
 Änderungen in v8.7: Automatische Anpassung ohne neue APK – Updates über EAS Update, Einstellungen aus der Ferne (Fern-Konfiguration) und Hinweis auf neue APK-Versionen.
 Änderungen in v8.8: Suchvorschläge beim Tippen genauer beschrieben – aufklappendes Fenster unter der Suchleiste, Vorschläge schon bei Wortanfängen („sys“ → „System of a Down“), Aufbau Künstler/Songs/Alben.
+Änderungen in v8.9: Radio-Tab mit alphabetischer Liste, Nachladen am Listenende und Sendersuche; Entdecken-Kacheln in der Suche (Charts, Neuerscheinungen, Genres); Suche und Vorschläge unabhängig von Groß-/Kleinschreibung.
+Änderungen in v8.10 (Tester-Rückmeldungen): Favoritenliste öffnet sich, Detailseiten für Alben, Playlists und Mixe statt sofortigem Abspielen, Download-Buttons überall, Shuffle-Button auf der Künstlerseite, ähnliche Songs nach Ende einer Liste, Lieblingssender als eigene Liste in der Bibliothek, Radio-Tab mit Buttons „Filtern“ und „Sortieren“, kleinere Updates durch Bundle-Diffing.
 
 ---
 
@@ -101,6 +103,7 @@ YouTube ist die wichtigste und zugleich empfindlichste Quelle, weil es keine off
   - Bewertung über eine Punktzahl je Treffer: genaue Übereinstimmung von Titel bzw. Künstlername (normalisiert: Groß-/Kleinschreibung, Akzente, „feat.“-Zusätze, Klammerzusätze wie „(Official Video)“ entfernt) > Anfang stimmt überein > enthält den Suchbegriff; Abzüge für Live, Remix, Cover, Karaoke, Instrumental, Sped up, Nightcore, wenn diese Wörter nicht im Suchbegriff stehen; Bonus für offizielle Künstler-Kanäle bzw. Treffer, die bei mehreren Quellen vorkommen. Quellen, die erst später antworten, dürfen den Top-Treffer nicht mehr verdrängen, sobald er angezeigt wird (kein Springen der Liste).
   - Bei Gleichstand: offizielle Aufnahme vor Upload, dann Qualität.
   - Die Logik liegt in einer eigenen, testbaren Datei (`src/services/searchRanking.ts`) mit Beispielfällen als Tests.
+- **Groß-/Kleinschreibung spielt nirgends eine Rolle** (Suche, Vorschläge, Sendersuche, Bibliothek): „metallica“, „Metallica“ und „METALLICA“ liefern dieselben Treffer. Die Eingabe wird vor dem Abfragen der Quellen und vor dem Vergleich normalisiert (Kleinschreibung, Akzente, doppelte Leerzeichen), angezeigt werden die Namen aber in der Original-Schreibweise der Quelle.
 - Filter in der Suche nur nach **Art des Inhalts**: Alle, Songs, Künstler, Alben, Playlists, DJ-Sets & Live, Hörbücher, Podcasts. Nicht nach Quelle.
 
 **Suchvorschläge beim Tippen (`src/services/SuggestionService.ts`)**
@@ -112,9 +115,39 @@ YouTube ist die wichtigste und zugleich empfindlichste Quelle, weil es keine off
 - Tippen auf einen Vorschlag öffnet direkt den Song, Künstler oder das Album. Enter bzw. „Suchen“ startet die volle Suche.
 - Letzte Suchen einzeln und komplett löschbar. In der privaten Sitzung werden keine Suchen gespeichert.
 
-**Künstler- und Albumseiten**
+**Künstler-, Album- und Listenseiten**
 - Künstler und Alben aus Suche und Vorschlägen sind antippbar und öffnen eine eigene Seite: Bild, beliebteste Songs, Alben und Singles, ähnliche Künstler (Künstler) bzw. Titelliste mit Abspielen und Zufallswiedergabe (Album).
+- **Shuffle-Button auf der Künstlerseite**: Oben unter Name und Bild zwei große Buttons – runder Akzent-Button „Zufallswiedergabe“ (Shuffle-Symbol) und „Abspielen“. Zufallswiedergabe spielt **alle** Songs des Künstlers zufällig (dieselbe Quelle wie „Alle Songs anzeigen“, Doppelte zusammengefasst). Sofort mit den ersten geladenen Songs starten, den Rest im Hintergrund nachladen und zufällig einmischen, kein langes Warten.
 - **Alle Songs eines Künstlers** (wie bei Spotify): Auf der Künstlerseite unter „Beliebte Songs“ ein Eintrag „Alle Songs anzeigen“, der eine vollständige, nachladbare Liste aller Songs des Künstlers öffnet (bei YouTube Music über die Songs-Liste des Künstlers inkl. Weiterladen, ergänzt um Titel aus Alben und Singles; Doppelte zusammenfassen). Dazu „Alle Alben“ und „Alle Singles & EPs“ jeweils komplett, sortierbar nach Erscheinungsjahr. Mit „Alle abspielen“ und „Zufallswiedergabe“.
+- **Detailseiten statt sofort abspielen**: Alben, Playlists, YouTube-Mixe, Charts- und Genre-Listen aus Suche, Vorschlägen und Entdecken-Kacheln spielen beim Antippen **nicht** sofort ab, sondern öffnen eine Detailseite: Titelbild, Name, Künstler bzw. Ersteller, Jahr bzw. Anzahl Titel und Gesamtdauer, Buttons „Abspielen“, „Zufallswiedergabe“, ♡ und „Offline speichern“, darunter die Titelliste. Antippen eines Titels spielt ab diesem Titel und reiht den Rest der Liste dahinter ein. Langes Drücken auf einen Titel: Zu Playlist hinzufügen, Favorit, Zum Künstler, Download. Der kleine Play-Knopf auf Kacheln darf weiterhin direkt abspielen.
+- **Einzelaufnahmen** (DJ-Sets und Mixe von SoundCloud, Mixcloud, hearthis.at, Konzerte aus dem Internet Archive) sind eine durchgehende Aufnahme: Detailseite mit Beschreibung und „Abspielen“. Liefert die Quelle eine Titelliste mit Zeitmarken (z. B. Mixcloud-Abschnitte oder Zeitangaben in der Beschreibung), diese anzeigen; Antippen springt an die Stelle. Keine einzeln abspielbaren Songs vortäuschen, die es nicht gibt.
+
+**Entdecken-Kacheln in der Suche (`src/services/DiscoverService.ts`)**
+- Solange nichts eingegeben ist, zeigt der Such-Tab unter den letzten Suchen farbige Kacheln (abgerundete Karte mit Titel, kleinem Play-Knopf unten links und Anzahl der Titel oder Dauer unten rechts, Farben aus `theme.ts`), wie bei Spotify „Alle durchsuchen“.
+- Bereiche: **Charts** (Top 100 Deutschland, Top 50 weltweit), **Neuerscheinungen** (neue Alben und Singles), **Genres** (mindestens Rock, Metal, Deathcore, Hip-Hop, Deutschrap, Pop, Techno, House, Elektronisch, Klassik, Jazz, Schlager, Indie, Punk, Reggae, Country, Chill).
+- Quellen: Charts und Neuerscheinungen über die YouTube-Music-Charts bzw. Explore-Seite (Land Deutschland) und Deezer (Charts, neue Veröffentlichungen); Genres über die Stimmungen-&-Genres-Playlists von YouTube Music, ergänzt um passende Deezer-Genre-Playlists. Welche Abfragen `youtubei.js` dafür anbietet, in der aktuellen Doku prüfen. Fehlt ein Genre in den Quellen (z. B. Deathcore), stattdessen eine Suche nach Playlists zu diesem Genre verwenden.
+- Antippen öffnet eine Listenseite (Detailseite wie oben) mit Titelbild, Titelliste, „Alle abspielen“ und „Zufallswiedergabe“; der Play-Knopf auf der Kachel startet die Liste direkt.
+- Inhalte zwischenspeichern (Charts ca. 6 Stunden, Genres ca. 1 Tag), damit der Tab sofort erscheint; Lade- und Fehlerzustand je Kachel.
+- Die Liste der Kacheln (Titel, Reihenfolge, Suchbegriffe) steht in einer Datei `src/config/discover.ts`, damit ich sie leicht ändern kann.
+
+**Radio-Tab (`src/services/RadioService.ts`)**
+- Sender aus Radio Browser, standardmäßig **alphabetisch nach Name sortiert** (Groß-/Kleinschreibung egal), Duplikate (gleicher Name + gleiche Stream-Adresse) zusammenfassen, defekte Sender (`hidebroken`) ausblenden.
+- **Nachladen am Listenende**: Die Liste lädt seitenweise (z. B. 50 Sender je Abruf über `offset`/`limit`) und holt beim Scrollen kurz vor dem Ende automatisch die nächsten nach, mit Ladeanzeige am Listenende; keine Riesenliste auf einmal.
+- **Sendersuche**: Suchfeld oben im Radio-Tab, Suche nach Sendername (Radio-Browser-Suche nach Name), unabhängig von Groß-/Kleinschreibung, mit kurzer Verzögerung beim Tippen; kombinierbar mit Filter und Sortierung.
+- **Oberer Bereich mit zwei Buttons** (ersetzen die bisherigen Filter-Chips), direkt unter dem Suchfeld:
+  - **Links „Filtern“** (Trichter-Symbol, Anzahl aktiver Filter als kleines Badge) öffnet ein Bottom-Sheet mit:
+    - Land (Standard Deutschland, Suchfeld in der Länderliste, „Alle Länder“)
+    - Genre (Mehrfachauswahl aus häufigen Radio-Browser-Tags: Pop, Rock, Metal, Electronic, Dance, Hip-Hop, Schlager, Klassik, Jazz, Oldies, 80er, 90er, Chill, Nachrichten, Sport, Talk …)
+    - Sprache
+    - Kürzlich hinzugefügt (Sender der letzten 30 Tage)
+    - Beliebt (nach Stimmen/Klicks)
+    - Nur hohe Qualität (ab 128 kbps)
+    - Nur meine Lieblingssender
+    - Buttons „Zurücksetzen“ und „Anwenden“. Aktive Filter erscheinen als kleine, einzeln entfernbare Chips unter der Button-Zeile.
+  - **Rechts „Sortieren“** (Pfeil-Symbol, zeigt die aktuelle Sortierung): A–Z (Standard), Z–A, Beliebtheit, Zuletzt gehört.
+  - Filter und Sortierung bleiben nach einem App-Neustart erhalten.
+- Die angezeigte Anzahl („4.400 Sender“) bezieht sich auf die aktuelle Suche bzw. den aktuellen Filter.
+- **Lieblingssender**: Sender lassen sich per ♡ markieren. Sie erscheinen in der Bibliothek als eigene Liste (siehe Abschnitt 3).
 
 **StreamResolver (`src/services/StreamResolver.ts`)**
 - Stream-URLs werden **erst beim Abspielen frisch geholt** (sie laufen ab) und nur kurz zwischengespeichert.
@@ -131,6 +164,7 @@ Ziel: Wenn YouTube oder eine andere Quelle etwas ändert, sollen sich die instal
 1. **Updates über EAS Update (`expo-updates`)**
    - `expo-updates` nach aktueller Expo-Doku einbauen, Kanal `preview` für die Familienversion (in `eas.json` beim Profil `preview` eintragen), Laufzeitversion (`runtimeVersion`) nach der von Expo empfohlenen Richtlinie, damit ein JavaScript-Update nie auf eine App mit unpassendem nativem Teil geladen wird.
    - Die App prüft beim Start im Hintergrund auf ein Update, lädt es herunter und aktiviert es beim nächsten Start. Kein Warten beim Start, kein Neustart mitten in der Wiedergabe. Optional ein dezenter Hinweis „Update bereit – beim nächsten Start aktiv“.
+   - **Kleine Updates (Bundle-Diffing)**: Ab Expo SDK 55 Bundle-Diffing nach https://docs.expo.dev/eas-update/bundle-diffing/ einschalten (Beta), damit Geräte nur einen Patch mit den Änderungen laden statt des ganzen JavaScript-Bundles. Bei älterem SDK nicht eigenmächtig upgraden, sondern mir sagen, was ein Upgrade bedeutet. Große Bilder und andere Assets so einbinden, dass sie nicht bei jedem Update neu ausgeliefert werden.
    - Schlägt ein Update fehl oder stürzt die App damit ab, greift das eingebaute Zurückfallen von `expo-updates` auf die vorherige Version.
    - In der Development-Version stört `expo-updates` nicht (Dev-Server hat Vorrang).
    - Für mich dokumentieren: Update veröffentlichen mit `npx eas-cli update --channel preview --message "…"`, prüfen, welche Geräte es geladen haben, und ein fehlerhaftes Update zurückrollen.
@@ -144,27 +178,29 @@ Ziel: Wenn YouTube oder eine andere Quelle etwas ändert, sollen sich die instal
 
 3. **Hinweis auf neue APK-Versionen**
    - Für Änderungen, die eine neue `.apk` brauchen (neue native Bibliotheken), steht in der Fern-Konfiguration die neueste Versionsnummer, ein Download-Link und ein kurzer Text. Ist die installierte Version älter, zeigt die App einmal pro Version einen Hinweis „Neue Version verfügbar“ mit Knopf zum Herunterladen (öffnet den Link im Browser) und „Später“. Optional `minimumVersion`: Ist die App älter, erscheint der Hinweis bei jedem Start, weil Funktionen nicht mehr gehen.
+   - Eine selbst verteilte `.apk` wird immer komplett heruntergeladen (Teil-Updates gibt es nur über den Play Store). Deshalb neue APKs nur, wenn es wirklich nötig ist.
 
 4. **Anzeige in der Diagnose** (Einstellungen → „Über HomeBeat“): App-Version, Update-ID und Datum des aktiven Updates, Kanal, Version und Abrufzeit der Fern-Konfiguration. Knopf „Jetzt nach Updates suchen“.
 
 ## 3. Bibliothek (alles lokal, kein Teilen)
 
-- **Datenbank** mit `expo-sqlite` (`src/database/`), mit Migrationen. Tabellen u. a.: Playlists, Playlist-Einträge, Favoriten, Downloads, Verlauf mit Abspielzähler, letzte Suchen, Liedtext-Cache, Index der lokalen Dateien, Einstellungen.
+- **Datenbank** mit `expo-sqlite` (`src/database/`), mit Migrationen. Tabellen u. a.: Playlists, Playlist-Einträge, Favoriten, Lieblingssender, Downloads, Verlauf mit Abspielzähler, letzte Suchen, Liedtext-Cache, Index der lokalen Dateien, Einstellungen.
 - **Eigene Playlists**: erstellen (Name + Symbol), umbenennen, löschen, Songs hinzufügen/entfernen, Reihenfolge per Ziehen ändern, komplette Playlist offline speichern.
-- **Favoriten** per Herz-Symbol überall.
+- **Favoriten** per Herz-Symbol überall. Die Kachel „Favoriten“ in der Bibliothek öffnet eine **Listenseite**: alle Favoriten mit Cover, Titel, Künstler und Anzahl, „Alle abspielen“, „Zufallswiedergabe“, „Offline speichern“, Sortierung (zuletzt hinzugefügt, Titel, Künstler), Herz zum Entfernen, Leerzustand „Noch keine Favoriten – tippe auf ♡ bei einem Song“.
+- **Lieblingssender**: Im Radio-Tab per ♡ markierte Sender erscheinen als eigene Kachel „Lieblingssender“ (📻, Anzahl). Sie öffnet eine Liste mit Logo, Name, Land/Genre; Antippen spielt den Sender, ♡ entfernt ihn, Reihenfolge per Ziehen änderbar. Gespeichert werden Sender-UUID von Radio Browser sowie Name, Logo und Stream-Adresse als Rückfall. Lieblingssender gehören zur Sicherung und erscheinen in Android Auto unter „Radio“ zuerst.
 - **Auf diesem Handy**: alle lokalen Musikdateien, sortierbar nach Titel, Künstler, Album, Ordner; neu einlesen per Knopf.
 - **Import aus Spotify über den offiziellen Datenexport** (funktioniert auch mit kostenlosen Konten, ohne Spotify-API): Der Nutzer wählt die heruntergeladene ZIP-Datei oder einzelne JSON-Dateien aus (`expo-document-picker`). Die App liest `Playlist*.json` (alle eigenen und gespeicherten Playlists mit Titel, Künstler, Album) und `YourLibrary.json` (gespeicherte Songs → werden zu Favoriten). Vor dem Speichern zeigt sie eine Auswahlliste, welche Playlists übernommen werden sollen. Das Dateiformat robust parsen (Feldnamen können sich ändern) und unbekannte Einträge (Podcasts, lokale Dateien) überspringen.
 - **Import aus CSV-Dateien** (z. B. von Exportify, TuneMyMusic oder Soundiiz, damit auch Playlists aus Amazon Music, Apple Music, Deezer, YouTube Music usw.): Spalten für Titel, Künstler, Album, Dauer automatisch erkennen. Im Import-Dialog kurz erklären, dass Playlists anderer Dienste über TuneMyMusic oder Soundiiz als CSV exportiert werden können.
 - Nach dem Import ist die Playlist komplett unabhängig vom ursprünglichen Dienst. Songs, für die keine Quelle gefunden wird, werden markiert statt gelöscht.
 - **Es gibt keine Funktion zum Teilen** von Playlists mit anderen Personen, keine Familien-Mitglieder und keine Einladungslinks.
-- **Sichern und Wiederherstellen**: Die ganze Bibliothek (Playlists, Favoriten, Einstellungen, ohne Audiodateien) als eine `.json`-Datei speichern und wieder einlesen, damit bei einem neuen Handy nichts verloren geht.
+- **Sichern und Wiederherstellen**: Die ganze Bibliothek (Playlists, Favoriten, Lieblingssender, Einstellungen, ohne Audiodateien) als eine `.json`-Datei speichern und wieder einlesen, damit bei einem neuen Handy nichts verloren geht.
 
 ## 4. Empfehlungen („Für dich empfohlen“)
 
 - `RecommendationService` berechnet alles **auf dem Gerät** aus Favoriten, Playlists und Verlauf (Abspielzähler, Überspringen).
 - Neue Vorschläge über Deezer (ähnliche Künstler, Top-Titel), ListenBrainz/Last.fm (ähnliche Künstler, Genres) und YouTube-Music-Radio-Mixe.
 - Start-Tab: „Für dich empfohlen“, „Ähnlich wie [Lieblingskünstler]“, Zufallsmix, Genre-Kacheln, „Zuletzt gehört“, Charts (Deezer).
-- **Autoplay**: Wenn die Warteschlange leer läuft, werden passende Songs nachgeladen (abschaltbar). Autoplay greift nur nach einem regulär zu Ende gespielten Song, nie nach einem Fehler.
+- **Autoplay**: Wenn die Warteschlange leer läuft, werden passende Songs nachgeladen (abschaltbar). Das gilt ausdrücklich auch, wenn die Songs einer Künstlerseite, eines Albums oder einer Playlist zu Ende sind: dann ähnliche Songs anhängen (YouTube-Music-Radio zum letzten Song, ähnliche Künstler über Deezer/Last.fm), im Player sichtbar unter „Als Nächstes: ähnliche Songs“. Autoplay greift nur nach einem regulär zu Ende gespielten Song, nie nach einem Fehler.
 - „Private Sitzung“ und „Empfehlungen zurücksetzen“ siehe Einstellungen.
 
 ## 5. Wiedergabe, Downloads und Auto
@@ -179,6 +215,7 @@ Ziel: Wenn YouTube oder eine andere Quelle etwas ändert, sollen sich die instal
 
 **Downloads** (`src/services/DownloadService.ts`):
 - Warteschlange mit einstellbarer Anzahl gleichzeitiger Downloads (1–5), Fortsetzen nach Abbruch, Fortschritt in Prozent, Einzel-Download und „Playlist offline speichern“.
+- **Download-Buttons in der Oberfläche**: im Vollbild-Player, im Lang-Drück-Menü jedes Songs und als „Offline speichern“ auf Album-, Playlist-, Mix- und Favoritenseiten. Zustände: nicht geladen (↓), in Warteschlange, Fortschritt im Kreis, fertig (✓ grün); erneutes Tippen bietet „Download entfernen“. Heruntergeladene Songs zeigen überall ein kleines ✓.
 - **Geschwindigkeitsbegrenzung**: Download in Blöcken über HTTP-Range-Anfragen mit Taktung (Token-Bucket), damit das eingestellte Limit (Unbegrenzt / 5 / 2 / 1 MB/s) über alle laufenden Downloads zusammen eingehalten wird.
 - „Nur über WLAN“: Netzwerkstatus überwachen, bei Mobilfunk pausieren und im WLAN automatisch fortsetzen.
 - Speicher-Obergrenze beachten; bei Erreichen Hinweis anzeigen statt still abzubrechen.
@@ -186,7 +223,7 @@ Ziel: Wenn YouTube oder eine andere Quelle etwas ändert, sollen sich die instal
 - Cover und Liedtexte werden mit heruntergeladen.
 - Downloads von YouTube nutzen dieselben Ausweichstufen (Client-Typen, PoToken) wie die Wiedergabe.
 
-**Android Auto** (`src/services/AutoService.ts`): Prüfe zuerst, ob die verwendete Version von `react-native-track-player` Android Auto (Media-Browser) unterstützt. Falls nicht, baue es über ein Expo-Config-Plugin mit einem nativen Media3-`MediaLibraryService` ein. Menü im Auto: Für dich empfohlen, Favoriten, Eigene Playlists, Offline-Downloads, Auf diesem Handy, Radio. Mit der Desktop Head Unit testbar machen und die Testschritte dokumentieren.
+**Android Auto** (`src/services/AutoService.ts`): Prüfe zuerst, ob die verwendete Version von `react-native-track-player` Android Auto (Media-Browser) unterstützt. Falls nicht, baue es über ein Expo-Config-Plugin mit einem nativen Media3-`MediaLibraryService` ein. Menü im Auto: Für dich empfohlen, Favoriten, Eigene Playlists, Offline-Downloads, Auf diesem Handy, Radio (Lieblingssender zuerst). Mit der Desktop Head Unit testbar machen und die Testschritte dokumentieren.
 
 **Google Cast**: Streamen auf Chromecast-Lautsprecher und Fernseher im WLAN.
 
@@ -248,7 +285,9 @@ Alle Einstellungen werden in SQLite gespeichert und sofort wirksam. Gruppen und 
   - Text `#f3f4f6`, Nebentext `#9ca3af`, Erfolg `#10b981`
   - Logo-Rot `#b30000` (nur im Logo)
 - **4 Tabs**: Start, Suche, Radio, Bibliothek. Darüber ein Mini-Player (Cover, Titel, Herz, Play/Pause, Fortschrittslinie), der sich zum Vollbild-Player aufziehen lässt.
-- **Suche**: Suchleiste mit Vorschlagsliste beim Tippen (siehe Abschnitt 2), darunter Filter-Chips und Ergebnisse; ohne Eingabe die letzten Suchen.
+- **Suche**: Suchleiste mit Vorschlagsliste beim Tippen (siehe Abschnitt 2), darunter Filter-Chips und Ergebnisse; ohne Eingabe die letzten Suchen und darunter die Entdecken-Kacheln. Alben, Playlists und Mixe öffnen Detailseiten (siehe Abschnitt 2, „Künstler-, Album- und Listenseiten“).
+- **Radio**: Suchfeld, darunter die Buttons „Filtern“ (links) und „Sortieren“ (rechts) mit aktiven Filter-Chips, alphabetische Senderliste mit ♡ und Nachladen am Listenende (siehe Abschnitt 2, „Radio-Tab“).
+- **Bibliothek**: Kacheln Playlist importieren, Favoriten, Lieblingssender, Offline-Downloads, Auf diesem Handy, darunter „Eigene Playlists“ mit Button „➕ Neue Playlist“.
 - **Vollbild-Player**: großes Cover, Fortschrittsleiste, Quellen-Kürzel und tatsächliche Bitrate, Download-Schalter, Warteschlange mit Autoplay-Schalter, synchron mitlaufende Liedtexte (aktive Zeile hervorgehoben), Sleep-Timer. Bei einem Ladefehler: Fehlerhinweis mit Details sowie „Erneut versuchen“ und „Nächster Song“.
 - Kopfzeile: Logo + „Home**Beat**“ links, Zahnrad rechts.
 - Lade-, Leer- und Fehlerzustände für jede Liste (z. B. „Keine Verbindung – nur Downloads verfügbar“).
@@ -258,11 +297,11 @@ Alle Einstellungen werden in SQLite gespeichert und sofort wirksam. Gruppen und 
 
 1. **Grundgerüst**: Projekt, Branding/Icon, Polyfills, Theme, Navigation mit 4 Tabs und leerem Einstellungs-Bildschirm, Datenbank mit Migrationen, Test-Suche über `youtubei.js`, erster `.apk`-Build.
 2. **Abspielen**: Player, StreamResolver, YouTube Music mit allen Robustheits-Stufen (PoToken über BgUtils, Client-Typen, Piped/Invidious), Wiedergabe-Cache, Mini- und Vollbild-Player, Hintergrundwiedergabe, Fehlerverhalten ohne Durchspringen der Warteschlange. Test: mindestens 20 verschiedene Songs nacheinander abspielen und je einen Song über 10 Minuten laufen lassen (prüft, dass Streams nicht nach kurzer Zeit mit 403 abbrechen).
-3. **Alle Quellen**: übrige Provider inkl. fyyd und lokaler Musikdateien, AggregatorService mit Zusammenfassen und Rangfolge, Suchvorschläge beim Tippen, Künstler- und Albumseiten, Such-Filter nach Inhaltsart, Radio-Tab.
-4. **Bibliothek**: eigene Playlists, Favoriten, „Auf diesem Handy“, Import (Spotify-Datenexport, CSV), Sichern/Wiederherstellen.
-5. **Offline**: DownloadService mit Warteschlange, Geschwindigkeitsbegrenzung, WLAN-Regel, Speicherverwaltung.
+3. **Alle Quellen**: übrige Provider inkl. fyyd und lokaler Musikdateien, AggregatorService mit Zusammenfassen und Rangfolge, Suchvorschläge beim Tippen, Künstler-, Album- und Listenseiten (inkl. Shuffle-Button und Detailseiten), Such-Filter nach Inhaltsart, Radio-Tab mit Filtern/Sortieren.
+4. **Bibliothek**: eigene Playlists, Favoriten-Liste, Lieblingssender, „Auf diesem Handy“, Import (Spotify-Datenexport, CSV), Sichern/Wiederherstellen.
+5. **Offline**: DownloadService mit Warteschlange, Download-Buttons in der Oberfläche, Geschwindigkeitsbegrenzung, WLAN-Regel, Speicherverwaltung.
 6. **Einstellungen**: alle Optionen aus Abschnitt 6 mit echter Wirkung, inkl. Diagnose.
-7. **Empfehlungen & Liedtexte**: RecommendationService, Start-Tab, Autoplay, LRCLIB.
+7. **Empfehlungen & Liedtexte**: RecommendationService, Start-Tab, Autoplay (auch nach Ende von Künstler-, Album- und Playlist-Wiedergabe), LRCLIB.
 8. **Auto & Cast**: Android Auto, Google Cast, Bluetooth-Fortsetzen.
 9. **Feinschliff & Übergabe**: Fehlerzustände, Leistung bei langen Listen, kurze Anleitung `ANLEITUNG.md` für die Familie (App installieren, Playlists importieren, Sicherung anlegen) und für mich (neue `.apk` bauen, Schlüssel eintragen, was tun, wenn eine Quelle ausfällt). Dazu ein eigener Abschnitt **„Wenn YouTube nicht mehr geht“**: Diagnose in der App ausführen, zuerst die Fern-Konfiguration anpassen (Client-Reihenfolge, Wege abschalten), bei Code-Änderungen `youtubei.js` (und BgUtils) aktualisieren und per `npx eas-cli update --channel preview` verteilen; nur bei nativen Änderungen eine neue `.apk` bauen und die Versionsangaben in der Fern-Konfiguration erhöhen.
 
@@ -319,3 +358,26 @@ Wenn du schon mitten im Projekt bist, kopiere nur diesen Block in Claude Code:
 > 3. Aufbau: bis zu 3 Künstler (rundes Bild), bis zu 4 Songs (Cover, Titel, Künstler), bis zu 2 Alben, dazu Text-Vorschläge zum Vervollständigen. Eingegebenen Teil hervorheben. Höchstens ca. 10 Einträge, Rangfolge wie bei der Suche.
 > 4. Tippen auf einen Künstler öffnet die Künstlerseite, auf einen Song spielt ihn ab, auf einen Text-Vorschlag startet die volle Suche. Veraltete Anfragen abbrechen, wenn weitergetippt wird.
 > 5. Tests für „sys“, „ed sh“ und „down“, `npx tsc --noEmit`, committen und mir sagen, wie ich es teste.
+
+## Nachtrag v8.9 für ein bestehendes Projekt
+
+> Bitte setze drei Verbesserungen aus v8.9 des Master-Prompts um (Abschnitt 2: „Radio-Tab“, „Entdecken-Kacheln in der Suche“ und der Punkt zur Groß-/Kleinschreibung im AggregatorService), ohne Funktionierendes kaputt zu machen:
+>
+> 1. **Radio-Tab**: Sender standardmäßig alphabetisch (A–Z) sortieren, seitenweise laden (ca. 50 je Abruf) und kurz vor dem Listenende automatisch nachladen, mit Ladeanzeige. Oben ein Suchfeld für Sendernamen, kombinierbar mit Genre- und Länderfilter (Standard Deutschland). Sortierung umschaltbar: A–Z, Beliebtheit, zuletzt gehört. Doppelte und defekte Sender ausblenden.
+> 2. **Entdecken-Kacheln** im Such-Tab, wenn nichts eingegeben ist: farbige Karten mit Titel, Play-Knopf unten links und Titelanzahl/Dauer unten rechts (wie bei Spotify „Alle durchsuchen“). Bereiche: Charts (Top 100 Deutschland, Top 50 weltweit), Neuerscheinungen, Genres (u. a. Rock, Metal, Deathcore, Hip-Hop, Deutschrap, Pop, Techno, House, Klassik, Jazz, Schlager, Indie, Punk, Chill). Quellen: YouTube-Music-Charts/Explore/Genres und Deezer; fehlt ein Genre, Playlist-Suche nutzen. Antippen öffnet eine Listenseite mit „Alle abspielen“ und „Zufallswiedergabe“. Zwischenspeichern, Kachel-Liste in `src/config/discover.ts`.
+> 3. **Groß-/Kleinschreibung egal** überall (Suche, Vorschläge, Sendersuche, Bibliothek): Eingabe vor Abfrage und Vergleich normalisieren, Anzeige in Original-Schreibweise. Tests z. B. für „metallica“, „METALLICA“, „System Of A Down“.
+> 4. `CLAUDE.md` ergänzen, `npx tsc --noEmit`, Tests, committen. Sag mir, ob das per `eas update` an die Tester gehen kann oder eine neue APK braucht.
+
+## Nachtrag v8.10 für ein bestehendes Projekt
+
+> Bitte setze die Verbesserungen aus v8.10 des Master-Prompts um (Rückmeldungen von Testern), ohne Funktionierendes kaputt zu machen. Lies zuerst die `CLAUDE.md` und sag mir, welche Phase erreicht ist. Die genaue Beschreibung steht jeweils im genannten Abschnitt dieser Datei.
+>
+> 1. **Favoriten öffnen (Fehler)**: Die Kachel „Favoriten“ in der Bibliothek öffnet nichts. Sie soll die Favoriten-Listenseite öffnen (Abschnitt 3, „Favoriten“): Liste mit Cover, Titel, Künstler, Anzahl, „Alle abspielen“, „Zufallswiedergabe“, Sortierung, Herz zum Entfernen, Leerzustand.
+> 2. **Detailseiten statt sofort abspielen** (Abschnitt 2, „Künstler-, Album- und Listenseiten“): Alben, Playlists, YouTube-Mixe, Charts- und Genre-Listen öffnen eine Detailseite mit Titelliste; Antippen eines Titels spielt ab diesem Titel und reiht den Rest dahinter ein. Einzelaufnahmen (DJ-Sets, Mixe, Konzerte) zeigen Beschreibung und, falls vorhanden, eine Titelliste mit Zeitmarken zum Springen – keine Songs vortäuschen. Der Play-Knopf auf Kacheln darf direkt abspielen.
+> 3. **Download-Buttons** (Abschnitt 5, „Downloads“): Prüfe, ob der DownloadService (Phase 5) schon existiert. Falls ja: Buttons im Vollbild-Player, im Lang-Drück-Menü und „Offline speichern“ auf Album-, Playlist-, Mix- und Favoritenseiten mit den Zuständen ↓ / Warteschlange / Fortschritt / ✓. Falls nein: sag es mir, dann kommen die Buttons mit Phase 5.
+> 4. **Shuffle auf der Künstlerseite** (Abschnitt 2): oben große Buttons „Zufallswiedergabe“ und „Abspielen“; Shuffle spielt alle Songs des Künstlers, startet sofort und lädt den Rest im Hintergrund nach.
+> 5. **Ähnliche Songs danach** (Abschnitt 4, „Autoplay“): Prüfe, ob Autoplay (Phase 7) schon umgesetzt ist. Falls ja: nach regulärem Ende einer Künstler-, Album- oder Playlist-Wiedergabe ähnliche Songs anhängen und im Player unter „Als Nächstes: ähnliche Songs“ zeigen; nie nach einem Fehler. Ist es gebaut und greift nicht, Fehler suchen und beheben. Falls nein: sag es mir, dann kommt es mit Phase 7.
+> 6. **Lieblingssender** (Abschnitt 3): per ♡ markierte Radiosender als eigene Kachel „Lieblingssender“ in der Bibliothek, Liste mit Abspielen, Entfernen und Sortieren per Ziehen; in SQLite (UUID + Name, Logo, Stream-Adresse), in Sicherung/Wiederherstellung und in Android Auto unter „Radio“ zuerst.
+> 7. **Radio-Tab oben** (Abschnitt 2, „Radio-Tab“): unter dem Suchfeld links Button „Filtern“ (Bottom-Sheet: Land, Genre, Sprache, Kürzlich hinzugefügt, Beliebt, Nur hohe Qualität, Nur Lieblingssender; Zurücksetzen/Anwenden; aktive Filter als entfernbare Chips) und rechts Button „Sortieren“ (A–Z, Z–A, Beliebtheit, Zuletzt gehört). Ersetzt die bisherigen Chips. Filter und Sortierung bleiben nach Neustart erhalten; Senderanzahl, Suche und Nachladen richten sich danach.
+> 8. **Kleinere Updates** (Abschnitt 2, „Automatische Updates“): Expo-SDK-Version prüfen. Ab SDK 55 Bundle-Diffing nach https://docs.expo.dev/eas-update/bundle-diffing/ einschalten und sagen, ob dafür eine neue APK nötig ist. Darunter nicht eigenmächtig upgraden, sondern mir sagen, was ein Upgrade bedeuten würde. Prüfen, dass große Assets nicht bei jedem Update neu ausgeliefert werden.
+> 9. `CLAUDE.md` ergänzen, Tests für Detailseiten, Favoritenliste, Shuffle aller Künstler-Songs, Lieblingssender und Radio-Filter/-Sortierung, `npx tsc --noEmit`, committen. Zum Schluss eine Liste: was erledigt ist, was auf eine spätere Phase wartet, und ob es per `eas update` an die Tester gehen kann oder eine neue APK braucht.

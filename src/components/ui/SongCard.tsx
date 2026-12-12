@@ -1,0 +1,22 @@
+import type { ReactNode } from 'react';
+
+import { longPressMenu } from '@/services/playlistStore';
+import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
+import { formatDuration } from '@/utils/format';
+
+import { TrackCard } from './TrackCard';
+
+/** Ein Titel einer Liste; langes Drücken öffnet das Menü. `meta` ersetzt die Dauer rechts. */
+export function SongCard({ item, onPress, meta }: { item: UnifiedItem; onPress: () => void; meta?: ReactNode }) {
+  return (
+    <TrackCard
+      title={item.title}
+      subtitle={[item.artist, item.album].filter(Boolean).join(' • ')}
+      badge={SOURCE_BADGE[item.source]}
+      artworkUrl={item.artworkUrl}
+      onPress={onPress}
+      onLongPress={longPressMenu(item)}
+      meta={meta ?? [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
+    />
+  );
+}

@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -9,9 +9,11 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
 import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
+import { useFavoritesVersion } from '@/services/favoritesStore';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { formatBytes, pluralize } from '@/utils/format';
+import { useReload } from '@/utils/useReload';
 
 type LoadState =
   | { kind: 'loading' }
@@ -21,15 +23,16 @@ type LoadState =
 export default function LibraryScreen() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const version = usePlaylistsVersion();
+  const favoritesVersion = useFavoritesVersion();
 
-  // `version`: nach Anlegen/Ändern einer Playlist sofort neu laden.
+  // Versionen: nach Änderungen an Playlists, Favoriten oder Lieblingssendern sofort neu laden.
   const load = useCallback(() => {
     Promise.all([getLibraryCounts(), listPlaylists()])
       .then(([counts, playlists]) => setState({ kind: 'ready', counts, playlists }))
       .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
-  }, [version]);
+  }, []);
 
-  useFocusEffect(load);
+  useReload(load, `${version}-${favoritesVersion}`);
 
   if (state.kind === 'loading') {
     return (
@@ -66,6 +69,15 @@ export default function LibraryScreen() {
             fallbackIcon="❤"
             title={`Favoriten (${counts.favorites})`}
             subtitle="Deine gemerkten Songs"
+            meta="›"
+            onPress={() => router.push('/favorites')}
+          />
+          <TrackCard
+            fallbackIcon="📻"
+            title={`Lieblingssender (${counts.stations})`}
+            subtitle="Deine gemerkten Radiosender"
+            meta="›"
+            onPress={() => router.push('/stations')}
           />
           <TrackCard
             fallbackIcon="✈"

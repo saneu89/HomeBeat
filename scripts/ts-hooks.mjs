@@ -9,8 +9,8 @@ registerHooks({
     try {
       return next(target, ctx);
     } catch (e) {
-      if (/^(\.|file:)/.test(target) && !target.endsWith('.ts')) return next(`${target}.ts`, ctx);
-      throw e;
+      if (!/^(\.|file:)/.test(target) || target.endsWith('.ts')) throw e;
+      return next(e.code === 'ERR_UNSUPPORTED_DIR_IMPORT' ? `${target}/index.ts` : `${target}.ts`, ctx);
     }
   },
 });

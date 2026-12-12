@@ -1,41 +1,61 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { HeartButton } from '@/components/player/PlayerButtons';
+import { RadioFilterSheet, RadioSortSheet } from '@/components/RadioSheets';
 import { Chip } from '@/components/ui/Chip';
 import { SearchField } from '@/components/ui/SearchField';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
-import { RADIO_COUNTRIES, RADIO_GENRES } from '@/config/radio';
-import { getRecentStationIds } from '@/database/libraryRepo';
-import { stationPager, stationTotal, type StationFilter, type StationOrder } from '@/providers/radiobrowser';
+import { RADIO_ORDERS } from '@/config/radio';
+import { getFavoriteStations, getRecentStationIds } from '@/database/libraryRepo';
+import { stationPager, stationTotal, type StationFilter } from '@/providers/radiobrowser';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { activeFilters, DEFAULT_VIEW, loadRadioView, saveRadioView, type RadioView } from '@/services/radioView';
+import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { stationSubtitle } from '@/utils/format';
 import { usePagedList } from '@/utils/usePagedList';
-
-const ORDERS: { label: string; order: StationOrder }[] = [
-  { label: 'A–Z', order: 'name' },
-  { label: 'Beliebtheit', order: 'popular' },
-  { label: 'Zuletzt gehört', order: 'recent' },
-];
 
 /** Erst suchen, wenn kurz nicht getippt wurde. */
 const TYPING_PAUSE_MS = 400;
 
+const STATION_IDS = {
+  recent: getRecentStationIds,
+  favorites: async () => (await getFavoriteStations()).map((s) => s.id),
+};
+
+/** Erst die gespeicherte Ansicht lesen, damit die Liste nicht zweimal lädt. */
 export default function RadioScreen() {
+  const [saved, setSaved] = useState<RadioView | null>(null);
+  useEffect(() => {
+    loadRadioView().then(setSaved, () => setSaved(DEFAULT_VIEW));
+  }, []);
+  return saved ? <StationList saved={saved} /> : <View style={styles.container} />;
+}
+
+function StationList({ saved }: { saved: RadioView }) {
   const [text, setText] = useState('');
   const [name, setName] = useState('');
-  const [country, setCountry] = useState(RADIO_COUNTRIES[0].code);
-  const [tag, setTag] = useState('');
-  const [order, setOrder] = useState<StationOrder>('name');
+  const [view, setView] = useState(saved);
+  const [sheet, setSheet] = useState<'filter' | 'sort' | null>(null);
+
+  const update = (patch: Partial<RadioView>) => {
+    const next = { ...view, ...patch };
+    setView(next);
+    setSheet(null);
+    saveRadioView(next).catch(() => undefined); // nicht gespeichert → gilt nur bis zum Neustart
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setName(text.trim()), TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [text]);
 
-  const filter = useMemo<StationFilter>(() => ({ name, country, tag }), [name, country, tag]);
-  const createPager = useCallback(() => stationPager(filter, order, getRecentStationIds), [filter, order]);
+  const { order } = view;
+  const filter = useMemo<StationFilter>(() => ({ ...view.filter, name }), [view.filter, name]);
+  const createPager = useCallback(() => stationPager(filter, order, STATION_IDS), [filter, order]);
   const { items, status, error, pull, restart } = usePagedList(createPager);
 
   const [total, setTotal] = useState<{ filter: StationFilter; count: number | null } | null>(null);
@@ -59,10 +79,27 @@ export default function RadioScreen() {
           ? `rund ${known.toLocaleString('de-DE')} Sender`
           : `${items.length.toLocaleString('de-DE')}+ Sender`;
 
+  const chips = activeFilters(view.filter);
+
   return (
     <View style={styles.container}>
       <View style={styles.top}>
         <SearchField value={text} onChangeText={setText} placeholder="Sender suchen …" accessibilityLabel="Sender suchen" />
+        <View style={styles.buttons}>
+          <ToolButton
+            icon="funnel-outline"
+            label="Filtern"
+            badge={chips.length}
+            accessibilityLabel={`Filtern, ${chips.length} aktiv`}
+            onPress={() => setSheet('filter')}
+          />
+          <ToolButton
+            icon="swap-vertical"
+            label={`Sortieren: ${RADIO_ORDERS.find((o) => o.order === order)?.label}`}
+            accessibilityLabel={`Sortieren, aktuell ${RADIO_ORDERS.find((o) => o.order === order)?.label}`}
+            onPress={() => setSheet('sort')}
+          />
+        </View>
       </View>
       <FlatList
         data={items}
@@ -79,19 +116,18 @@ export default function RadioScreen() {
         onRefresh={restart}
         ListHeaderComponent={
           <View style={styles.header}>
-            <ChipRow
-              label="Land"
-              options={RADIO_COUNTRIES.map((c) => ({ label: c.label, value: c.code }))}
-              value={country}
-              onChange={setCountry}
-            />
-            <ChipRow label="Genre" options={RADIO_GENRES.map((g) => ({ label: g.label, value: g.tag }))} value={tag} onChange={setTag} />
-            <ChipRow
-              label="Sortierung"
-              options={ORDERS.map((o) => ({ label: o.label, value: o.order }))}
-              value={order}
-              onChange={setOrder}
-            />
+            {chips.length > 0 ? (
+              <View style={styles.chips}>
+                {chips.map((c) => (
+                  <Chip
+                    key={c.key}
+                    label={`${c.label}  ✕`}
+                    accessibilityLabel={`Filter ${c.label} entfernen`}
+                    onPress={() => update({ filter: c.without })}
+                  />
+                ))}
+              </View>
+            ) : null}
             <SectionHeader title="Live-Radio" right={<Text style={styles.count}>{count}</Text>} />
           </View>
         }
@@ -99,7 +135,7 @@ export default function RadioScreen() {
           status === 'error' ? (
             <StateView kind="error" title="Sender konnten nicht geladen werden" message={error ?? ''} onRetry={restart} />
           ) : status === 'done' ? (
-            <StateView kind="empty" icon="📻" title="Keine Sender gefunden" message="Anderer Name, anderes Genre oder „Alle Länder“ hilft oft." />
+            <StateView kind="empty" icon="📻" title="Keine Sender gefunden" message="Anderer Name oder weniger Filter helfen oft." />
           ) : (
             <StateView kind="loading" message="Sender werden geladen …" />
           )
@@ -114,51 +150,88 @@ export default function RadioScreen() {
         renderItem={({ item }) => (
           <TrackCard
             title={item.title}
-            subtitle={[item.artist, [item.bitrateKbps && `${item.bitrateKbps} kbps`, item.codec].filter(Boolean).join(' ')].filter(Boolean).join(' • ')}
+            subtitle={stationSubtitle(item)}
             artworkUrl={item.artworkUrl}
             fallbackIcon="📻"
-            meta={<Text style={styles.live}>LIVE</Text>}
+            meta={
+              <View style={styles.meta}>
+                <Text style={styles.live}>LIVE</Text>
+                <HeartButton item={item} />
+              </View>
+            }
             onPress={() => AudioPlayerService.playItems([item])}
           />
         )}
       />
+      {sheet === 'filter' ? (
+        <RadioFilterSheet filter={view.filter} onApply={(f) => update({ filter: f })} onClose={() => setSheet(null)} />
+      ) : null}
+      {sheet === 'sort' ? <RadioSortSheet order={order} onSelect={(o) => update({ order: o })} onClose={() => setSheet(null)} /> : null}
     </View>
   );
 }
 
-function ChipRow<T extends string>({
+function ToolButton({
+  icon,
   label,
-  options,
-  value,
-  onChange,
+  badge,
+  accessibilityLabel,
+  onPress,
 }: {
+  icon: 'funnel-outline' | 'swap-vertical';
   label: string;
-  options: { label: string; value: T }[];
-  value: T;
-  onChange: (value: T) => void;
+  badge?: number;
+  accessibilityLabel: string;
+  onPress: () => void;
 }) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      accessibilityLabel={label}
-      style={styles.chipScroll}
-      contentContainerStyle={styles.chips}>
-      {options.map((o) => (
-        <Chip key={o.value} label={o.label} active={o.value === value} onPress={() => onChange(o.value)} />
-      ))}
-    </ScrollView>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [styles.tool, pressed && styles.toolPressed]}>
+      <Ionicons name={icon} size={17} color={colors.accentTextSoft} />
+      <Text style={styles.toolLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      {badge ? <Text style={styles.badge}>{badge}</Text> : null}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
+  top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
+  buttons: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
+  tool: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.xl,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+  },
+  toolPressed: { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft },
+  toolLabel: { color: colors.text, fontSize: fonts.size.body, fontWeight: fonts.weight.semibold, flexShrink: 1 },
+  badge: {
+    minWidth: 18,
+    paddingHorizontal: 5,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    textAlign: 'center',
+    backgroundColor: colors.accent,
+    color: colors.onAccent,
+    fontSize: fonts.size.sm,
+    fontWeight: fonts.weight.bold,
+  },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.md },
-  chipScroll: { marginHorizontal: -spacing.screen },
-  chips: { gap: spacing.sm, paddingHorizontal: spacing.screen },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
   live: { color: colors.accent, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   footer: { marginVertical: spacing.xl },

@@ -1,11 +1,18 @@
 import { getProvider } from '@/providers';
-import { parseItemId, type UnifiedItem } from '@/types/UnifiedItem';
-
-import { AudioPlayerService } from './AudioPlayerService';
-import { toast } from './toastStore';
+import { deezerAlbumTracks } from '@/providers/deezer';
+import type { UnifiedItem } from '@/types/UnifiedItem';
 
 /** So viele Alben gleichzeitig laden. */
 const BATCH = 6;
+
+/** Titel eines Albums, einer Playlist, eines Hörbuchs oder Podcasts. */
+export async function albumTracks(album: UnifiedItem): Promise<UnifiedItem[]> {
+  // Deezer liefert nur Metadaten und steht deshalb nicht in PROVIDERS; gespielt wird über den Abgleich.
+  if (album.source === 'deezer') return deezerAlbumTracks(album);
+  const provider = getProvider(album.source);
+  if (!provider?.getAlbumTracks) throw new Error('Quelle liefert keine Titelliste');
+  return provider.getAlbumTracks(album);
+}
 
 /** Alle Titel mehrerer Alben in Reihenfolge. Einzelne fehlerhafte Alben werden übersprungen; scheitern alle, gibt es einen Fehler. */
 export async function collectAlbumTracks(albums: UnifiedItem[]): Promise<UnifiedItem[]> {
@@ -13,13 +20,7 @@ export async function collectAlbumTracks(albums: UnifiedItem[]): Promise<Unified
   let failed = 0;
   let lastError: unknown;
   for (let i = 0; i < albums.length; i += BATCH) {
-    const results = await Promise.allSettled(
-      albums.slice(i, i + BATCH).map(async (a) => {
-        const provider = getProvider(parseItemId(a.id).source);
-        if (!provider?.getAlbumTracks) throw new Error('Quelle liefert keine Albumtitel');
-        return provider.getAlbumTracks(a);
-      }),
-    );
+    const results = await Promise.allSettled(albums.slice(i, i + BATCH).map(albumTracks));
     for (const r of results) {
       if (r.status === 'fulfilled') out.push(...r.value);
       else {
@@ -30,15 +31,4 @@ export async function collectAlbumTracks(albums: UnifiedItem[]): Promise<Unified
   }
   if (out.length === 0 && failed > 0) throw lastError instanceof Error ? lastError : new Error(String(lastError));
   return out;
-}
-
-/** Album bzw. Single antippen: alle Titel abspielen. */
-export async function playAlbum(album: UnifiedItem): Promise<void> {
-  try {
-    const tracks = await collectAlbumTracks([album]);
-    if (tracks.length === 0) toast.show('Dieses Album enthält keine abspielbaren Songs.');
-    else await AudioPlayerService.playItems(tracks);
-  } catch (e) {
-    toast.show(`Album konnte nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
-  }
 }

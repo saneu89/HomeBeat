@@ -47,6 +47,8 @@ export interface UnifiedItem {
   isOfficial?: boolean;
   isrc?: string;
   localFileUri?: string;
+  /** Nur Radiosender: feste Stream-Adresse als Rückfall, falls das Senderverzeichnis nicht antwortet. */
+  streamUrl?: string;
   bitrateKbps?: number;
   codec?: string;
 }
@@ -96,3 +98,27 @@ export function parseItemId(id: string): { source: SourceId; nativeId: string } 
   const idx = id.indexOf(':');
   return { source: id.slice(0, idx) as SourceId, nativeId: id.slice(idx + 1) };
 }
+
+export const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
+  track: 'Song',
+  album: 'Album',
+  artist: 'Künstler',
+  playlist: 'Playlist',
+  station: 'Sender',
+  audiobook: 'Hörbuch',
+  podcast: 'Podcast',
+  podcast_episode: 'Podcast-Folge',
+  mix: 'DJ-Set',
+};
+
+export const TYPE_ICON: Record<UnifiedItem['type'], string> = {
+  track: '🎵',
+  album: '💿',
+  artist: '🎤',
+  playlist: '🎶',
+  station: '📻',
+  audiobook: '📖',
+  podcast: '🎙',
+  podcast_episode: '🎙',
+  mix: '🎧',
+};

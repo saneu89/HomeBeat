@@ -7,6 +7,7 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 /** Favoriten-Status mit Zwischenspeicher, damit alle Herz-Symbole synchron bleiben. */
 const known = new Map<string, boolean>();
 const listeners = new Set<() => void>();
+let version = 0;
 const emit = () => listeners.forEach((l) => l());
 
 function subscribe(l: () => void) {
@@ -25,6 +26,7 @@ export async function toggleFavoriteItem(item: UnifiedItem): Promise<boolean> {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
   const now = await toggleFavorite(item);
   known.set(item.id, now);
+  version++;
   emit();
   return now;
 }
@@ -37,8 +39,12 @@ export function useIsFavorite(itemId: string | undefined): boolean | undefined {
   return useSyncExternalStore(subscribe, () => (itemId ? known.get(itemId) : undefined));
 }
 
+/** Zählt jede Änderung an Favoriten und Lieblingssendern – Listen laden damit neu. */
+export const useFavoritesVersion = () => useSyncExternalStore(subscribe, () => version);
+
 /** Nach Massenänderungen (z. B. Import) den Zwischenspeicher verwerfen. */
 export function resetFavoritesCache() {
   known.clear();
+  version++;
   emit();
 }

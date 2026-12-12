@@ -1,18 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 
+import { CollectionHeader } from '@/components/CollectionHeader';
 import { DetailScreen } from '@/components/DetailScreen';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
+import { SongCard } from '@/components/ui/SongCard';
 import { StateView } from '@/components/ui/StateView';
-import { TrackCard } from '@/components/ui/TrackCard';
 import { DISCOVER } from '@/config/discover';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { loadDiscoverTile } from '@/services/DiscoverService';
-import { longPressAddToPlaylist } from '@/services/playlistStore';
-import { colors, fonts, spacing } from '@/theme/theme';
-import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
-import { formatDuration, pluralize } from '@/utils/format';
+import { spacing } from '@/theme/theme';
+import type { UnifiedItem } from '@/types/UnifiedItem';
+import { formatTotalDuration } from '@/utils/format';
 
 type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
 
@@ -53,21 +53,16 @@ export default function DiscoverScreen() {
           initialNumToRender={12}
           windowSize={7}
           ListHeaderComponent={
-            <View style={styles.header}>
+            <CollectionHeader
+              title={tile?.title ?? ''}
+              artworkUrl={state.items[0]?.artworkUrl}
+              fallbackIcon="🎶"
+              facts={[`${state.items.length} Titel`, formatTotalDuration(state.items)].filter(Boolean).join(' • ')}>
               <PlayAllButtons getItems={async () => state.items} />
-              <Text style={styles.count}>{pluralize(state.items.length, 'Titel', 'Titel')}</Text>
-            </View>
+            </CollectionHeader>
           }
           renderItem={({ item, index }) => (
-            <TrackCard
-              title={item.title}
-              subtitle={[item.artist, item.album].filter(Boolean).join(' • ')}
-              badge={SOURCE_BADGE[item.source]}
-              artworkUrl={item.artworkUrl}
-              onPress={() => AudioPlayerService.playItems(state.items, index)}
-              onLongPress={longPressAddToPlaylist(item)}
-              meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
-            />
+            <SongCard item={item} onPress={() => AudioPlayerService.playItems(state.items, index)} />
           )}
         />
       )}
@@ -77,6 +72,4 @@ export default function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
-  header: { gap: spacing.md, marginBottom: spacing.sm },
-  count: { color: colors.textMuted, fontSize: fonts.size.sm },
 });

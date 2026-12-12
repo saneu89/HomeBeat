@@ -95,6 +95,20 @@ export const MIGRATIONS: readonly string[] = [
     fetched_at INTEGER NOT NULL
   );
   `,
+  // 3 – Lieblingssender (eigene Liste mit Reihenfolge; Name, Logo und Genre stehen in tracks, die ID enthält die Sender-UUID).
+  // Bisher per Herz gemerkte Sender ziehen aus den Favoriten um; ihre Stream-Adresse ist unbekannt (NULL).
+  `
+  CREATE TABLE favorite_stations (
+    track_id   TEXT PRIMARY KEY NOT NULL REFERENCES tracks (id),
+    stream_url TEXT,
+    position   INTEGER NOT NULL,
+    added_at   INTEGER NOT NULL
+  );
+  INSERT INTO favorite_stations (track_id, position, added_at)
+    SELECT f.track_id, ROW_NUMBER() OVER (ORDER BY f.added_at DESC) - 1, f.added_at
+    FROM favorites f JOIN tracks t ON t.id = f.track_id WHERE t.type = 'station';
+  DELETE FROM favorites WHERE track_id IN (SELECT track_id FROM favorite_stations);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

@@ -1,3 +1,5 @@
+import type { UnifiedItem } from '@/types/UnifiedItem';
+
 /** 245 → "4:05", 3725 → "1:02:05" */
 export function formatDuration(totalSec?: number): string {
   if (totalSec === undefined || !Number.isFinite(totalSec) || totalSec <= 0) return '';
@@ -17,4 +19,17 @@ export function formatBytes(bytes: number): string {
 
 export function pluralize(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+/** „Rock & Pop • Deutschland • 128 kbps MP3“ */
+export function stationSubtitle(s: UnifiedItem): string {
+  const quality = [s.bitrateKbps && `${s.bitrateKbps} kbps`, s.codec].filter(Boolean).join(' ');
+  return [s.artist, s.album, quality].filter(Boolean).join(' • ');
+}
+
+/** Gesamtdauer („48 Min.“, „1 Std. 12 Min.“); leer, wenn die Dauer eines Titels fehlt. */
+export function formatTotalDuration(items: UnifiedItem[]): string {
+  if (items.length === 0 || items.some((i) => !i.durationSec)) return '';
+  const min = Math.max(1, Math.round(items.reduce((sum, i) => sum + i.durationSec!, 0) / 60));
+  return min < 60 ? `${min} Min.` : `${Math.floor(min / 60)} Std. ${min % 60} Min.`;
 }

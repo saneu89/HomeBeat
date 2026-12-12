@@ -16,6 +16,7 @@ interface HtTrack {
   title: string;
   permalink: string;
   duration?: string;
+  description?: string;
   artwork_url?: string;
   artwork_url_retina?: string;
   user?: { username?: string; permalink?: string };
@@ -47,6 +48,11 @@ export const hearthisProvider: MusicProvider = {
     const url = `${API}/search/?t=${encodeURIComponent(query)}&page=1&count=${options?.limit ?? 20}`;
     const data = await fetchJson<HtTrack[] | unknown>(url, { signal: options?.signal });
     return (Array.isArray(data) ? (data as HtTrack[]) : []).map(mapTrack).filter((i): i is UnifiedItem => !!i);
+  },
+
+  async getDescription(item) {
+    const path = parseItemId(item.id).nativeId.split('/').map(encodeURIComponent).join('/');
+    return (await fetchJson<HtTrack>(`${API}/${path}/`)).description ?? '';
   },
 
   streamAttempts(item) {

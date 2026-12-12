@@ -1,0 +1,33 @@
+import { getProvider } from '@/providers';
+import { parseItemId } from '@/types/UnifiedItem';
+import { shuffled } from '@/utils/shuffle';
+
+import { AudioPlayerService } from './AudioPlayerService';
+import { toast } from './toastStore';
+
+/**
+ * Alle Songs eines Künstlers („Alle Songs“-Liste) abspielen: startet mit der ersten geladenen Seite,
+ * der Rest kommt im Hintergrund dazu – bei Zufallswiedergabe zufällig eingemischt.
+ * Wählt der Nutzer inzwischen etwas anderes, endet das Nachladen.
+ */
+export async function playArtistSongs(artistId: string, shuffle: boolean): Promise<void> {
+  const pages = getProvider(parseItemId(artistId).source)?.artistSongs?.(artistId);
+  if (!pages) throw new Error('Für diese Quelle gibt es keine Songliste des Künstlers.');
+  let page = await pages.next();
+  while (!page.done && page.value.length === 0) page = await pages.next();
+  if (page.done) throw new Error('Keine Songs gefunden.');
+
+  const started = AudioPlayerService.playItems(shuffle ? shuffled(page.value) : page.value);
+  const session = AudioPlayerService.queueSession();
+  void (async () => {
+    try {
+      for await (const more of pages) {
+        if (AudioPlayerService.queueSession() !== session) return;
+        if (more.length > 0) AudioPlayerService.addToQueue(more, { shuffle });
+      }
+    } catch {
+      if (AudioPlayerService.queueSession() === session) toast.show('Nicht alle Songs des Künstlers konnten geladen werden.');
+    }
+  })();
+  await started;
+}

@@ -27,11 +27,19 @@ const mapTrack = (t: DzTrack): UnifiedItem => ({
   isrc: t.isrc,
 });
 
-export async function deezerPlaylistTracks(id: string, limit: number): Promise<UnifiedItem[]> {
+async function trackList(path: string): Promise<DzTrack[]> {
   // Fehler meldet Deezer mit HTTP 200 und einem error-Objekt.
-  const res = await fetchJson<{ data?: DzTrack[]; error?: { message?: string } }>(`${API}/playlist/${id}/tracks?limit=${limit}`);
+  const res = await fetchJson<{ data?: DzTrack[]; error?: { message?: string } }>(`${API}/${path}`);
   if (res.error) throw new Error(`Deezer: ${res.error.message ?? 'unbekannter Fehler'}`);
-  return (res.data ?? []).map(mapTrack);
+  return res.data ?? [];
+}
+
+export const deezerPlaylistTracks = async (id: string, limit: number) => (await trackList(`playlist/${id}/tracks?limit=${limit}`)).map(mapTrack);
+
+/** Titel eines Deezer-Albums; Albumname und Cover stehen nur beim Album. */
+export async function deezerAlbumTracks(album: UnifiedItem): Promise<UnifiedItem[]> {
+  const id = album.id.replace(/^deezer:album:/, '');
+  return (await trackList(`album/${id}/tracks?limit=500`)).map((t) => ({ ...mapTrack(t), album: album.title, artworkUrl: album.artworkUrl }));
 }
 
 export async function deezerSuggest(query: string, signal?: AbortSignal): Promise<UnifiedItem[]> {

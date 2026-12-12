@@ -7,6 +7,7 @@ import TrackPlayer, {
 
 import { recordPlay, recordSkip } from '@/database/trackRepo';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { shuffled } from '@/utils/shuffle';
 
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
 import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
@@ -39,6 +40,8 @@ const attempts = new Map<string, { exclude: Set<string>; lastKey?: string; recov
 const resolved = new Map<string, ResolveResult>();
 /** Läuft gerade eine Ladeoperation? Neuere Operationen machen ältere ungültig. */
 let loadToken = 0;
+/** Zählt jede neu gestartete Liste; wer im Hintergrund nachlädt, erkennt so, dass er überholt ist. */
+let session = 0;
 let setupDone = false;
 
 function attemptState(uid: string) {
@@ -100,7 +103,7 @@ function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
 }
 
 /** Lädt den aktuellen Eintrag neu in den nativen Player (optional ab einer Position). */
-async function loadCurrent(options: { autoplay: boolean; startAt?: number }): Promise<void> {
+async function loadCurrent(options: { autoplay: boolean; startAt?: number; recovery?: boolean }): Promise<void> {
   const token = ++loadToken;
   const s = playerStore.get();
   const entry = currentEntry(s);
@@ -119,8 +122,8 @@ async function loadCurrent(options: { autoplay: boolean; startAt?: number }): Pr
     if (options.autoplay) TrackPlayer.play();
     publishNowPlaying(entry, result);
     playerStore.set({ loading: false });
-    // Bei einer Wiederherstellung (startAt) nicht erneut als „gespielt“ zählen
-    if (options.startAt === undefined) recordPlay(entry.item).catch(() => undefined);
+    // Bei einer Wiederherstellung nach einem Fehler nicht erneut als „gespielt“ zählen
+    if (!options.recovery) recordPlay(entry.item).catch(() => undefined);
     applySleepTimerAfterLoad();
     void prepareNext(token);
   } catch (e) {
@@ -233,7 +236,7 @@ async function onPlaybackError(code: string, message: string) {
     return failStop(entry, `Wiedergabefehler bei „${entry.item.title}“.`);
   }
   const position = TrackPlayer.getProgress().position;
-  await loadCurrent({ autoplay: true, startAt: entry.item.isLive ? undefined : position });
+  await loadCurrent({ autoplay: true, recovery: true, startAt: entry.item.isLive ? undefined : position });
 }
 
 function onEnded() {
@@ -292,23 +295,39 @@ export const AudioPlayerService = {
     });
   },
 
-  /** Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist). */
-  async playItems(items: UnifiedItem[], start = 0): Promise<void> {
+  queueSession: () => session,
+
+  /** Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden. */
+  async playItems(items: UnifiedItem[], start = 0, startAt?: number): Promise<void> {
     const playable = items.filter((i) => i.type === 'track' || i.type === 'station' || i.type === 'audiobook' || i.type === 'podcast_episode' || i.type === 'mix');
     if (playable.length === 0) return;
     const startItem = items[start];
     const startIdx = Math.max(0, playable.findIndex((i) => i === startItem));
+    session++;
     attempts.clear();
     resolved.clear();
     playerStore.set({ queue: playable.map((item) => ({ uid: newUid(), item })), index: startIdx });
-    await loadCurrent({ autoplay: true });
+    await loadCurrent({ autoplay: true, startAt });
   },
 
-  /** Hängt Titel an das Ende der Warteschlange an. */
-  addToQueue(items: UnifiedItem[]) {
+  /** Zeitmarke einer langen Aufnahme: läuft sie schon, nur springen, sonst dort starten. */
+  async playAt(item: UnifiedItem, seconds: number): Promise<void> {
     const s = playerStore.get();
-    playerStore.set({ queue: [...s.queue, ...items.map((item) => ({ uid: newUid(), item }))] });
-    if (s.index === s.queue.length - 1) void prepareNext(loadToken);
+    if (currentEntry(s)?.item.id !== item.id || s.error || s.loading) return AudioPlayerService.playItems([item], 0, seconds);
+    TrackPlayer.seekTo(seconds);
+    TrackPlayer.play();
+  },
+
+  /** Hängt Titel an das Ende der Warteschlange an; mit `shuffle` werden sie unter die noch kommenden gemischt. */
+  addToQueue(items: UnifiedItem[], { shuffle = false } = {}) {
+    const s = playerStore.get();
+    const added = items.map((item) => ({ uid: newUid(), item }));
+    // Der nächste Titel bleibt, er ist im nativen Player schon vorgeladen.
+    const keep = shuffle ? Math.min(s.index + 2, s.queue.length) : s.queue.length;
+    const rest = [...s.queue.slice(keep), ...added];
+    playerStore.set({ queue: [...s.queue.slice(0, keep), ...(shuffle ? shuffled(rest) : rest)] });
+    // Beim Laden übernimmt das loadCurrent; nach einem Fehler darf nichts bereitliegen, das von selbst weiterläuft.
+    if (s.index === s.queue.length - 1 && !s.loading && !s.error) void prepareNext(loadToken);
   },
 
   /** Springt zu einem Eintrag der Warteschlange. */

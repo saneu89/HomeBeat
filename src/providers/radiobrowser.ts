@@ -1,3 +1,4 @@
+import { RADIO_COUNTRIES, type StationOrder } from '@/config/radio';
 import { foldText, normalizeQuery } from '@/services/matching';
 import { fetchJson } from '@/services/streams/fetchUtils';
 import { makeItemId, parseItemId, type UnifiedItem } from '@/types/UnifiedItem';
@@ -12,16 +13,30 @@ const API = 'https://all.api.radio-browser.info/json';
 const HEADERS = { 'User-Agent': 'radio-client/1.0' };
 const PAGE = 50;
 
-export type StationOrder = 'name' | 'popular' | 'recent';
 
 export interface StationFilter {
   /** Suchtext im Sendernamen. */
   name: string;
   /** Ländercode, leer = alle Länder. */
   country: string;
-  /** Schlagwort, leer = alle Genres. */
-  tag: string;
+  /** Schlagwörter (mindestens eines muss passen), leer = alle Genres. */
+  tags: string[];
+  /** Sprache wie im Verzeichnis (englisch, klein), leer = alle. */
+  language: string;
+  /** Nur die meistgehörten Sender der übrigen Auswahl. */
+  popular: boolean;
+  /** Ab 128 kbps. */
+  highQuality: boolean;
+  favoritesOnly: boolean;
 }
+
+export const NO_FILTER: StationFilter = {
+  name: '', country: '', tags: [], language: '', popular: false, highQuality: false, favoritesOnly: false,
+};
+
+/** „Beliebt“ = so viele der meistgehörten Sender. */
+const POPULAR_COUNT = 200;
+const HIGH_QUALITY_KBPS = 128;
 
 export interface Station {
   stationuuid: string;
@@ -31,10 +46,12 @@ export interface Station {
   tags: string;
   country: string;
   countrycode: string;
+  language: string;
   codec: string;
   bitrate: number;
   hls: number;
   votes: number;
+  clickcount: number;
   lastcheckok: number;
   ssl_error: number;
 }
@@ -86,27 +103,59 @@ export function toItem(s: Station): UnifiedItem {
     type: 'station',
     source: 'radiobrowser',
     title: s.name.trim(),
-    artist: tags.join(' & ') || s.country || 'Live-Radio',
+    artist: tags.join(' & ') || 'Live-Radio',
+    album: RADIO_COUNTRIES.find((c) => c.code && c.code === s.countrycode)?.label ?? (s.country || undefined),
     artworkUrl: /^https:/.test(s.favicon) && !/\.(ico|svg)(\?|$)/i.test(s.favicon) ? s.favicon : undefined,
     isLive: true,
     isExplicit: false,
     bitrateKbps: s.bitrate || undefined,
     codec: s.codec && !/unknown/i.test(s.codec) ? s.codec : undefined,
+    streamUrl: s.url_resolved,
   };
 }
 
-const searchPath = (f: StationFilter, order: 'name' | 'clickcount', limit: number, offset: number) =>
-  `stations/search?hidebroken=true&limit=${limit}&offset=${offset}&order=${order}&reverse=${order !== 'name'}` +
+type ServerOrder = 'name' | 'nameDesc' | 'popular';
+
+const searchPath = (f: StationFilter, tag: string, order: ServerOrder, limit: number, offset: number) =>
+  `stations/search?hidebroken=true&limit=${limit}&offset=${offset}` +
+  `&order=${order === 'popular' ? 'clickcount' : 'name'}&reverse=${order !== 'name'}` +
   (f.country ? `&countrycode=${f.country}` : '') +
-  (f.tag ? `&tag=${encodeURIComponent(f.tag)}` : '') +
+  (tag ? `&tag=${encodeURIComponent(tag)}` : '') +
+  (f.language ? `&language=${encodeURIComponent(f.language)}` : '') +
+  (f.highQuality ? `&bitrateMin=${HIGH_QUALITY_KBPS}` : '') +
   (f.name.trim() ? `&name=${encodeURIComponent(normalizeQuery(f.name))}` : '');
 
-const matchesFilter = (s: Station, f: StationFilter) =>
-  (!f.country || s.countrycode === f.country) && (!f.tag || s.tags.includes(f.tag)) && foldText(s.name).includes(foldText(f.name));
+/** Dieselbe Auswahl am Gerät (für Lieblingssender und zuletzt gehörte, die per UUID geladen werden). */
+export const matchesFilter = (s: Station, f: StationFilter) =>
+  (!f.country || s.countrycode === f.country) &&
+  (f.tags.length === 0 || f.tags.some((t) => s.tags.includes(t))) &&
+  (!f.language || s.language.includes(f.language)) &&
+  (!f.highQuality || s.bitrate >= HIGH_QUALITY_KBPS) &&
+  foldText(s.name).includes(foldText(f.name));
 
-const byUuid = (ids: string[], signal?: AbortSignal) => get<Station[]>(`stations/byuuid?uuids=${ids.join(',')}`, signal);
+async function byUuid(ids: string[], signal?: AbortSignal): Promise<Station[]> {
+  const out: Station[] = [];
+  // In Blöcken, damit die Adresse nicht zu lang wird.
+  for (let i = 0; i < ids.length; i += 100) {
+    out.push(...(await get<Station[]>(`stations/byuuid?uuids=${ids.slice(i, i + 100).join(',')}`, signal)));
+  }
+  return out;
+}
 
 const startsWithLetter = (s: Station) => /^\p{L}/u.test(s.name);
+
+/** Wie die Anzeige: Buchstaben zuerst, Ziffern und Sonderzeichen danach. */
+const compareName = (a: Station, b: Station, direction: 1 | -1) => {
+  const front = Number(!startsWithLetter(a)) - Number(!startsWithLetter(b));
+  if (front !== 0) return front;
+  const [x, y] = [foldText(a.name), foldText(b.name)];
+  return x === y ? 0 : x < y ? -direction : direction;
+};
+const COMPARE: Record<ServerOrder, (a: Station, b: Station) => number> = {
+  name: (a, b) => compareName(a, b, 1),
+  nameDesc: (a, b) => compareName(a, b, -1),
+  popular: (a, b) => b.clickcount - a.clickcount,
+};
 
 /** Gefundene Startstellen je Filter (bis zum App-Ende). */
 const letterStarts = new Map<string, number>();
@@ -116,8 +165,8 @@ const letterStarts = new Map<string, number>();
  * Hunderte bis Tausende Sender, teils absichtlich („- 0 N - …“, „0nline …“). Suche mit 1er-Abfragen: erst in
  * wachsenden Schritten, dann den Bereich achteln, bis er auf eine Seite passt.
  */
-async function findLetterStart(filter: StationFilter): Promise<number> {
-  const key = JSON.stringify(filter);
+async function findLetterStart(filter: StationFilter, tag: string): Promise<number> {
+  const key = searchPath(filter, tag, 'name', 0, 0);
   const known = letterStarts.get(key);
   if (known !== undefined) return known;
   let low = 0;
@@ -126,7 +175,7 @@ async function findLetterStart(filter: StationFilter): Promise<number> {
   for (;;) {
     const before = await Promise.all(
       probes.map(async (offset) => {
-        const [s] = await get<Station[]>(searchPath(filter, 'name', 1, offset));
+        const [s] = await get<Station[]>(searchPath(filter, tag, 'name', 1, offset));
         return !!s && !startsWithLetter(s);
       }),
     );
@@ -142,62 +191,143 @@ async function findLetterStart(filter: StationFilter): Promise<number> {
   return low;
 }
 
+/** Liefert je Aufruf eine Seite, null = Ende. Nach einem Fehler holt der nächste Aufruf dieselbe Seite erneut. */
+type Source = () => Promise<Station[] | null>;
+
 /**
- * Sender seitenweise. Nach einem Fehler lädt next() dieselbe Seite erneut (kein Generator, der wäre dann beendet).
+ * Sender eines Schlagworts ('' = alle) seitenweise vom Server.
  * A–Z beginnt bei A; Namen mit Ziffern und Sonderzeichen am Anfang folgen nach Z (wie im Telefonbuch).
- * „Zuletzt gehört“ = gehörte Sender zuerst, danach alle übrigen A–Z.
  */
-export function stationPager(filter: StationFilter, order: StationOrder, recentIds: () => Promise<string[]>) {
-  const seen = new Set<string>();
-  let recentDone = order !== 'recent';
-  let offset = order === 'popular' ? 0 : -1; // -1 = Startstelle noch unbekannt
+function serverPages(filter: StationFilter, tag: string, order: ServerOrder): Source {
+  let offset = order === 'name' ? -1 : 0; // -1 = Startstelle noch unbekannt
   /** Ende des vorderen Teils (Ziffern/Sonderzeichen), der nach Z drankommt. */
   let frontEnd = 0;
-  let phase: 'first' | 'main' | 'front' | 'end' = order === 'popular' ? 'main' : 'first';
+  let phase: 'first' | 'main' | 'front' | 'end' = order === 'name' ? 'first' : 'main';
+
+  return async () => {
+    if (phase === 'end') return null;
+    if (offset < 0) offset = await findLetterStart(filter, tag);
+
+    const limit = phase === 'front' ? Math.min(PAGE, frontEnd - offset) : PAGE;
+    let page = await get<Station[]>(searchPath(filter, tag, order, limit, offset));
+    const last = page.length < limit;
+    if (phase === 'first') {
+      const i = page.findIndex(startsWithLetter);
+      const skip = i < 0 ? page.length : i;
+      frontEnd = offset + skip;
+      offset += page.length;
+      page = page.slice(skip);
+      phase = 'main';
+    } else {
+      offset += page.length;
+    }
+    if (phase === 'front' ? last || offset >= frontEnd : last) {
+      phase = phase === 'main' && frontEnd > 0 ? 'front' : 'end';
+      offset = 0;
+    }
+    return page;
+  };
+}
+
+/** Mehrere Schlagwörter (ODER) kann der Server nicht: je Schlagwort eine sortierte Abfrage, hier zu einer Liste gemischt. */
+function mergeSources(sources: Source[], compare: (a: Station, b: Station) => number): Source {
+  const heads = sources.map((next) => ({ next, buffer: [] as Station[], done: false }));
+  return async () => {
+    const empty = heads.filter((h) => !h.done && h.buffer.length === 0);
+    const results = await Promise.allSettled(
+      empty.map(async (h) => {
+        while (!h.done && h.buffer.length === 0) {
+          const page = await h.next();
+          if (page) h.buffer = page;
+          else h.done = true;
+        }
+      }),
+    );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    if (heads.every((h) => h.done && h.buffer.length === 0)) return null;
+    const out: Station[] = [];
+    // Nur so weit mischen, wie von jeder laufenden Abfrage der nächste Sender bekannt ist.
+    while (heads.some((h) => h.buffer.length > 0) && heads.every((h) => h.done || h.buffer.length > 0)) {
+      let best = heads.find((h) => h.buffer.length > 0)!;
+      for (const h of heads) if (h.buffer.length > 0 && compare(h.buffer[0], best.buffer[0]) < 0) best = h;
+      out.push(best.buffer.shift()!);
+    }
+    return out;
+  };
+}
+
+/** Überschaubare Auswahl (Lieblingssender, Beliebt) auf einmal holen und am Gerät sortieren. */
+function collected(filter: StationFilter, order: ServerOrder, favoriteIds: () => Promise<string[]>): Source {
+  let done = false;
+  return async () => {
+    if (done) return null;
+    let list: Station[];
+    if (filter.favoritesOnly) {
+      list = (await byUuid((await favoriteIds()).map((id) => parseItemId(id).nativeId))).filter((s) => matchesFilter(s, filter));
+    } else {
+      const tags = filter.tags.length > 0 ? filter.tags : [''];
+      const pages = await Promise.all(tags.map((t) => get<Station[]>(searchPath(filter, t, 'popular', POPULAR_COUNT, 0))));
+      list = [...new Map(pages.flat().map((s) => [s.stationuuid, s])).values()];
+    }
+    if (filter.popular) list = list.sort(COMPARE.popular).slice(0, POPULAR_COUNT);
+    done = true;
+    return list.sort(COMPARE[order]);
+  };
+}
+
+/**
+ * Sender seitenweise. Nach einem Fehler lädt next() dieselbe Seite erneut (kein Generator, der wäre dann beendet).
+ * „Zuletzt gehört“ = gehörte Sender zuerst, danach alle übrigen A–Z.
+ */
+export function stationPager(
+  filter: StationFilter,
+  order: StationOrder,
+  ids: { recent: () => Promise<string[]>; favorites: () => Promise<string[]> },
+) {
+  const seen = new Set<string>();
+  const serverOrder: ServerOrder = order === 'recent' ? 'name' : order;
+  const tags = filter.tags.length > 0 ? filter.tags : [''];
+  const next =
+    filter.favoritesOnly || filter.popular
+      ? collected(filter, serverOrder, ids.favorites)
+      : mergeSources(tags.map((t) => serverPages(filter, t, serverOrder)), COMPARE[serverOrder]);
+  let recentDone = order !== 'recent';
+  let ready: Station[] | null = null;
 
   return {
     async next(): Promise<IteratorResult<UnifiedItem[], void>> {
       if (!recentDone) {
-        const ids = (await recentIds()).map((id) => parseItemId(id).nativeId);
-        const found = new Map((ids.length > 0 ? await byUuid(ids) : []).map((s) => [s.stationuuid, s]));
+        const uuids = (await ids.recent()).map((id) => parseItemId(id).nativeId);
+        const found = new Map((await byUuid(uuids)).map((s) => [s.stationuuid, s]));
+        let recent = uuids.map((id) => found.get(id)).filter((s): s is Station => !!s && matchesFilter(s, filter));
+        if (filter.favoritesOnly || filter.popular) {
+          // Nur gehörte Sender vorziehen, die auch zur eingeschränkten Auswahl gehören.
+          ready = (await next()) ?? [];
+          const allowed = new Set(ready.map((s) => s.stationuuid));
+          recent = recent.filter((s) => allowed.has(s.stationuuid));
+        }
         recentDone = true;
-        const recent = ids.map((id) => found.get(id)).filter((s): s is Station => !!s && matchesFilter(s, filter));
         return { done: false, value: cleanStations(recent, seen).map(toItem) };
       }
-      if (phase === 'end') return { done: true, value: undefined };
-      if (offset < 0) offset = await findLetterStart(filter);
-
-      const limit = phase === 'front' ? Math.min(PAGE, frontEnd - offset) : PAGE;
-      let page = await get<Station[]>(searchPath(filter, order === 'popular' ? 'clickcount' : 'name', limit, offset));
-      const last = page.length < limit;
-      if (phase === 'first') {
-        const i = page.findIndex(startsWithLetter);
-        const skip = i < 0 ? page.length : i;
-        frontEnd = offset + skip;
-        offset += page.length;
-        page = page.slice(skip);
-        phase = 'main';
-      } else {
-        offset += page.length;
-      }
-      if (phase === 'front' ? last || offset >= frontEnd : last) {
-        phase = phase === 'main' && frontEnd > 0 ? 'front' : 'end';
-        offset = 0;
-      }
+      const page = ready ?? (await next());
+      ready = null;
+      if (!page) return { done: true, value: undefined };
       return { done: false, value: cleanStations(page, seen).map(toItem) };
     },
   };
 }
 
-/** Gesamtzahl laut Verzeichnis; nur ohne Suchtext und Genre bekannt, sonst null. */
+/** Gesamtzahl laut Verzeichnis; nur ohne Suchtext und nur für Land/alle Länder bekannt, sonst null. */
 export async function stationTotal(filter: StationFilter): Promise<number | null> {
-  if (filter.name.trim() || filter.tag) return null;
-  if (!filter.country) {
+  const { name, tags, language, popular, highQuality, favoritesOnly, country } = filter;
+  if (name.trim() || tags.length > 0 || language || popular || highQuality || favoritesOnly) return null;
+  if (!country) {
     const s = await get<{ stations: number; stations_broken: number }>('stats');
     return s.stations - s.stations_broken;
   }
-  const rows = await get<{ name: string; stationcount: number }[]>(`countrycodes/${filter.country}?hidebroken=true`);
-  return rows.find((r) => r.name === filter.country)?.stationcount ?? null;
+  const rows = await get<{ name: string; stationcount: number }[]>(`countrycodes/${country}?hidebroken=true`);
+  return rows.find((r) => r.name === country)?.stationcount ?? null;
 }
 
 export const radioBrowserProvider: MusicProvider = {
@@ -208,7 +338,7 @@ export const radioBrowserProvider: MusicProvider = {
 
   async search(query, options) {
     const page = await get<Station[]>(
-      searchPath({ name: query, country: '', tag: '' }, 'clickcount', options?.limit ?? 20, 0),
+      searchPath({ ...NO_FILTER, name: query }, '', 'popular', options?.limit ?? 20, 0),
       options?.signal,
     );
     return cleanStations(page, new Set()).map(toItem);
@@ -216,6 +346,7 @@ export const radioBrowserProvider: MusicProvider = {
 
   streamAttempts(item) {
     const uuid = parseItemId(item.id).nativeId;
+    const { streamUrl } = item;
     return [
       {
         key: 'radiobrowser',
@@ -236,6 +367,22 @@ export const radioBrowserProvider: MusicProvider = {
           };
         },
       },
+      // Verzeichnis nicht erreichbar oder Sender dort gelöscht: zuletzt bekannte Adresse.
+      ...(streamUrl
+        ? [
+            {
+              key: 'radiobrowser:gespeichert',
+              resolve: async () => ({
+                url: streamUrl,
+                mimeType: /\.m3u8(\?|$)/i.test(streamUrl) ? 'application/x-mpegURL' : undefined,
+                source: 'radiobrowser' as const,
+                via: 'Radio Browser (gespeichert)',
+                isLocal: false,
+                expiresAt: Date.now() + 10 * 60 * 1000,
+              }),
+            },
+          ]
+        : []),
     ];
   },
 };

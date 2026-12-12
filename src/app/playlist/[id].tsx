@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -18,11 +18,12 @@ import {
   type PlaylistSummary,
 } from '@/database/playlistRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { longPressAddToPlaylist, playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
+import { longPressMenu, playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration, pluralize } from '@/utils/format';
+import { useReload } from '@/utils/useReload';
 
 type LoadState =
   | { kind: 'loading' }
@@ -45,10 +46,10 @@ export default function PlaylistScreen() {
     Promise.all([getPlaylist(id), getPlaylistEntries(id)])
       .then(([playlist, entries]) => setState(playlist ? { kind: 'ready', playlist, entries } : { kind: 'missing' }))
       .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
-    // `version`: neu laden, wenn ein Song über „Zu Playlist hinzufügen“ dazukam.
-  }, [id, version]);
+  }, [id]);
 
-  useFocusEffect(load);
+  // `version`: neu laden, wenn ein Song über „Zu Playlist hinzufügen“ dazukam.
+  useReload(load, version);
 
   const title = state.kind === 'ready' ? state.playlist.name : (nameParam ?? 'Playlist');
 
@@ -139,7 +140,7 @@ export default function PlaylistScreen() {
             badge={SOURCE_BADGE[entry.item.source]}
             artworkUrl={entry.item.artworkUrl}
             onPress={() => AudioPlayerService.playItems(items, index)}
-            onLongPress={longPressAddToPlaylist(entry.item)}
+            onLongPress={longPressMenu(entry.item)}
             meta={
               <View style={styles.metaRow}>
                 <Text style={styles.meta}>{formatDuration(entry.item.durationSec)}</Text>

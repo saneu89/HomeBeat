@@ -1,12 +1,21 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors, fonts, radius } from '@/theme/theme';
+import { colors, fonts, radius, spacing } from '@/theme/theme';
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+interface Props {
+  label: string;
+  active?: boolean;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}
+
+export function Chip({ label, active, onPress, accessibilityLabel }: Props) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={spacing.xs}
       accessibilityState={{ selected: !!active }}
       style={[styles.chip, active && styles.active]}>
       <Text style={[styles.label, active && styles.labelActive]}>{label}</Text>
