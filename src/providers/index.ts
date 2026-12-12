@@ -3,6 +3,7 @@ import type { SourceId } from '@/types/UnifiedItem';
 
 import { archiveProvider } from './archive';
 import { audiusProvider } from './audius';
+import { fyydProvider } from './fyyd';
 import { hearthisProvider } from './hearthis';
 import { jamendoProvider } from './jamendo';
 import { jiosaavnProvider } from './jiosaavn';
@@ -27,6 +28,7 @@ export const PROVIDERS: readonly MusicProvider[] = [
   openverseProvider,
   librivoxProvider,
   podcastIndexProvider,
+  fyydProvider,
   hearthisProvider,
   jiosaavnProvider,
   radioBrowserProvider,

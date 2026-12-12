@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { longPressMenu } from '@/services/playlistStore';
-import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
+import { SOURCE_BADGE, TYPE_ICON, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
 import { TrackCard } from './TrackCard';
@@ -14,6 +14,7 @@ export function SongCard({ item, onPress, meta }: { item: UnifiedItem; onPress: 
       subtitle={[item.artist, item.album].filter(Boolean).join(' • ')}
       badge={SOURCE_BADGE[item.source]}
       artworkUrl={item.artworkUrl}
+      fallbackIcon={TYPE_ICON[item.type]}
       onPress={onPress}
       onLongPress={longPressMenu(item)}
       meta={meta ?? [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}

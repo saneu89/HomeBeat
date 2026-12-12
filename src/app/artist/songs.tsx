@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
+import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
@@ -12,7 +13,10 @@ import { longPressMenu } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { parseItemId, SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
+import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { usePagedList } from '@/utils/usePagedList';
+
+const ORDERS: { label: string; order: 'source' | NameOrder }[] = [{ label: 'Beliebte zuerst', order: 'source' }, ...NAME_ORDERS];
 
 /**
  * „Alle Songs“ eines Künstlers: lädt beim Scrollen seitenweise nach (Songliste der Quelle, danach
@@ -25,19 +29,29 @@ export default function ArtistSongsScreen() {
     if (!provider?.artistSongs) throw new Error('Für diese Quelle gibt es keine Songliste des Künstlers.');
     return provider.artistSongs(id);
   }, [id]);
-  const { items, status, error, pull, restart, loadAll } = usePagedList(createPager);
+  const { items: loaded, status, error, pull, restart, loadAll } = usePagedList(createPager);
+  const [order, setOrder] = useState<'source' | NameOrder>('source');
+
+  // Nach Namen sortieren geht erst mit allen Songs, sonst rutschen nachgeladene dazwischen.
+  const byName = order !== 'source';
+  useEffect(() => {
+    if (byName && status === 'idle') void pull();
+  }, [byName, status, pull]);
+  const collecting = byName && (status === 'idle' || status === 'loading');
+  const sort = (songs: typeof loaded) => (order === 'source' ? songs : sortByName(songs, order, (s) => s.title, (s) => s.artist));
+  const items = collecting ? [] : sort(loaded);
 
   return (
     <DetailScreen title={name ? `${name}: Alle Songs` : 'Alle Songs'}>
-      {items.length === 0 && status === 'loading' ? (
+      {loaded.length === 0 && status === 'loading' ? (
         <View style={styles.pad}>
           <StateView kind="loading" message="Songs werden geladen …" />
         </View>
-      ) : items.length === 0 && error ? (
+      ) : loaded.length === 0 && error ? (
         <View style={styles.pad}>
           <StateView kind="error" title="Songs konnten nicht geladen werden" message={error} onRetry={restart} />
         </View>
-      ) : items.length === 0 ? (
+      ) : loaded.length === 0 ? (
         <View style={styles.pad}>
           <StateView kind="empty" icon="🎤" title="Keine Songs gefunden" />
         </View>
@@ -54,10 +68,11 @@ export default function ArtistSongsScreen() {
           }}
           ListHeaderComponent={
             <View style={styles.header}>
-              <PlayAllButtons getItems={loadAll} />
+              <PlayAllButtons getItems={async () => sort(await loadAll())} />
+              <SortChips orders={ORDERS} value={order} onChange={setOrder} />
               <Text style={styles.count}>
-                {items.length} {items.length === 1 ? 'Song' : 'Songs'}
-                {status === 'done' ? '' : ' – weitere werden beim Scrollen geladen'}
+                {loaded.length} {loaded.length === 1 ? 'Song' : 'Songs'}
+                {collecting ? ' – zum Sortieren werden alle geladen …' : status === 'done' ? '' : ' – weitere werden beim Scrollen geladen'}
               </Text>
             </View>
           }

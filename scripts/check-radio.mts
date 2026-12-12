@@ -6,6 +6,7 @@ import './native-stubs.mts';
 import type { Station } from '../src/providers/radiobrowser.ts';
 
 const { foldText, normalizeQuery } = await import('../src/services/matching.ts');
+const { pruneCache } = await import('../src/database/cacheRepo.ts');
 const { cleanStations, matchesFilter, NO_FILTER, stationKey, stationPager, stationTotal } = await import('../src/providers/radiobrowser.ts');
 
 // ── Normalisierung ──────────────────────────────────────────
@@ -59,14 +60,15 @@ globalThis.fetch = (async (input: string) => {
   if (url.pathname.endsWith('/byuuid')) return Response.json(db.filter((s) => p.get('uuids')!.split(',').includes(s.stationuuid)));
   if (url.pathname.endsWith('/countrycodes/DE')) return Response.json([{ name: 'DE', stationcount: 6634 }]);
   const offset = Number(p.get('offset'));
-  // `db` steht in Namensreihenfolge des Servers; Filter wie bei Radio Browser.
   let hits = db.filter(
     (s) =>
       (!p.get('countrycode') || s.countrycode === p.get('countrycode')) &&
       s.tags.includes(p.get('tag') ?? '') &&
       s.language.includes(p.get('language') ?? '') &&
-      s.bitrate >= Number(p.get('bitrateMin') ?? 0),
+      s.bitrate >= Number(p.get('bitrateMin') ?? 0) &&
+      foldText(s.name).includes(foldText(p.get('name') ?? '')),
   );
+  if (url.pathname.startsWith('/m3u/')) return new Response(`#EXTM3U\n${hits.map((s) => `#RADIOBROWSERUUID:${s.stationuuid}\n#EXTINF:1,${s.name}\n${s.url_resolved}\n\n`).join('')}`);
   if (p.get('order') === 'clickcount') hits = hits.sort((a, b) => b.clickcount - a.clickcount);
   else if (p.get('reverse') === 'true') hits.reverse();
   return Response.json(hits.slice(offset, offset + Number(p.get('limit'))));
@@ -81,33 +83,43 @@ const none = { recent: async () => [] as string[], favorites: async () => [] as 
 const filter = { ...NO_FILTER, country: 'DE' };
 const num = (i: number) => String(i).padStart(3, '0');
 
-// Der Server sortiert Sonderzeichen und Ziffern vor A; hier beginnt die Liste bei A, der Rest folgt nach Z – vollständig.
-for (const front of [0, 1, 49, 50, 51, 264, 2000]) {
-  for (const letters of [0, 1, 50, 120]) {
-    db = [
-      ...Array.from({ length: front }, (_, i) => station(`${i % 2 ? '1' : '- '}${num(i)} Vorne`)),
-      ...Array.from({ length: letters }, (_, i) => station(`Antenne ${num(i)}`)),
-    ];
-    requests.length = 0;
-    // Eigenes Schlagwort je Fall, weil die Startstelle je Filter gemerkt wird.
-    const tag = `t${front}-${letters}`;
-    db.forEach((s) => (s.tags = tag));
-    const names = await all(stationPager({ ...filter, tags: [tag] }, 'name', none));
-    const label = `${front} vorne, ${letters} Buchstaben`;
-    assert.deepEqual(names, [...db.slice(front), ...db.slice(0, front)].map((s) => s.name), label);
-    assert.ok(requests.every((r) => Number(r.searchParams.get('limit')) <= 50), label);
-  }
+/** Die Namensliste wird je Auswahl 24 h aufgehoben – für jeden Fall verwerfen. */
+const fresh = () => pruneCache('radioindex:', Infinity);
+
+// 0–Z über alle Seiten: Zahlen natürlich sortiert, Sonderzeichen am Anfang egal, keine Sprünge beim Nachladen.
+{
+  const names = ['0nline', '#1 Hits', 'Radio 2', '2 Live', 'Radio 10', '10 Live', '- Alpha', 'ärzte FM', 'Bob', '(Radio) Bob', 'Zoo', 'Öko FM', 'Oldie'];
+  const sorted = ['0nline', '#1 Hits', '2 Live', '10 Live', '- Alpha', 'ärzte FM', 'Bob', 'Öko FM', 'Oldie', 'Radio 2', 'Radio 10', '(Radio) Bob', 'Zoo'];
+  db = names.map((name) => station(name));
+  assert.deepEqual(await all(stationPager(filter, 'name', none)), sorted);
+  requests.length = 0;
+  assert.deepEqual(await all(stationPager(filter, 'nameDesc', none)), [...sorted].reverse());
+  assert.ok(requests.every((r) => !r.pathname.startsWith('/m3u/')), 'Namensliste kommt beim zweiten Mal aus dem Zwischenspeicher');
+  await fresh();
+
+  db = Array.from({ length: 260 }, (_, i) => station(`${i % 3 ? '' : '* '}Sender ${i}`)).reverse();
+  assert.deepEqual(await all(stationPager(filter, 'name', none)), [...db].reverse().map((s) => s.name));
+  assert.ok(requests.filter((r) => r.pathname.endsWith('/byuuid')).every((r) => r.searchParams.get('uuids')!.split(',').length <= 50));
+  await fresh();
 }
-// Nach einem Fehler lädt next() dieselbe Seite noch einmal, nichts fehlt.
+// Nach einem Fehler lädt next() dieselbe Seite noch einmal, nichts fehlt – auch wenn schon die Namensliste scheitert.
 {
   db = Array.from({ length: 70 }, (_, i) => station(`Antenne ${num(i)}`));
   const pager = stationPager(filter, 'name', none);
+  failNext = true;
+  await assert.rejects(pager.next());
   assert.equal(((await pager.next()).value ?? []).length, 50);
   failNext = true;
   await assert.rejects(pager.next());
   assert.equal((await all(pager)).length, 20);
+  await fresh();
 }
-// Zuletzt gehört: gehörte Sender (passend zum Filter) zuerst, danach A–Z ohne Wiederholung.
+// Der bessere von zwei doppelten Einträgen steht an seiner eigenen Stelle.
+{
+  const page = [station('SWR3', { votes: 1 }), station('SWR3 (Extra)'), station('SWR3 [128k]', { votes: 9 })];
+  assert.deepEqual(cleanStations(page, new Set()).map((s) => s.name), ['SWR3 (Extra)', 'SWR3 [128k]']);
+}
+// Zuletzt gehört: gehörte Sender (passend zum Filter) zuerst, danach 0–Z ohne Wiederholung.
 {
   db = [station('Alpha'), station('Beta'), station('Gamma', { tags: 'jazz' }), station('Wien FM', { countrycode: 'AT' })];
   const ids = db.map((s) => `radiobrowser:${s.stationuuid}`);
@@ -139,13 +151,14 @@ const idOf = (name: string) => `radiobrowser:${db.find((s) => s.name === name)!.
 const list = (f: Partial<typeof filter>, order: Parameters<typeof stationPager>[1] = 'name', ids = none) =>
   all(stationPager({ ...filter, ...f }, order, ids));
 
+await fresh();
 assert.deepEqual(await list({}, 'nameDesc'), ['Zeta', 'Gamma', 'Beta', 'Alpha', '1 Hit']);
 assert.deepEqual(await list({}, 'popular'), ['Beta', 'Gamma', '1 Hit', 'Zeta', 'Alpha']);
 // Mehrere Genres = ODER, richtig gemischt und ohne Doppelte (Gamma passt zu beiden).
 assert.deepEqual(await list({ tags: ['rock', 'jazz'] }), ['Alpha', 'Beta', 'Gamma']);
 assert.deepEqual(await list({ tags: ['rock', 'jazz'] }, 'nameDesc'), ['Gamma', 'Beta', 'Alpha']);
 assert.deepEqual(await list({ tags: ['rock', 'pop'] }, 'popular'), ['Gamma', '1 Hit', 'Zeta', 'Alpha']);
-assert.deepEqual(await list({ highQuality: true }), ['Beta', 'Gamma', 'Zeta', '1 Hit']);
+assert.deepEqual(await list({ highQuality: true }), ['1 Hit', 'Beta', 'Gamma', 'Zeta']);
 assert.deepEqual(await list({ language: 'english' }), ['Beta']);
 assert.deepEqual(await list({ popular: true, tags: ['jazz', 'rock'] }), ['Alpha', 'Beta', 'Gamma']);
 // Nur Lieblingssender: auch mit weiterem Filter, Suchtext und „Zuletzt gehört“.

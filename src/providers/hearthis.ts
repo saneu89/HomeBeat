@@ -50,6 +50,12 @@ export const hearthisProvider: MusicProvider = {
     return (Array.isArray(data) ? (data as HtTrack[]) : []).map(mapTrack).filter((i): i is UnifiedItem => !!i);
   },
 
+  /** Beliebte DJ-Sets der letzten Tage. */
+  async getDiscoverTracks(_source, limit) {
+    const data = await fetchJson<HtTrack[] | unknown>(`${API}/feed/?type=popular&page=1&count=${limit}`);
+    return (Array.isArray(data) ? (data as HtTrack[]) : []).map(mapTrack).filter((i): i is UnifiedItem => i?.type === 'mix');
+  },
+
   async getDescription(item) {
     const path = parseItemId(item.id).nativeId.split('/').map(encodeURIComponent).join('/');
     return (await fetchJson<HtTrack>(`${API}/${path}/`)).description ?? '';

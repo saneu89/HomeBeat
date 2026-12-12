@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
-import { Chip } from '@/components/ui/Chip';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
+import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
@@ -13,13 +13,20 @@ import { collectAlbumTracks } from '@/services/albums';
 import { openDetail } from '@/services/details';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { parseItemId } from '@/types/UnifiedItem';
+import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 
 type State = { kind: 'loading' } | { kind: 'ready'; data: ArtistReleases } | { kind: 'error'; message: string };
-type Order = 'newest' | 'oldest';
+type Order = 'newest' | 'oldest' | NameOrder;
+
+const ORDERS: { label: string; order: Order }[] = [
+  { label: 'Neueste zuerst', order: 'newest' },
+  { label: 'Älteste zuerst', order: 'oldest' },
+  ...NAME_ORDERS,
+];
 
 const TITLE: Record<ReleaseKind, string> = { albums: 'Alle Alben', singles: 'Alle Singles & EPs' };
 
-/** Vollständige Liste der Alben bzw. Singles & EPs eines Künstlers, sortierbar nach Jahr. */
+/** Vollständige Liste der Alben bzw. Singles & EPs eines Künstlers, sortierbar nach Jahr und Name. */
 export default function ArtistReleasesScreen() {
   const params = useLocalSearchParams<{ id: string; name?: string; kind: ReleaseKind }>();
   const { id, name } = params;
@@ -44,6 +51,7 @@ export default function ArtistReleasesScreen() {
 
   const sorted = useMemo(() => {
     if (state.kind !== 'ready') return [];
+    if (order === 'name' || order === 'nameDesc') return sortByName(state.data.items, order, (i) => i.title);
     // Ohne Jahr ans Ende; bei gleichem Jahr bleibt die Reihenfolge der Quelle (stabile Sortierung).
     const key = (y: number | undefined) => y ?? (order === 'newest' ? -Infinity : Infinity);
     return [...state.data.items].sort((a, b) =>
@@ -77,10 +85,7 @@ export default function ArtistReleasesScreen() {
           ListHeaderComponent={
             <View style={styles.header}>
               <PlayAllButtons getItems={() => collectAlbumTracks(sorted)} />
-              <View style={styles.chips}>
-                <Chip label="Neueste zuerst" active={order === 'newest'} onPress={() => setOrder('newest')} />
-                <Chip label="Älteste zuerst" active={order === 'oldest'} onPress={() => setOrder('oldest')} />
-              </View>
+              <SortChips orders={ORDERS} value={order} onChange={setOrder} />
               <Text style={styles.count}>
                 {sorted.length} {kind === 'albums' ? (sorted.length === 1 ? 'Album' : 'Alben') : sorted.length === 1 ? 'Single/EP' : 'Singles & EPs'}
               </Text>
@@ -111,7 +116,6 @@ const styles = StyleSheet.create({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.md, marginBottom: spacing.sm },
-  chips: { flexDirection: 'row', gap: spacing.sm },
   count: { color: colors.textMuted, fontSize: fonts.size.sm },
   warning: { color: colors.warning, fontSize: fonts.size.sm, lineHeight: 16 },
 });

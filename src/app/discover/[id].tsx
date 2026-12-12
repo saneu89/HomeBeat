@@ -9,14 +9,15 @@ import { SongCard } from '@/components/ui/SongCard';
 import { StateView } from '@/components/ui/StateView';
 import { DISCOVER } from '@/config/discover';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { isContainer, openDetail } from '@/services/details';
 import { loadDiscoverTile } from '@/services/DiscoverService';
 import { spacing } from '@/theme/theme';
-import type { UnifiedItem } from '@/types/UnifiedItem';
+import { countLabel, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatTotalDuration } from '@/utils/format';
 
 type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
 
-/** Listenseite einer Entdecken-Kachel (Charts, Neuerscheinungen, Genre). */
+/** Listenseite einer Entdecken-Kachel: Songs spielen ab hier; Alben, Hörbücher, Podcasts und DJ-Sets öffnen ihre Detailseite. */
 export default function DiscoverScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const tile = DISCOVER.flatMap((s) => s.tiles).find((t) => t.id === id);
@@ -35,11 +36,13 @@ export default function DiscoverScreen() {
 
   useEffect(load, [load]);
 
+  const songs = state.kind === 'ready' ? state.items.filter((i) => !isContainer(i)) : [];
+
   return (
     <DetailScreen title={tile?.title ?? 'Entdecken'}>
       {state.kind === 'loading' ? (
         <View style={styles.pad}>
-          <StateView kind="loading" message="Songs werden geladen …" />
+          <StateView kind="loading" message="Inhalte werden geladen …" />
         </View>
       ) : state.kind === 'error' ? (
         <View style={styles.pad}>
@@ -57,12 +60,16 @@ export default function DiscoverScreen() {
               title={tile?.title ?? ''}
               artworkUrl={state.items[0]?.artworkUrl}
               fallbackIcon="🎶"
-              facts={[`${state.items.length} Titel`, formatTotalDuration(state.items)].filter(Boolean).join(' • ')}>
-              <PlayAllButtons getItems={async () => state.items} />
+              facts={[countLabel(state.items), formatTotalDuration(state.items)].filter(Boolean).join(' • ')}>
+              {songs.length > 0 ? <PlayAllButtons getItems={async () => songs} /> : null}
             </CollectionHeader>
           }
-          renderItem={({ item, index }) => (
-            <SongCard item={item} onPress={() => AudioPlayerService.playItems(state.items, index)} />
+          ListEmptyComponent={<StateView kind="empty" icon="🎶" title="Noch nichts hier" message="Hör noch ein paar Songs, dann füllt sich diese Liste." />}
+          renderItem={({ item }) => (
+            <SongCard
+              item={item}
+              onPress={() => (isContainer(item) || item.type === 'mix' ? openDetail(item) : AudioPlayerService.playItems(songs, songs.indexOf(item)))}
+            />
           )}
         />
       )}

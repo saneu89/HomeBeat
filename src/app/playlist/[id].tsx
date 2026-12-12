@@ -6,6 +6,7 @@ import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { ConfirmDialog, Sheet } from '@/components/ui/Sheet';
+import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import {
@@ -23,7 +24,10 @@ import { toast } from '@/services/toastStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
 import { SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration, pluralize } from '@/utils/format';
+import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
+
+const ORDERS: { label: string; order: 'own' | NameOrder }[] = [{ label: 'Eigene Reihenfolge', order: 'own' }, ...NAME_ORDERS];
 
 type LoadState =
   | { kind: 'loading' }
@@ -39,6 +43,7 @@ export default function PlaylistScreen() {
   const id = Number(idParam);
   const version = usePlaylistsVersion();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [order, setOrder] = useState<'own' | NameOrder>('own');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -69,7 +74,8 @@ export default function PlaylistScreen() {
     );
   }
 
-  const { playlist, entries } = state;
+  const { playlist } = state;
+  const entries = order === 'own' ? state.entries : sortByName(state.entries, order, (e) => e.item.title, (e) => e.item.artist);
   const items = entries.map((e) => e.item);
 
   const remove = async (entry: PlaylistEntry) => {
@@ -119,6 +125,7 @@ export default function PlaylistScreen() {
               <Text style={styles.count}>{pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist</Text>
             </View>
             <PlayAllButtons getItems={async () => items} disabled={entries.length === 0} />
+            {entries.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
             <View style={styles.actions}>
               <PillButton label="✏️ Umbenennen" onPress={() => setRenaming(playlist.name)} style={styles.action} />
               <PillButton label="🗑 Löschen" variant="danger" onPress={() => setConfirmDelete(true)} style={styles.action} />

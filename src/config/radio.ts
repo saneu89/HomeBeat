@@ -1,9 +1,10 @@
+import { NAME_ORDERS, type NameOrder } from '@/utils/sortName';
+
 /** Auswahl im Radio-Tab („Filtern“ und „Sortieren“). */
-export type StationOrder = 'name' | 'nameDesc' | 'popular' | 'recent';
+export type StationOrder = NameOrder | 'popular' | 'recent';
 
 export const RADIO_ORDERS: readonly { label: string; order: StationOrder }[] = [
-  { label: 'A–Z', order: 'name' },
-  { label: 'Z–A', order: 'nameDesc' },
+  ...NAME_ORDERS,
   { label: 'Beliebtheit', order: 'popular' },
   { label: 'Zuletzt gehört', order: 'recent' },
 ];

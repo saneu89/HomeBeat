@@ -18,3 +18,9 @@ export async function writeCache(key: string, value: unknown): Promise<void> {
     Date.now(),
   );
 }
+
+/** Alte Einträge mit diesem Schlüsselanfang löschen. */
+export async function pruneCache(prefix: string, olderThan: number): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM content_cache WHERE substr(cache_key, 1, ?) = ? AND fetched_at < ?', prefix.length, prefix, olderThan);
+}

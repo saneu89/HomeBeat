@@ -23,6 +23,12 @@ interface AudiusTrack {
   isrc?: string;
 }
 
+/** Nur frei abspielbare Titel (keine bezahlten/gesperrten). */
+const playable = (t: AudiusTrack) => t.is_streamable !== false && !t.is_stream_gated && t.access?.stream !== false;
+
+/** Kürzere Titel in der Newcomer-Liste sind meist nur Ankündigungen („Coming Dec 16“). */
+const MIN_SONG_SEC = 60;
+
 function mapTrack(t: AudiusTrack): UnifiedItem {
   return {
     id: makeItemId('audius', t.id),
@@ -48,10 +54,13 @@ export const audiusProvider: MusicProvider = {
   async search(query: string, options?: SearchOptions): Promise<UnifiedItem[]> {
     const url = `${API}/tracks/search?query=${encodeURIComponent(query)}&limit=${options?.limit ?? 20}&app_name=${APP_NAME}`;
     const data = await fetchJson<{ data?: AudiusTrack[] }>(url, { signal: options?.signal });
-    // Nur frei abspielbare Titel (keine bezahlten/gesperrten)
-    return (data.data ?? [])
-      .filter((t) => t.is_streamable !== false && !t.is_stream_gated && t.access?.stream !== false)
-      .map(mapTrack);
+    return (data.data ?? []).filter(playable).map(mapTrack);
+  },
+
+  /** „Underground Trending“: angesagte Titel von Künstlern mit wenigen Followern. */
+  async getDiscoverTracks(_source, limit) {
+    const data = await fetchJson<{ data?: AudiusTrack[] }>(`${API}/tracks/trending/underground?limit=${limit}&app_name=${APP_NAME}`);
+    return (data.data ?? []).filter((t) => playable(t) && t.duration >= MIN_SONG_SEC).map(mapTrack);
   },
 
   streamAttempts(item) {

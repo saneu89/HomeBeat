@@ -51,13 +51,24 @@ function loadGenreButtons(): Promise<GenreButtons> {
   return genreButtons;
 }
 
-async function genreTracks(name: string): Promise<UnifiedItem[]> {
+async function genrePage(name: string) {
   const button = (await loadGenreButtons()).find((b) => foldText(b.button_text) === foldText(name));
-  if (!button) return [];
+  if (!button) return undefined;
   const yt = await getInnertube();
-  const page = await button.endpoint.call(yt.actions, { client: 'YTMUSIC', parse: true });
+  return (await button.endpoint.call(yt.actions, { client: 'YTMUSIC', parse: true })).contents_memo;
+}
+
+async function genreTracks(name: string): Promise<UnifiedItem[]> {
+  const page = await genrePage(name);
   // Nur das Regal „Musiktitel“ enthält Listeneinträge; Playlists, Videos und Alben sind Kacheln.
-  return tracksOf((page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? []).flatMap((s) => [...s.contents]));
+  return tracksOf((page?.getType(YTNodes.MusicCarouselShelf) ?? []).flatMap((s) => [...s.contents]));
+}
+
+/** Stimmungsseiten haben keine Songliste, nur Playlists: die mit genau diesem Titel, ohne `title` die erste. */
+async function moodTracks(name: string, title: string | undefined, limit: number): Promise<UnifiedItem[]> {
+  const lists = [...((await genrePage(name))?.getType(YTNodes.MusicTwoRowItem) ?? [])].filter((i) => i.item_type === 'playlist' && i.id);
+  const hit = title ? lists.find((i) => foldText(i.title.toString()) === foldText(title)) : lists[0];
+  return hit?.id ? playlistTracks(hit.id, limit) : [];
 }
 
 async function searchPlaylistTracks(query: string, limit: number): Promise<UnifiedItem[]> {
@@ -86,7 +97,11 @@ export async function getYtDiscoverTracks(source: DiscoverSource, limit: number)
       return newReleaseTracks(limit);
     case 'genre':
       return genreTracks(source.name);
+    case 'mood':
+      return moodTracks(source.name, source.playlist, limit);
     case 'playlistSearch':
       return searchPlaylistTracks(source.query, limit);
+    case 'search':
+      return []; // läuft über die normale Suche (DiscoverService)
   }
 }

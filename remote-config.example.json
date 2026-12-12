@@ -4,7 +4,7 @@
     "configVersion": "Frei wählbarer Name dieser Fassung (z. B. Datum), erscheint in der Diagnose.",
     "youtube.clientOrder": "Reihenfolge der YouTube-Client-Typen (YTMUSIC, ANDROID_VR, TV, IOS, WEB_EMBEDDED). Nicht genannte kommen danach. Der zuletzt erfolgreiche Client bleibt vorne, solange er nicht abgeschaltet ist.",
     "disabledAttempts": "Abgeschaltete Abrufwege. Genauer Schlüssel wie in der Diagnose (\"yt-direct:IOS\", \"jiosaavn:signed\") oder Anfang (\"invidious\" = alle Invidious-Wege, \"match:sc\" = SoundCloud als Ausweichquelle).",
-    "disabledSources": "Ganze Quellen abschalten (Suche und Abspielen), nur bei Totalausfall: yt, sc, audius, jamendo, archive, openverse, librivox, podcastindex, hearthis, jiosaavn, radiobrowser.",
+    "disabledSources": "Ganze Quellen abschalten (Suche und Abspielen), nur bei Totalausfall: yt, sc, audius, jamendo, archive, openverse, librivox, podcastindex, fyyd, hearthis, jiosaavn, radiobrowser.",
     "instances": "Zusätzliche (add) bzw. gesperrte (block) Invidious-/Piped-Instanzen, nur https-Adressen ohne Pfad.",
     "timeoutsMs": "Zeitlimits in Millisekunden (1000–60000): streamAttempt = je Abrufweg beim Abspielen (eingebaut 12000), search = je Quelle bei der Suche (eingebaut 10000).",
     "app": "Hinweis auf eine neue APK: latestVersion (z. B. 0.3.0), downloadUrl (https), message (kurzer Text). minimumVersion: Ist die App älter, erscheint der Hinweis bei jedem Start.",

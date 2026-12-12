@@ -64,7 +64,7 @@ assert.deepEqual(titles(sortFavorites(favorites, 'title')), ['apfel', 'Öl', 'Zu
 assert.deepEqual(titles(sortFavorites(favorites, 'artist')), ['Zug', 'apfel', 'Öl']);
 assert.equal(await toggleFavorite(songs[0]), false);
 assert.deepEqual(titles(await getFavoriteTracks()), ['Zug', 'apfel']);
-ok('Favoriten: alle, drei Sortierungen, Entfernen');
+ok('Favoriten: alle, Sortierungen, Entfernen');
 
 // ── Lieblingssender ─────────────────────────────────────────
 const [a, b, c] = [station('a', 'Antenne'), station('b', 'Bayern 3'), station('c', 'Cosmo')];

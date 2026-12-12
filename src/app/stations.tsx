@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { DetailScreen } from '@/components/DetailScreen';
 import { HeartButton } from '@/components/player/PlayerButtons';
 import { DragList } from '@/components/ui/DragList';
+import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getFavoriteStations, setFavoriteStationOrder } from '@/database/libraryRepo';
@@ -13,13 +14,17 @@ import { toast } from '@/services/toastStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize, stationSubtitle } from '@/utils/format';
+import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
 
 type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
 
-/** Lieblingssender: antippen spielt, ♥ entfernt, am Griff ziehen sortiert. */
+const ORDERS: { label: string; order: 'own' | NameOrder }[] = [{ label: 'Eigene Reihenfolge', order: 'own' }, ...NAME_ORDERS];
+
+/** Lieblingssender: antippen spielt, ♥ entfernt, in der eigenen Reihenfolge sortiert Ziehen am Griff. */
 export default function StationsScreen() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [order, setOrder] = useState<'own' | NameOrder>('own');
   const version = useFavoritesVersion();
 
   // `version`: neu laden, sobald ein Herz umgeschaltet wird.
@@ -38,15 +43,25 @@ export default function StationsScreen() {
     });
   };
 
+  const items = state.kind !== 'ready' ? [] : order === 'own' ? state.items : sortByName(state.items, order, (s) => s.title);
+
   return (
     <DetailScreen title="Lieblingssender">
-      {state.kind === 'ready' && state.items.length > 0 ? (
+      {items.length > 0 ? (
         <DragList
-          items={state.items}
+          items={items}
           keyOf={(s) => s.id}
           labelOf={(s) => s.title}
           onReorder={reorder}
-          header={<Text style={styles.count}>{pluralize(state.items.length, 'Sender', 'Sender')} • zum Sortieren am Griff ziehen</Text>}
+          header={
+            <View style={styles.header}>
+              <SortChips orders={ORDERS} value={order} onChange={setOrder} />
+              <Text style={styles.count}>
+                {pluralize(items.length, 'Sender', 'Sender')}
+                {order === 'own' ? ' • zum Sortieren am Griff ziehen' : ''}
+              </Text>
+            </View>
+          }
           renderRow={(s, handle) => (
             <TrackCard
               title={s.title}
@@ -57,7 +72,7 @@ export default function StationsScreen() {
               meta={
                 <View style={styles.meta}>
                   <HeartButton item={s} />
-                  {handle}
+                  {order === 'own' ? handle : null}
                 </View>
               }
             />
@@ -80,6 +95,7 @@ export default function StationsScreen() {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
-  count: { color: colors.textMuted, fontSize: fonts.size.caption, marginBottom: spacing.lg },
+  header: { gap: spacing.lg, marginBottom: spacing.lg },
+  count: { color: colors.textMuted, fontSize: fonts.size.caption },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 });

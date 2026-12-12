@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
@@ -13,7 +14,10 @@ import { useFavoritesVersion } from '@/services/favoritesStore';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { colors, fonts, spacing } from '@/theme/theme';
 import { formatBytes, pluralize } from '@/utils/format';
+import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
+
+const ORDERS: { label: string; order: 'newest' | NameOrder }[] = [{ label: 'Neueste zuerst', order: 'newest' }, ...NAME_ORDERS];
 
 type LoadState =
   | { kind: 'loading' }
@@ -22,6 +26,7 @@ type LoadState =
 
 export default function LibraryScreen() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [order, setOrder] = useState<'newest' | NameOrder>('newest');
   const version = usePlaylistsVersion();
   const favoritesVersion = useFavoritesVersion();
 
@@ -49,7 +54,8 @@ export default function LibraryScreen() {
     );
   }
 
-  const { counts, playlists } = state;
+  const { counts } = state;
+  const playlists = order === 'newest' ? state.playlists : sortByName(state.playlists, order, (p) => p.name);
   return (
     <Screen>
       <View>
@@ -99,6 +105,7 @@ export default function LibraryScreen() {
           <StateView kind="empty" icon="🎶" title="Noch keine Playlists" message="Tippe oben auf „Neue Playlist“, um deine erste anzulegen." />
         ) : (
           <View style={styles.list}>
+            {playlists.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
             {playlists.map((p) => (
               <TrackCard
                 key={p.id}

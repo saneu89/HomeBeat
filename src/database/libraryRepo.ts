@@ -71,6 +71,23 @@ export async function getRecentStationIds(limit = 50): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+export interface PlayedSong {
+  item: UnifiedItem;
+  /** Gehört minus übersprungen (Überspringen zählt beim Start schon als gehört). */
+  plays: number;
+  lastPlayedAt: number;
+}
+
+/** Alle wirklich gehörten Songs, meistgehörte zuerst – Grundlage der persönlichen Kacheln. */
+export async function getPlayedSongs(): Promise<PlayedSong[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow & { plays: number; last_played_at: number }>(
+    `SELECT t.*, h.play_count - h.skip_count AS plays, h.last_played_at FROM history h JOIN tracks t ON t.id = h.track_id
+     WHERE t.type = 'track' AND h.play_count > h.skip_count ORDER BY plays DESC, h.last_played_at DESC`,
+  );
+  return rows.map((r) => ({ item: rowToItem(r), plays: r.plays, lastPlayedAt: r.last_played_at }));
+}
+
 /** „Zuletzt gehört“ aus dem Verlauf. */
 export async function getRecentlyPlayed(limit = 10): Promise<UnifiedItem[]> {
   const db = await getDb();

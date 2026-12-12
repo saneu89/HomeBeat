@@ -53,16 +53,22 @@ export async function searchArchive(
 ): Promise<UnifiedItem[]> {
   const q = clean(query);
   if (!q) return [];
-  const params = new URLSearchParams({
-    q: `(title:(${q}) OR creator:(${q})) AND mediatype:audio AND ${filter}`,
-    rows: String(options?.limit ?? 15),
-    output: 'json',
-  });
+  return queryArchive(source, type, `(title:(${q}) OR creator:(${q})) AND mediatype:audio AND ${filter}`, 'downloads', options?.limit ?? 15, options?.signal);
+}
+
+/** Abfrage in Lucene-Schreibweise; `sort` = Aufrufe insgesamt oder in der letzten Woche. */
+export async function queryArchive(
+  source: SourceId,
+  type: ItemType,
+  q: string,
+  sort: 'downloads' | 'week',
+  limit: number,
+  signal?: AbortSignal,
+): Promise<UnifiedItem[]> {
+  const params = new URLSearchParams({ q, rows: String(limit), output: 'json' });
   for (const f of ['identifier', 'title', 'creator', 'year']) params.append('fl[]', f);
-  params.append('sort[]', 'downloads desc');
-  const data = await fetchJson<{ response?: { docs?: ArchiveDoc[] } }>(`${BASE}/advancedsearch.php?${params}`, {
-    signal: options?.signal,
-  });
+  params.append('sort[]', `${sort} desc`);
+  const data = await fetchJson<{ response?: { docs?: ArchiveDoc[] } }>(`${BASE}/advancedsearch.php?${params}`, { signal, timeoutMs: 15_000 });
   return (data.response?.docs ?? []).map((d) => ({
     id: makeItemId(source, d.identifier),
     type,
@@ -138,6 +144,16 @@ export const archiveProvider: MusicProvider = {
   // Live-Konzerte (etree), Netlabels und Musik-Uploads; Hörbücher kommen über LibriVox.
   search: (query, options) =>
     searchArchive('archive', 'album', query, 'collection:(etree OR netlabels OR audio_music OR opensource_audio) AND -collection:librivoxaudio', options),
+  /** Meistgehörte Konzertmitschnitte der Woche, je Künstler höchstens drei (sonst füllen zwei Bands die Liste). */
+  async getDiscoverTracks(_source, limit) {
+    const shows = await queryArchive('archive', 'album', 'mediatype:etree AND format:"VBR MP3"', 'week', limit * 4);
+    const perArtist = new Map<string, number>();
+    return shows.filter((s) => {
+      const n = (perArtist.get(s.artist) ?? 0) + 1;
+      perArtist.set(s.artist, n);
+      return n <= 3;
+    });
+  },
   getAlbumTracks: (album) => archiveTracks(album, 'track'),
   getDescription: archiveDescription,
   streamAttempts: (item) => archiveStreamAttempts(item),

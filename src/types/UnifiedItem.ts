@@ -8,6 +8,7 @@ export type SourceId =
   | 'openverse'
   | 'librivox'
   | 'podcastindex'
+  | 'fyyd'
   | 'hearthis'
   | 'bandcamp'
   | 'mixcloud'
@@ -63,6 +64,7 @@ export const SOURCE_BADGE: Record<SourceId, string> = {
   openverse: 'OV',
   librivox: 'LV',
   podcastindex: 'POD',
+  fyyd: 'FYYD',
   hearthis: 'HT',
   bandcamp: 'BC',
   mixcloud: 'MC',
@@ -85,6 +87,7 @@ export const SOURCE_NAMES: { id: SourceId; name: string }[] = [
   { id: 'openverse', name: 'Openverse' },
   { id: 'librivox', name: 'LibriVox' },
   { id: 'podcastindex', name: 'Podcast Index' },
+  { id: 'fyyd', name: 'fyyd' },
   { id: 'hearthis', name: 'hearthis.at' },
   { id: 'jiosaavn', name: 'JioSaavn' },
   { id: 'radiobrowser', name: 'Radio Browser' },
@@ -110,6 +113,14 @@ export const TYPE_LABEL: Record<UnifiedItem['type'], string> = {
   podcast_episode: 'Podcast-Folge',
   mix: 'DJ-Set',
 };
+
+/** „12 Titel“, „50 Podcasts“ – Listen aus nur einer Art heißen nach ihr. */
+const TYPE_PLURAL: Partial<Record<ItemType, string>> = { album: 'Alben', audiobook: 'Hörbücher', podcast: 'Podcasts', mix: 'DJ-Sets' };
+export function countLabel(items: readonly UnifiedItem[]): string {
+  const type = items[0]?.type;
+  const plural = type && items.every((i) => i.type === type) ? TYPE_PLURAL[type] : undefined;
+  return `${items.length} ${!plural ? 'Titel' : items.length === 1 ? TYPE_LABEL[type!] : plural}`;
+}
 
 export const TYPE_ICON: Record<UnifiedItem['type'], string> = {
   track: '🎵',
