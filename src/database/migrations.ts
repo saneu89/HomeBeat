@@ -109,6 +109,11 @@ export const MIGRATIONS: readonly string[] = [
     FROM favorites f JOIN tracks t ON t.id = f.track_id WHERE t.type = 'station';
   DELETE FROM favorites WHERE track_id IN (SELECT track_id FROM favorite_stations);
   `,
+  // 4 – Importierte Songs (Quelle „import“): 1 = keine abspielbare Quelle gefunden (markiert, nicht gelöscht).
+  // Gilt für Playlists und Favoriten; playlist_items.unresolved aus Migration 1 bleibt ungenutzt.
+  `
+  ALTER TABLE tracks ADD COLUMN unresolved INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

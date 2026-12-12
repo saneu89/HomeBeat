@@ -58,6 +58,16 @@ assert.deepEqual(await findLibraryTracks('%'), []);
 await repo.deletePlaylist(aerzte.id);
 ok('Bibliothek durchsuchen unabhängig von Groß-/Kleinschreibung und Akzenten');
 
+// Reihenfolge per Ziehen
+const ids = (await repo.getPlaylistEntries(p1.id)).map((e) => e.entryId);
+await repo.setPlaylistOrder([ids[2], ids[0], ids[1]]);
+assert.deepEqual((await repo.getPlaylistEntries(p1.id)).map((e) => e.item.title), ['Aerials', 'Chop Suey!', 'Toxicity']);
+assert.equal(await repo.addToPlaylist(p1.id, [song('e', 'Sugar')]), 1);
+assert.equal((await repo.getPlaylistEntries(p1.id)).at(-1)?.item.title, 'Sugar');
+await repo.removeFromPlaylist((await repo.getPlaylistEntries(p1.id)).at(-1)!.entryId);
+await repo.setPlaylistOrder(ids);
+ok('Reihenfolge ändern, Neues kommt weiter ans Ende');
+
 // Entfernen eines Songs
 const toxicity = (await repo.getPlaylistEntries(p1.id))[1];
 await repo.removeFromPlaylist(toxicity.entryId);
@@ -75,7 +85,7 @@ await repo.deletePlaylist(p1.id);
 assert.equal(await repo.getPlaylist(p1.id), null);
 const db = await getDb();
 assert.deepEqual(await db.getFirstAsync('SELECT COUNT(*) AS n FROM playlist_items WHERE playlist_id = ?', p1.id), { n: 0 });
-assert.deepEqual(await db.getFirstAsync('SELECT COUNT(*) AS n FROM tracks'), { n: 4 });
+assert.deepEqual(await db.getFirstAsync('SELECT COUNT(*) AS n FROM tracks'), { n: 5 });
 assert.equal((await getLibraryCounts()).playlists, 1);
 ok('Löschen entfernt Playlist und Einträge, Songs bleiben');
 

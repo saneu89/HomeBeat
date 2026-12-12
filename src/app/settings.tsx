@@ -6,14 +6,20 @@ import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PillButton } from '@/components/ui/PillButton';
+import { ConfirmDialog } from '@/components/ui/Sheet';
+import { pickBackup, restoreBackup, saveBackup, type Backup } from '@/services/BackupService';
 import { testSources, versionLines } from '@/services/DiagnosticsService';
 import { refreshRemoteConfig } from '@/services/RemoteConfigService';
+import { toast } from '@/services/toastStore';
 import { checkForUpdateNow } from '@/services/UpdateService';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
+import { pluralize } from '@/utils/format';
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * Einstellungen (Zahnrad oben rechts). Bisher nur
+ * Einstellungen (Zahnrad oben rechts). Bisher „Bibliothek sichern“ und
  * „Über HomeBeat“. Alle Optionen aus Abschnitt 6 folgen in Phase 6 – mit echter Wirkung.
  */
 export default function SettingsScreen() {
@@ -67,6 +73,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxxl }]}>
+        <BackupGroup />
         <View>
           <Text style={styles.groupTitle}>Über HomeBeat</Text>
           <View style={styles.group}>
@@ -120,6 +127,85 @@ export default function SettingsScreen() {
   );
 }
 
+function BackupGroup() {
+  const [busy, setBusy] = useState(false);
+  const [backup, setBackup] = useState<Backup | null>(null);
+
+  const run = async (failed: string, action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (e) {
+      toast.show(`${failed}: ${errorText(e)}`, 5000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = () =>
+    run('Sicherung fehlgeschlagen', async () => {
+      if (await saveBackup()) toast.show('💾 Sicherung gespeichert. Kopiere sie am besten auch auf den PC oder in einen Online-Speicher.', 5000);
+    });
+
+  const restore = (chosen: Backup) => {
+    setBackup(null);
+    return run('Wiederherstellen fehlgeschlagen', async () => {
+      const c = await restoreBackup(chosen);
+      toast.show(
+        `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`].join(', ')}`,
+        5000,
+      );
+    });
+  };
+
+  const date = backup?.createdAt ? new Date(backup.createdAt) : null;
+  return (
+    <View>
+      <Text style={styles.groupTitle}>Bibliothek sichern</Text>
+      <View style={styles.group}>
+        <View style={styles.row}>
+          <Text style={styles.rowDesc}>
+            Deine Playlists, Favoriten und Lieblingssender liegen nur auf diesem Handy. Sichere sie als Datei, damit sie bei einem
+            neuen Handy nicht verloren gehen. Wähle dafür einen Ordner, z. B. „Dokumente“.
+          </Text>
+        </View>
+        <ActionRow label="Bibliothek sichern" onPress={save} disabled={busy} />
+        <ActionRow
+          label="Aus Sicherung wiederherstellen"
+          onPress={() => run('Datei konnte nicht gelesen werden', async () => setBackup(await pickBackup()))}
+          disabled={busy}
+        />
+        <ActionRow label="Playlist importieren" onPress={() => router.push('/import')} disabled={busy} />
+      </View>
+      <ConfirmDialog
+        visible={backup !== null}
+        title="Sicherung wiederherstellen?"
+        message={
+          backup
+            ? `Sicherung${date && !Number.isNaN(date.getTime()) ? ` vom ${date.toLocaleDateString('de-DE')}` : ''}: ${pluralize(backup.playlists.length, 'Playlist', 'Playlists')}, ${pluralize(backup.favorites.length, 'Favorit', 'Favoriten')}, ${backup.stations.length} Lieblingssender. Sie werden ergänzt, was schon auf dem Handy ist, bleibt erhalten.`
+            : ''
+        }
+        okLabel="Wiederherstellen"
+        onOk={() => backup && restore(backup)}
+        onCancel={() => setBackup(null)}
+      />
+    </View>
+  );
+}
+
+function ActionRow({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [styles.row, styles.rowBorder, pressed && styles.rowPressed, disabled && styles.rowDisabled]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   head: {
@@ -154,6 +240,8 @@ const styles = StyleSheet.create({
   },
   group: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg + 1, overflow: 'hidden' },
   row: { paddingVertical: spacing.lg, paddingHorizontal: 14, gap: spacing.md },
+  rowPressed: { backgroundColor: colors.cardPressed },
+  rowDisabled: { opacity: 0.45 },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg },
   rowLabel: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },

@@ -18,15 +18,21 @@ interface Props<T> {
 /** So nah am Rand (px) scrollt die Liste beim Ziehen mit. */
 const EDGE = 80;
 const SCROLL_STEP = 7;
+/** Zeilen, die ober- und unterhalb des Sichtbaren bereitstehen; zugleich so viele, wie vor der ersten Messung erscheinen. */
+const SPARE_ROWS = 12;
 
 /**
- * Liste zum Umsortieren per Griff. Alle Zeilen müssen gleich hoch sein.
- * shortcut: rendert alle Zeilen auf einmal, ab einigen hundert Einträgen eine virtualisierte Liste nehmen.
+ * Liste zum Umsortieren per Griff. Alle Zeilen müssen gleich hoch sein: Aus der Höhe der ersten ergibt sich die Lage
+ * aller anderen, so müssen nur die sichtbaren gerendert werden (FlatList würde die gezogene Zeile beim Scrollen entfernen).
  */
 export function DragList<T>({ items, keyOf, labelOf, renderRow, onReorder, header }: Props<T>) {
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const [dy] = useState(() => new Animated.Value(0));
   const [rowHeight, setRowHeight] = useState(0);
+  /** Erste sichtbare Zeile, in Schritten von SPARE_ROWS / 2, damit nicht jedes Scroll-Ereignis neu rendert. */
+  const [firstRow, setFirstRow] = useState(0);
+  const [viewport, setViewport] = useState(0);
+  const listTop = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
   /** Laufende Geste; als Ref, damit die Griffe während des Ziehens dieselben Funktionen behalten. */
@@ -37,6 +43,12 @@ export function DragList<T>({ items, keyOf, labelOf, renderRow, onReorder, heade
     latest.current = { items, onReorder, rowHeight };
   });
   useEffect(() => () => clearInterval(timer.current), []);
+
+  const showRowsAt = useCallback((offset: number) => {
+    const step = SPARE_ROWS / 2;
+    const row = Math.floor((offset - listTop.current) / (latest.current.rowHeight || 1));
+    setFirstRow(Math.max(0, Math.floor(row / step) * step));
+  }, []);
 
   const update = useCallback(() => {
     const g = gesture.current;
@@ -64,10 +76,11 @@ export function DragList<T>({ items, keyOf, labelOf, renderRow, onReorder, heade
         if (next === g.offset) return;
         g.offset = next;
         scroll.current?.scrollTo({ y: next, animated: false });
+        showRowsAt(next);
         update();
       }, 16);
     },
-    [dy, update],
+    [dy, update, showRowsAt],
   );
 
   const move = useCallback(
@@ -93,41 +106,59 @@ export function DragList<T>({ items, keyOf, labelOf, renderRow, onReorder, heade
     return 0;
   };
 
+  const lastRow = rowHeight ? firstRow + Math.ceil(viewport / rowHeight) + SPARE_ROWS : SPARE_ROWS;
+  const visible = (i: number) => (i >= firstRow - SPARE_ROWS && i < lastRow) || i === 0 || i === drag?.from;
+
   return (
-    <View ref={box} style={styles.fill} collapsable={false}>
+    <View ref={box} style={styles.fill} collapsable={false} onLayout={(e) => setViewport(e.nativeEvent.layout.height)}>
       <ScrollView
         ref={scroll}
         scrollEnabled={!drag}
         scrollEventThrottle={16}
         onScroll={(e) => {
           // Während des Ziehens führt der eigene Zähler, nicht das verzögerte Scroll-Ereignis.
-          if (!drag) gesture.current.offset = e.nativeEvent.contentOffset.y;
+          if (drag) return;
+          gesture.current.offset = e.nativeEvent.contentOffset.y;
+          showRowsAt(gesture.current.offset);
         }}
         onContentSizeChange={(_w, h) => {
           gesture.current.content = h;
         }}
         contentContainerStyle={styles.content}>
         {header}
-        {items.map((item, i) => (
-          <Animated.View
-            key={keyOf(item)}
-            onLayout={i === 0 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined}
-            style={[styles.row, { transform: [{ translateY: drag?.from === i ? dy : shift(i) }] }, drag?.from === i && styles.dragged]}>
-            {renderRow(
-              item,
-              <Handle
-                index={i}
-                label={labelOf(item)}
-                onStart={start}
-                onMove={move}
-                onEnd={end}
-                onStep={(to) => {
-                  if (to >= 0 && to < items.length) onReorder(moved(items, i, to));
-                }}
-              />,
-            )}
-          </Animated.View>
-        ))}
+        <View
+          style={rowHeight ? { height: rowHeight * items.length } : undefined}
+          onLayout={(e) => {
+            listTop.current = e.nativeEvent.layout.y;
+          }}>
+          {items.map((item, i) =>
+            visible(i) ? (
+              <Animated.View
+                key={keyOf(item)}
+                onLayout={i === 0 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined}
+                style={[
+                  styles.row,
+                  rowHeight > 0 && [styles.placed, { top: i * rowHeight }],
+                  { transform: [{ translateY: drag?.from === i ? dy : shift(i) }] },
+                  drag?.from === i && styles.dragged,
+                ]}>
+                {renderRow(
+                  item,
+                  <Handle
+                    index={i}
+                    label={labelOf(item)}
+                    onStart={start}
+                    onMove={move}
+                    onEnd={end}
+                    onStep={(to) => {
+                      if (to >= 0 && to < items.length) onReorder(moved(items, i, to));
+                    }}
+                  />,
+                )}
+              </Animated.View>
+            ) : null,
+          )}
+        </View>
       </ScrollView>
     </View>
   );
@@ -178,6 +209,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl },
   // Abstand innerhalb der Zeile, damit die gemessene Höhe dem Zeilenabstand entspricht.
   row: { paddingBottom: spacing.md },
+  placed: { position: 'absolute', left: 0, right: 0 },
   dragged: { zIndex: 1, opacity: 0.9 },
   handle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.sm, marginRight: -spacing.md },
 });

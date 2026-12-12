@@ -15,6 +15,8 @@ export type SourceId =
   | 'jiosaavn'
   | 'radiobrowser'
   | 'deezer'
+  /** Aus Spotify-Export oder CSV: nur Titel und Künstler, die Quelle wird gesucht (importMatcher.ts). */
+  | 'import'
   | 'local';
 
 export type ItemType =
@@ -52,6 +54,8 @@ export interface UnifiedItem {
   streamUrl?: string;
   bitrateKbps?: number;
   codec?: string;
+  /** Nur importierte Songs: Es wurde keine abspielbare Quelle gefunden. */
+  unresolved?: boolean;
 }
 
 /** Kurzes Quellen-Kürzel für die Anzeige (nur zur Information). */
@@ -71,6 +75,7 @@ export const SOURCE_BADGE: Record<SourceId, string> = {
   jiosaavn: 'JIO',
   radiobrowser: 'RADIO',
   deezer: 'DZ',
+  import: 'IMPORT',
   local: 'OFFLINE',
 };
 

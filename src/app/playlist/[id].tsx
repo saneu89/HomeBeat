@@ -1,28 +1,30 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
+import { DragList } from '@/components/ui/DragList';
 import { PillButton } from '@/components/ui/PillButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { ConfirmDialog, Sheet } from '@/components/ui/Sheet';
+import { SongCard } from '@/components/ui/SongCard';
 import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
-import { TrackCard } from '@/components/ui/TrackCard';
 import {
   deletePlaylist,
   getPlaylist,
   getPlaylistEntries,
   removeFromPlaylist,
   renamePlaylist,
+  setPlaylistOrder,
   type PlaylistEntry,
   type PlaylistSummary,
 } from '@/database/playlistRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { longPressMenu, playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
+import { retryImports } from '@/services/importMatcher';
+import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
-import { SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -37,7 +39,7 @@ type LoadState =
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Eigene Playlist: abspielen, Songs entfernen, umbenennen, löschen (mit Rückfrage). */
+/** Eigene Playlist: abspielen, Reihenfolge ziehen, Songs entfernen, umbenennen, löschen (mit Rückfrage). */
 export default function PlaylistScreen() {
   const { id: idParam, name: nameParam } = useLocalSearchParams<{ id: string; name?: string }>();
   const id = Number(idParam);
@@ -77,6 +79,16 @@ export default function PlaylistScreen() {
   const { playlist } = state;
   const entries = order === 'own' ? state.entries : sortByName(state.entries, order, (e) => e.item.title, (e) => e.item.artist);
   const items = entries.map((e) => e.item);
+  const missing = items.filter((i) => i.unresolved).length;
+  const searching = items.filter((i) => i.source === 'import').length - missing;
+
+  const reorder = (next: PlaylistEntry[]) => {
+    setState({ kind: 'ready', playlist, entries: next });
+    setPlaylistOrder(next.map((e) => e.entryId)).catch((e: unknown) => {
+      toast.show(`Reihenfolge konnte nicht gespeichert werden: ${errorText(e)}`, 4000);
+      load();
+    });
+  };
 
   const remove = async (entry: PlaylistEntry) => {
     try {
@@ -114,40 +126,48 @@ export default function PlaylistScreen() {
 
   return (
     <DetailScreen title={playlist.name}>
-      <FlatList
-        data={entries}
-        keyExtractor={(e) => String(e.entryId)}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
+      <DragList
+        items={entries}
+        keyOf={(e) => String(e.entryId)}
+        labelOf={(e) => e.item.title}
+        onReorder={reorder}
+        header={
           <View style={styles.header}>
             <View style={styles.hero}>
               <Text style={styles.heroIcon}>{playlist.icon}</Text>
               <Text style={styles.count}>{pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist</Text>
             </View>
-            <PlayAllButtons getItems={async () => items} disabled={entries.length === 0} />
+            <PlayAllButtons getItems={async () => items} disabled={entries.length === missing} />
             {entries.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
             <View style={styles.actions}>
               <PillButton label="✏️ Umbenennen" onPress={() => setRenaming(playlist.name)} style={styles.action} />
               <PillButton label="🗑 Löschen" variant="danger" onPress={() => setConfirmDelete(true)} style={styles.action} />
             </View>
+            {searching > 0 ? (
+              <Text style={styles.count}>
+                {`Zu ${pluralize(searching, 'Song', 'Songs')} wird noch die passende Aufnahme gesucht. Abspielen geht schon.`}
+              </Text>
+            ) : null}
+            {missing > 0 ? (
+              <View style={styles.missing}>
+                <Text style={[styles.count, styles.fill]}>{pluralize(missing, 'Song', 'Songs')} ohne Quelle</Text>
+                <PillButton label="Erneut suchen" onPress={retryImports} style={styles.action} />
+              </View>
+            ) : null}
+            {entries.length === 0 ? (
+              <StateView
+                kind="empty"
+                icon="🎶"
+                title="Noch keine Songs"
+                message="Halte in der Suche oder in einer Liste einen Song gedrückt oder tippe im Player auf „Zu Playlist hinzufügen“."
+              />
+            ) : null}
           </View>
         }
-        ListEmptyComponent={
-          <StateView
-            kind="empty"
-            icon="🎶"
-            title="Noch keine Songs"
-            message="Halte in der Suche oder in einer Liste einen Song gedrückt oder tippe im Player auf „Zu Playlist hinzufügen“."
-          />
-        }
-        renderItem={({ item: entry, index }) => (
-          <TrackCard
-            title={entry.item.title}
-            subtitle={entry.item.artist}
-            badge={SOURCE_BADGE[entry.item.source]}
-            artworkUrl={entry.item.artworkUrl}
-            onPress={() => AudioPlayerService.playItems(items, index)}
-            onLongPress={longPressMenu(entry.item)}
+        renderRow={(entry, handle) => (
+          <SongCard
+            item={entry.item}
+            onPress={() => AudioPlayerService.playItems(items, items.indexOf(entry.item))}
             meta={
               <View style={styles.metaRow}>
                 <Text style={styles.meta}>{formatDuration(entry.item.durationSec)}</Text>
@@ -159,6 +179,7 @@ export default function PlaylistScreen() {
                   style={({ pressed }) => [styles.remove, pressed && styles.removePressed]}>
                   <Text style={styles.removeText}>✕</Text>
                 </Pressable>
+                {order === 'own' && entries.length > 1 ? handle : null}
               </View>
             }
           />
@@ -196,8 +217,9 @@ export default function PlaylistScreen() {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
-  list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
-  header: { gap: spacing.lg, marginBottom: spacing.sm },
+  fill: { flex: 1 },
+  header: { gap: spacing.lg, marginBottom: spacing.lg },
+  missing: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   heroIcon: { fontSize: 34 },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },

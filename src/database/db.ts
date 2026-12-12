@@ -22,6 +22,25 @@ export function getDb(): Promise<SQLiteDatabase> {
   return dbPromise;
 }
 
+let lastTransaction: Promise<unknown> = Promise.resolve();
+
+/**
+ * Alles in `run` gilt ganz oder gar nicht. Transaktionen laufen nacheinander, weil es nur eine Verbindung gibt
+ * und SQLite keine verschachtelten kennt – `run` darf deshalb selbst keine weitere starten.
+ */
+export function transaction<T>(run: () => Promise<T>): Promise<T> {
+  const result = lastTransaction.then(async () => {
+    const db = await getDb();
+    let value!: T;
+    await db.withTransactionAsync(async () => {
+      value = await run();
+    });
+    return value;
+  });
+  lastTransaction = result.catch(() => undefined);
+  return result;
+}
+
 export async function getSchemaVersion(): Promise<number> {
   const db = await getDb();
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');

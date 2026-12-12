@@ -23,4 +23,13 @@ const live = { title: 'Shape of You (Live)', artist: 'Ed Sheeran', durationSec: 
 assert.ok(bestMatch(live, [track('Shape of You - Live', 'Ed Sheeran', 252)]));
 // anderer Song desselben Künstlers
 assert.equal(bestMatch(target, [track('Perfect', 'Ed Sheeran', 234)]), undefined);
+// Ohne bekannte Dauer (Spotify-Export): nur offizielle Aufnahme oder gleiches Album, Titel fast gleich
+const exported = { title: 'Shape of You', artist: 'Ed Sheeran', album: '÷ (Deluxe)' };
+const official = { ...track('Shape of You', 'Ed Sheeran', 234), isOfficial: true };
+assert.equal(bestMatch(exported, [track('Shape of You', 'Ed Sheeran', 999), official]), official);
+assert.equal(bestMatch(exported, [track('Shape of You', 'Ed Sheeran', 999)]), undefined);
+assert.ok(bestMatch({ ...exported, album: 'Divide' }, [track('Shape of You', 'Ed Sheeran', 234, 'Divide')]));
+assert.equal(bestMatch(exported, [{ ...official, title: 'Shape of You (Acoustic) Session' }]), undefined);
+assert.equal(bestMatch(exported, [{ ...official, title: 'Shape of You (Live)' }]), undefined);
+assert.equal(bestMatch(exported, [{ ...official, artist: 'Karaoke Stars' }]), undefined);
 console.log('matching: ok');

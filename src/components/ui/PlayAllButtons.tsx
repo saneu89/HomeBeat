@@ -16,7 +16,8 @@ export function PlayAllButtons({ getItems, disabled }: { getItems: () => Promise
   const run = async (shuffle: boolean) => {
     setBusy(true);
     try {
-      const items = await getItems();
+      // Importierte Songs ohne Quelle würden die Wiedergabe anhalten.
+      const items = (await getItems()).filter((i) => !i.unresolved);
       if (items.length === 0) {
         toast.show('Keine Songs gefunden.');
         return;

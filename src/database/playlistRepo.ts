@@ -1,6 +1,6 @@
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
-import { getDb } from './db';
+import { getDb, transaction } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
 import { upsertTrack } from './trackRepo';
 
@@ -12,7 +12,7 @@ export interface PlaylistSummary {
   songCount: number;
 }
 
-/** Ein Eintrag einer Playlist; `entryId` = Zeile in playlist_items (derselbe Song darf nur einmal vorkommen). */
+/** Ein Eintrag einer Playlist; `entryId` = Zeile in playlist_items. */
 export interface PlaylistEntry {
   entryId: number;
   item: UnifiedItem;
@@ -73,28 +73,36 @@ export async function createPlaylist(name: string, icon: string, items: UnifiedI
 /** Hängt Songs ans Ende an; schon enthaltene werden übersprungen. Liefert die Zahl der neu hinzugefügten. */
 export async function addToPlaylist(id: number, items: UnifiedItem[]): Promise<number> {
   if (items.length === 0) return 0;
-  for (const item of items) await upsertTrack(item);
+  return transaction(() => appendToPlaylist(id, items));
+}
+
+/** Wie addToPlaylist, aber für Aufrufer mit eigener Transaktion (SQLite kennt keine verschachtelten). */
+export async function appendToPlaylist(id: number, items: UnifiedItem[]): Promise<number> {
   const db = await getDb();
+  const rows = await db.getAllAsync<{ track_id: string; position: number }>('SELECT track_id, position FROM playlist_items WHERE playlist_id = ?', id);
+  const known = new Set(rows.map((r) => r.track_id));
+  let pos = rows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
   let added = 0;
-  await db.withTransactionAsync(async () => {
-    const max = await db.getFirstAsync<{ pos: number | null }>('SELECT MAX(position) AS pos FROM playlist_items WHERE playlist_id = ?', id);
-    let pos = (max?.pos ?? -1) + 1;
-    const now = Date.now();
-    for (const item of items) {
-      const exists = await db.getFirstAsync('SELECT 1 FROM playlist_items WHERE playlist_id = ? AND track_id = ?', id, item.id);
-      if (exists) continue;
-      await db.runAsync(
-        'INSERT INTO playlist_items (playlist_id, track_id, position, added_at) VALUES (?, ?, ?, ?)',
-        id,
-        item.id,
-        pos++,
-        now,
-      );
-      added++;
-    }
-    await db.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', now, id);
-  });
+  const now = Date.now();
+  for (const item of items) {
+    await upsertTrack(item);
+    if (known.has(item.id)) continue;
+    known.add(item.id);
+    await db.runAsync('INSERT INTO playlist_items (playlist_id, track_id, position, added_at) VALUES (?, ?, ?, ?)', id, item.id, pos++, now);
+    added++;
+  }
+  await db.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', now, id);
   return added;
+}
+
+/** Neue Reihenfolge speichern (`entryIds` = alle Einträge der Playlist). */
+export async function setPlaylistOrder(entryIds: number[]): Promise<void> {
+  const db = await getDb();
+  // Ein einziger Befehl: auch bei tausend Songs sofort und ganz oder gar nicht.
+  await db.runAsync(
+    'UPDATE playlist_items SET position = j.key FROM json_each(?) j WHERE playlist_items.id = j.value',
+    JSON.stringify(entryIds),
+  );
 }
 
 export async function removeFromPlaylist(entryId: number): Promise<void> {

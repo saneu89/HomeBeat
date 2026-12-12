@@ -10,6 +10,7 @@ import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
 import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
+import { matchImports } from '@/services/importMatcher';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
 import { showVersionHintIfNeeded } from '@/services/UpdateService';
 import { colors, spacing } from '@/theme/theme';
@@ -38,7 +39,7 @@ export default function RootLayout() {
       .then(() => {
         setState('ready');
         // Im Hintergrund, verzögert den Start nicht.
-        initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined);
+        initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined).then(matchImports);
       })
       .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))
       .finally(() => SplashScreen.hideAsync());

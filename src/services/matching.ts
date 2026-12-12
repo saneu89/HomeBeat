@@ -78,14 +78,14 @@ function variantWords(s: string): Set<string> {
 /**
  * Bewertet, wie gut `candidate` zum gesuchten Song passt (0..1, < 0 = ausgeschlossen).
  * Streng (lieber „nicht gefunden“ als ein falscher Song):
- * - Dauer muss auf beiden Seiten bekannt sein und auf ±5 s passen.
+ * - Dauer muss auf ±5 s passen. Kennt der gesuchte Song keine (Spotify-Export), zählt nur eine offizielle
+ *   Aufnahme oder ein Treffer vom selben Album, bei fast gleichem Titel.
  * - Künstler muss passen (im Künstlerfeld, nicht nur irgendwo im Titel).
  * - Varianten (slowed, remix, live …) nur, wenn der gesuchte Titel das Wort selbst enthält.
  */
 export function matchScore(target: MatchTarget, candidate: UnifiedItem): number {
   if (candidate.type !== 'track') return -1;
-  if (!target.durationSec || !candidate.durationSec) return -1;
-  if (Math.abs(target.durationSec - candidate.durationSec) > 5) return -1;
+  if (target.durationSec && (!candidate.durationSec || Math.abs(target.durationSec - candidate.durationSec) > 5)) return -1;
   if (target.isrc && candidate.isrc) return target.isrc === candidate.isrc ? 1 : -1;
 
   const wanted = variantWords(target.title);
@@ -101,11 +101,13 @@ export function matchScore(target: MatchTarget, candidate: UnifiedItem): number 
   const cTitle = normalizeText(candidate.title);
   // Bei Videos steht der Künstler oft zusätzlich im Titel („Künstler - Titel“).
   const titleSim = Math.max(similarity(tTitle, cTitle), similarity(tTitle, cTitle.replace(tArtist, '').trim()));
-  if (titleSim < 0.7) return -1;
+  const sameAlbum = !!target.album && !!candidate.album && similarity(normalizeText(target.album), normalizeText(candidate.album)) >= 0.6;
+  if (titleSim < (target.durationSec ? 0.7 : 0.8)) return -1;
+  if (!target.durationSec && !candidate.isOfficial && !sameAlbum) return -1;
 
   let score = 0.6 + titleSim * 0.3;
   if (candidate.isOfficial) score += 0.05;
-  if (target.album && candidate.album && similarity(normalizeText(target.album), normalizeText(candidate.album)) >= 0.6) score += 0.05;
+  if (sameAlbum) score += 0.05;
   return score;
 }
 

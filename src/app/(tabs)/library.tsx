@@ -72,6 +72,13 @@ export default function LibraryScreen() {
         />
         <View style={styles.list}>
           <TrackCard
+            fallbackIcon="📥"
+            title="Playlist importieren"
+            subtitle="Spotify-Datenexport oder CSV-Datei"
+            meta="›"
+            onPress={() => router.push('/import')}
+          />
+          <TrackCard
             fallbackIcon="❤"
             title={`Favoriten (${counts.favorites})`}
             subtitle="Deine gemerkten Songs"

@@ -11,7 +11,7 @@ export function SongCard({ item, onPress, meta }: { item: UnifiedItem; onPress: 
   return (
     <TrackCard
       title={item.title}
-      subtitle={[item.artist, item.album].filter(Boolean).join(' • ')}
+      subtitle={[item.unresolved && '⚠ Keine Quelle gefunden', item.artist, item.album].filter(Boolean).join(' • ')}
       badge={SOURCE_BADGE[item.source]}
       artworkUrl={item.artworkUrl}
       fallbackIcon={TYPE_ICON[item.type]}

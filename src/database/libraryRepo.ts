@@ -1,7 +1,7 @@
 import { foldText } from '@/services/matching';
 import type { ItemType, SourceId, UnifiedItem } from '@/types/UnifiedItem';
 
-import { getDb } from './db';
+import { getDb, transaction } from './db';
 
 export interface TrackRow {
   id: string;
@@ -15,6 +15,7 @@ export interface TrackRow {
   is_live: number;
   is_explicit: number;
   isrc: string | null;
+  unresolved: number;
 }
 
 export function rowToItem(row: TrackRow): UnifiedItem {
@@ -30,6 +31,7 @@ export function rowToItem(row: TrackRow): UnifiedItem {
     isLive: row.is_live === 1,
     isExplicit: row.is_explicit === 1,
     isrc: row.isrc ?? undefined,
+    unresolved: row.unresolved === 1 || undefined,
   };
 }
 
@@ -145,7 +147,7 @@ export async function getFavoriteStations(): Promise<UnifiedItem[]> {
 /** Neue Reihenfolge der Lieblingssender speichern. */
 export async function setFavoriteStationOrder(ids: string[]): Promise<void> {
   const db = await getDb();
-  await db.withTransactionAsync(async () => {
+  await transaction(async () => {
     for (const [position, id] of ids.entries()) {
       await db.runAsync('UPDATE favorite_stations SET position = ? WHERE track_id = ?', position, id);
     }

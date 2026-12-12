@@ -299,9 +299,14 @@ export const AudioPlayerService = {
 
   /** Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden. */
   async playItems(items: UnifiedItem[], start = 0, startAt?: number): Promise<void> {
-    const playable = items.filter((i) => i.type === 'track' || i.type === 'station' || i.type === 'audiobook' || i.type === 'podcast_episode' || i.type === 'mix');
-    if (playable.length === 0) return;
     const startItem = items[start];
+    const playable = items.filter(
+      (i) =>
+        (i.type === 'track' || i.type === 'station' || i.type === 'audiobook' || i.type === 'podcast_episode' || i.type === 'mix') &&
+        // Importierte Songs ohne Quelle nur, wenn sie selbst angetippt werden: Sonst hielte die Wiedergabe bei jedem an.
+        (!i.unresolved || i === startItem),
+    );
+    if (playable.length === 0) return;
     const startIdx = Math.max(0, playable.findIndex((i) => i === startItem));
     session++;
     attempts.clear();
