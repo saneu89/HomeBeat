@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { canDownload, percent } from '@/components/ui/DownloadButton';
 import { PillButton } from '@/components/ui/PillButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { getFavoriteTracks, getRecentlyPlayed } from '@/database/libraryRepo';
@@ -13,6 +14,7 @@ import {
   PLAYLIST_ICONS,
   type PlaylistSummary,
 } from '@/database/playlistRepo';
+import { DownloadService, useDownload } from '@/services/DownloadService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { canAddToPlaylist, playlistSheets, usePlaylistSheet } from '@/services/playlistStore';
 import { openArtistByName } from '@/services/SuggestionService';
@@ -37,6 +39,7 @@ export function PlaylistSheets() {
 
 function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
   const favorite = useIsFavorite(item?.id);
+  const download = useDownload(item?.id);
 
   const toggleFavorite = async (song: UnifiedItem) => {
     playlistSheets.close();
@@ -44,6 +47,23 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
       toast.show((await toggleFavoriteItem(song)) ? '❤ Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt');
     } catch (e) {
       toast.show(`Favorit konnte nicht geändert werden: ${errorText(e)}`, 4000);
+    }
+  };
+
+  const toggleDownload = async (song: UnifiedItem) => {
+    playlistSheets.close();
+    try {
+      if (!download) {
+        await DownloadService.add([song]);
+        toast.show('↓ Download gestartet');
+      } else if (download.status === 'error') {
+        await DownloadService.retry([song.id]);
+      } else {
+        await DownloadService.remove([song.id]);
+        toast.show(download.status === 'done' ? 'Download entfernt' : 'Download abgebrochen');
+      }
+    } catch (e) {
+      toast.show(`Download nicht möglich: ${errorText(e)}`, 4000);
     }
   };
 
@@ -58,6 +78,22 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
         <View style={styles.list}>
           <Row icon="➕" label="Zu Playlist hinzufügen" onPress={() => playlistSheets.openAdd(item)} />
           <Row icon={favorite ? '♥' : '♡'} label={favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'} onPress={() => toggleFavorite(item)} />
+          {canDownload(item) ? (
+            <Row
+              icon={!download ? '↓' : download.status === 'done' ? '✓' : download.status === 'error' ? '⚠' : '⏳'}
+              label={
+                !download
+                  ? 'Herunterladen'
+                  : download.status === 'done'
+                    ? 'Download entfernen'
+                    : download.status === 'error'
+                      ? 'Download erneut versuchen'
+                      : 'Download abbrechen'
+              }
+              sub={download?.status === 'downloading' ? `${percent(download)} %` : undefined}
+              onPress={() => toggleDownload(item)}
+            />
+          ) : null}
           {item.type === 'track' && item.artist ? (
             <Row icon="🎤" label="Zum Künstler" sub={item.artist} onPress={() => openArtist(item.artist)} />
           ) : null}

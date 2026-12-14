@@ -5,7 +5,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DetailScreen } from '@/components/DetailScreen';
 import { DragList } from '@/components/ui/DragList';
 import { PillButton } from '@/components/ui/PillButton';
+import { canDownload, SaveOfflineButton } from '@/components/ui/DownloadButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
+import { setPlaylistKeepOffline } from '@/database/downloadRepo';
+import { DownloadService } from '@/services/DownloadService';
 import { ConfirmDialog, Sheet } from '@/components/ui/Sheet';
 import { SongCard } from '@/components/ui/SongCard';
 import { SortChips } from '@/components/ui/SortChips';
@@ -138,6 +141,18 @@ export default function PlaylistScreen() {
               <Text style={styles.count}>{pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist</Text>
             </View>
             <PlayAllButtons getItems={async () => items} disabled={entries.length === missing} />
+            <SaveOfflineButton
+              items={items}
+              onSave={async () => {
+                // Gemerkt: Songs, die später dazukommen, werden ebenfalls gespeichert.
+                await setPlaylistKeepOffline(id, true);
+                await DownloadService.add(items.filter(canDownload));
+              }}
+              onRemove={async () => {
+                await setPlaylistKeepOffline(id, false);
+                await DownloadService.remove(items.map((i) => i.id));
+              }}
+            />
             {entries.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
             <View style={styles.actions}>
               <PillButton label="✏️ Umbenennen" onPress={() => setRenaming(playlist.name)} style={styles.action} />

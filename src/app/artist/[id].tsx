@@ -134,6 +134,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
                 artworkUrl={t.artworkUrl}
                 onPress={() => AudioPlayerService.playItems(topSongs, i)}
                 onLongPress={longPressMenu(t)}
+                downloadId={t.id}
                 meta={formatDuration(t.durationSec)}
               />
             ))}

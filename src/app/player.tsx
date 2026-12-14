@@ -6,6 +6,7 @@ import { FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton, PlayPauseButton } from '@/components/player/PlayerButtons';
+import { DownloadButton } from '@/components/ui/DownloadButton';
 import { SeekBar } from '@/components/player/SeekBar';
 import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
@@ -117,6 +118,7 @@ export default function PlayerScreen() {
             <Ionicons name="add-circle-outline" size={28} color={colors.textMuted} />
           </Pressable>
         ) : null}
+        <DownloadButton item={item} size={26} />
         <HeartButton item={item} size={26} />
       </View>
 

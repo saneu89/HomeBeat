@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react';
 
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
+import { DownloadService } from './DownloadService';
+
 /**
  * Steuert die Playlist-Fenster (liegen einmal im RootLayout, damit Suche, Listen und Player sie öffnen können)
  * und meldet Änderungen, damit Bibliothek und Playlist-Seite neu laden.
@@ -44,6 +46,7 @@ export const playlistSheets = {
   changed() {
     version++;
     emit();
+    DownloadService.syncPlaylists().catch(() => undefined);
   },
 };
 

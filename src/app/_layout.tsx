@@ -10,6 +10,7 @@ import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
 import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
+import { DownloadService } from '@/services/DownloadService';
 import { matchImports } from '@/services/importMatcher';
 import { scanLocalMusic } from '@/services/localMusic';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
@@ -41,6 +42,7 @@ export default function RootLayout() {
         setState('ready');
         // Im Hintergrund, verzögert den Start nicht.
         void scanLocalMusic();
+        DownloadService.init().catch(() => undefined);
         initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined).then(matchImports);
       })
       .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))

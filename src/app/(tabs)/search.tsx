@@ -221,6 +221,7 @@ export default function SearchScreen() {
               fallbackIcon={TYPE_ICON[item.type]}
               onPress={() => open(item, state.all)}
               onLongPress={longPressMenu(item)}
+              downloadId={item.id}
               meta={item.isLive ? 'LIVE' : [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

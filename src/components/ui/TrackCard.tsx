@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useDownload } from '@/services/DownloadService';
 import { colors, fonts, radius, sizes } from '@/theme/theme';
 
 import { Artwork } from './Artwork';
@@ -17,6 +18,8 @@ interface Props {
   onPress?: () => void;
   onLongPress?: () => void;
   accessibilityLabel?: string;
+  /** ID des Songs: zeigt ✓, wenn er heruntergeladen ist (und dann das gespeicherte Cover). */
+  downloadId?: string;
 }
 
 export function TrackCard({
@@ -29,7 +32,11 @@ export function TrackCard({
   onPress,
   onLongPress,
   accessibilityLabel,
+  downloadId,
 }: Props) {
+  const download = useDownload(downloadId);
+  const offline = download?.status === 'done';
+  const cover = (offline && download.artworkUri) || artworkUrl;
   return (
     <Pressable
       onPress={onPress}
@@ -39,14 +46,19 @@ export function TrackCard({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.info}>
         <View style={styles.icon}>
-          <Artwork uri={artworkUrl} style={styles.artwork} recyclingKey={artworkUrl} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
+          <Artwork uri={cover} style={styles.artwork} recyclingKey={cover} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
         </View>
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          {badge || subtitle ? (
+          {badge || subtitle || offline ? (
             <View style={styles.subRow}>
+              {offline ? (
+                <Text style={styles.check} accessibilityLabel="heruntergeladen">
+                  ✓
+                </Text>
+              ) : null}
               {badge ? <SourceBadge label={badge} /> : null}
               <Text style={styles.sub} numberOfLines={1}>
                 {subtitle}
@@ -90,5 +102,6 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
   subRow: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
   sub: { color: colors.textMuted, fontSize: fonts.size.caption, flexShrink: 1 },
+  check: { color: colors.success, fontSize: fonts.size.caption, fontWeight: fonts.weight.bold, marginRight: 4 },
   meta: { color: colors.textMuted, fontSize: fonts.size.caption },
 });

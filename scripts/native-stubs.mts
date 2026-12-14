@@ -6,7 +6,14 @@ const js = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`;
 const stubs: Record<string, string> = {
   'expo-sqlite': new URL('./expo-sqlite-stub.mts', import.meta.url).href,
   'expo-haptics': js('export const ImpactFeedbackStyle = {}; export const impactAsync = async () => undefined;'),
-  'expo-network': js("export const NetworkStateType = {}; export const getNetworkStateAsync = async () => ({ type: 'WIFI' });"),
+  // `setNetwork({ type: 'CELLULAR' })` meldet einen Netzwechsel an alle Beobachter.
+  'expo-network': js(`
+    export const NetworkStateType = { NONE: 'NONE', WIFI: 'WIFI', CELLULAR: 'CELLULAR', ETHERNET: 'ETHERNET', UNKNOWN: 'UNKNOWN' };
+    let state = { type: 'WIFI', isConnected: true };
+    const listeners = new Set();
+    export const getNetworkStateAsync = async () => state;
+    export const addNetworkStateListener = (l) => { listeners.add(l); return { remove: () => listeners.delete(l) }; };
+    export const setNetwork = (next) => { state = { isConnected: true, ...next }; listeners.forEach((l) => l(state)); };`),
   // `device.granted` = Berechtigung erteilt, `device.answer` = Antwort auf die Nachfrage.
   'react-native': js(`
     export const device = { granted: false, answer: 'granted' };
@@ -20,14 +27,8 @@ const stubs: Record<string, string> = {
   'expo': js(`
     export const music = { files: [], fail: false };
     export const requireOptionalNativeModule = () => ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
-  // Auswahlfenster: `picker.files` = gewählte Dateien, `picker.saved` = gespeicherte (null = abgebrochen).
-  'expo-file-system': js(`
-    export const picker = { files: [], saved: [], cancel: false };
-    export class File { static pickFileAsync = async () => picker.cancel ? { canceled: true, result: null } : { canceled: false, result: picker.files.map((f) => ({ uri: f.uri, size: f.bytes.length, bytes: async () => f.bytes })) }; }
-    export class Directory { static pickDirectoryAsync = async () => {
-      if (picker.cancel) throw Object.assign(new Error('The file picker was cancelled by the user'), { code: 'ERR_PICKER_CANCELLED' });
-      return { createFile: (name) => ({ write: async (text) => void picker.saved.push({ name, text }) }) };
-    }; }`),
+  // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
+  'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
   'expo-router': js('export const pushed = []; export const router = { push: (r) => pushed.push(r) };'),
   '@rntp/player': js(`
     const names = new Proxy({}, { get: (_, k) => k });

@@ -91,6 +91,7 @@ export default function ArtistSongsScreen() {
               artworkUrl={item.artworkUrl}
               onPress={() => AudioPlayerService.playItems(items, index)}
               onLongPress={longPressMenu(item)}
+              downloadId={item.id}
               meta={[item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
             />
           )}

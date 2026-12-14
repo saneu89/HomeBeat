@@ -17,6 +17,7 @@ export function SongCard({ item, onPress, meta, detail }: { item: UnifiedItem; o
       fallbackIcon={TYPE_ICON[item.type]}
       onPress={onPress}
       onLongPress={longPressMenu(item)}
+      downloadId={item.id}
       meta={meta ?? [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
     />
   );

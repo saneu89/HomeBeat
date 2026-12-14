@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CollectionHeader } from '@/components/CollectionHeader';
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
+import { SaveOfflineButton } from '@/components/ui/DownloadButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { SongCard } from '@/components/ui/SongCard';
 import { StateView } from '@/components/ui/StateView';
@@ -64,6 +65,7 @@ function DetailBody({ item }: { item: UnifiedItem }) {
       ) : tracks.length > 0 ? (
         <PlayAllButtons getItems={async () => tracks} />
       ) : null}
+      <SaveOfflineButton items={tracks} />
     </CollectionHeader>
   );
 

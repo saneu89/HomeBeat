@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { HeartButton } from '@/components/player/PlayerButtons';
+import { SaveOfflineButton } from '@/components/ui/DownloadButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { SongCard } from '@/components/ui/SongCard';
 import { SortChips } from '@/components/ui/SortChips';
@@ -67,6 +68,7 @@ export default function FavoritesScreen() {
             <View style={styles.header}>
               <Text style={styles.count}>{pluralize(items.length, 'Favorit', 'Favoriten')}</Text>
               <PlayAllButtons getItems={async () => songs} disabled={songs.length === 0} />
+              <SaveOfflineButton items={songs} />
               <SortChips orders={ORDERS} value={order} onChange={setOrder} />
             </View>
           }

@@ -23,7 +23,7 @@ export interface RestoreCounts {
 }
 
 /** Einstellungen des Nutzers. Zwischenspeicher wie die Fern-Konfiguration gehören nicht in die Sicherung. */
-const SETTINGS = ['radioView'];
+const SETTINGS = ['radioView', 'downloads'];
 
 export async function exportLibrary(): Promise<LibraryData> {
   const db = await getDb();

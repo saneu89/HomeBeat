@@ -12,6 +12,7 @@ import { shuffled } from '@/utils/shuffle';
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
 import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
+import { DownloadService } from './DownloadService';
 import { toast } from './toastStore';
 
 /**
@@ -61,7 +62,7 @@ function toMediaItem(entry: QueueEntry, result: ResolveResult): MediaItem {
     title: item.title,
     artist: item.artist,
     albumTitle: item.album,
-    artworkUrl: item.artworkUrl,
+    artworkUrl: DownloadService.artworkFor(item.id) ?? item.artworkUrl,
     duration: item.durationSec,
     isLive: item.isLive,
     mimeType: result.stream.mimeType,

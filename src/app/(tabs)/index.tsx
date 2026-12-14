@@ -57,6 +57,7 @@ export default function StartScreen() {
                 meta={formatDuration(item.durationSec)}
                 onPress={() => AudioPlayerService.playItems(all, i)}
                 onLongPress={longPressMenu(item)}
+                downloadId={item.id}
               />
             ))}
           </View>

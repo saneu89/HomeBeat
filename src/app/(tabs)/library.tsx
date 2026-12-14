@@ -102,6 +102,8 @@ export default function LibraryScreen() {
                 ? `${formatBytes(counts.downloadBytes)} auf diesem Gerät • ohne Internet hörbar`
                 : 'Noch nichts heruntergeladen'
             }
+            meta="›"
+            onPress={() => router.push('/downloads')}
           />
           {localMusicAvailable ? (
             <TrackCard

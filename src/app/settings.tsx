@@ -2,19 +2,21 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
 import { ConfirmDialog } from '@/components/ui/Sheet';
 import { pickBackup, restoreBackup, saveBackup, type Backup } from '@/services/BackupService';
+import { DownloadService, useDownloadSettings, type DownloadSettings } from '@/services/DownloadService';
 import { testSources, versionLines } from '@/services/DiagnosticsService';
 import { refreshRemoteConfig } from '@/services/RemoteConfigService';
 import { toast } from '@/services/toastStore';
 import { checkForUpdateNow } from '@/services/UpdateService';
 import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
-import { pluralize } from '@/utils/format';
+import { formatBytes, pluralize } from '@/utils/format';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -73,6 +75,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxxl }]}>
+        <DownloadGroup />
         <BackupGroup />
         <View>
           <Text style={styles.groupTitle}>Über HomeBeat</Text>
@@ -193,6 +196,92 @@ function BackupGroup() {
   );
 }
 
+const SPEEDS: { label: string; value: DownloadSettings['speedMBs'] }[] = [
+  { label: 'Unbegrenzt', value: 0 },
+  { label: '5 MB/s', value: 5 },
+  { label: '2 MB/s', value: 2 },
+  { label: '1 MB/s', value: 1 },
+];
+const LIMITS: { label: string; value: DownloadSettings['limitGB'] }[] = [
+  { label: '2 GB', value: 2 },
+  { label: '5 GB', value: 5 },
+  { label: '10 GB', value: 10 },
+  { label: '20 GB', value: 20 },
+  { label: 'Unbegrenzt', value: 0 },
+];
+const QUALITIES: { label: string; value: DownloadSettings['quality'] }[] = [
+  { label: 'Normal', value: 'normal' },
+  { label: 'Hoch', value: 'high' },
+  { label: 'Beste', value: 'best' },
+];
+
+/** Downloads (Phase 5): wirkt sofort auf die Warteschlange. */
+function DownloadGroup() {
+  const settings = useDownloadSettings();
+  const set = (patch: Partial<DownloadSettings>) =>
+    DownloadService.setSettings({ ...settings, ...patch }).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000));
+
+  return (
+    <View>
+      <Text style={styles.groupTitle}>Downloads</Text>
+      <View style={styles.group}>
+        <View style={[styles.row, styles.rowLine]}>
+          <View style={styles.fill}>
+            <Text style={styles.rowLabel}>Nur über WLAN herunterladen</Text>
+            <Text style={styles.rowDesc}>Bei Mobilfunk pausieren, im WLAN automatisch weiter.</Text>
+          </View>
+          <Switch
+            value={settings.wifiOnly}
+            onValueChange={(wifiOnly) => set({ wifiOnly })}
+            trackColor={{ true: colors.accent, false: colors.border }}
+            thumbColor={colors.text}
+            accessibilityLabel="Nur über WLAN herunterladen"
+          />
+        </View>
+        <ChoiceRow label="Download-Qualität" options={QUALITIES} value={settings.quality} onChange={(quality) => set({ quality })} />
+        <ChoiceRow label="Download-Geschwindigkeit" options={SPEEDS} value={settings.speedMBs} onChange={(speedMBs) => set({ speedMBs })} />
+        <ChoiceRow
+          label="Gleichzeitige Downloads"
+          options={[1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: n }))}
+          value={settings.parallel}
+          onChange={(parallel) => set({ parallel })}
+        />
+        <ChoiceRow label="Speicher-Obergrenze" options={LIMITS} value={settings.limitGB} onChange={(limitGB) => set({ limitGB })} />
+        <View style={[styles.row, styles.rowBorder]}>
+          <Text style={styles.rowDesc}>
+            Downloads: {formatBytes(DownloadService.usedBytes())} • frei auf dem Handy: {formatBytes(DownloadService.freeBytes())}. Die
+            tatsächliche Qualität hängt von der Quelle ab.
+          </Text>
+        </View>
+        <ActionRow label="Offline-Downloads verwalten" onPress={() => router.push('/downloads')} />
+      </View>
+    </View>
+  );
+}
+
+function ChoiceRow<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { label: string; value: T }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={[styles.row, styles.rowBorder]}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <View style={styles.buttonRow}>
+        {options.map((o) => (
+          <Chip key={String(o.value)} label={o.label} active={o.value === value} onPress={() => onChange(o.value)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function ActionRow({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
@@ -243,6 +332,7 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: colors.cardPressed },
   rowDisabled: { opacity: 0.45 },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
+  fill: { flex: 1, gap: 2 },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg },
   rowLabel: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
   rowValue: { color: colors.accentTextSoft, fontSize: fonts.size.caption, fontWeight: fonts.weight.bold },
