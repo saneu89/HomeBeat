@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PlaylistSheets } from '@/components/PlaylistSheets';
 import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
+import { WhatsNewSheet } from '@/components/WhatsNew';
 import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
 import { DownloadService } from '@/services/DownloadService';
@@ -34,6 +35,8 @@ const navigationTheme = {
 
 export default function RootLayout() {
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading');
+  /** Fern-Konfiguration geladen (oder gescheitert) → „Was ist neu“ kennt auch die Mitteilung `news`. */
+  const [configReady, setConfigReady] = useState(false);
 
   const init = useCallback(() => {
     setState('loading');
@@ -43,7 +46,13 @@ export default function RootLayout() {
         // Im Hintergrund, verzögert den Start nicht.
         void scanLocalMusic();
         DownloadService.init().catch(() => undefined);
-        initRemoteConfig().then(showVersionHintIfNeeded).catch(() => undefined).then(matchImports);
+        initRemoteConfig()
+          .then(showVersionHintIfNeeded)
+          .catch(() => undefined)
+          .then(() => {
+            setConfigReady(true);
+            return matchImports();
+          });
       })
       .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))
       .finally(() => SplashScreen.hideAsync());
@@ -64,6 +73,7 @@ export default function RootLayout() {
             </Stack>
             {/* Playlist-Fenster: aus Suche, Listen und Player erreichbar. */}
             <PlaylistSheets />
+            <WhatsNewSheet ready={configReady} />
           </>
         ) : state === 'loading' ? (
           <View style={styles.center} />

@@ -1,0 +1,50 @@
+/**
+ * „Was ist neu“ (Plan v9.0, A3). Neueste Fassung zuerst. Bei jeder Änderung, die an die Tester geht,
+ * hier Punkte ergänzen – sie kommen mit demselben Update aufs Handy.
+ *
+ * Stil: eine kurze Zeile (ca. 8 Wörter) in Alltagssprache, ohne Fachbegriffe (kein „Cache“, „API“, „Stream“),
+ * nur was Nutzer sehen oder merken, mit „Neu:“, „Besser:“ oder „Behoben:“ davor. Keine Obergrenze.
+ * `id` nie ändern: Sie merkt sich, was schon gezeigt wurde.
+ */
+export interface ChangelogEntry {
+  id: string;
+  date: string;
+  title: string;
+  items: string[];
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '0.4.0',
+    date: '14.12.2026',
+    title: 'Version 0.4.0',
+    items: [
+      'Neu: Songs, Alben und Playlists offline speichern',
+      'Neu: Downloads nur im WLAN, Tempo und Speicher einstellbar',
+      'Neu: Musik auf diesem Handy abspielen und durchsuchen',
+      'Neu: Playlists von Spotify oder aus Tabellen übernehmen',
+      'Neu: Bibliothek sichern und auf neuem Handy wiederherstellen',
+      'Neu: Songs in eigenen Playlists per Ziehen sortieren',
+      'Neu: Deine letzten Suchen erscheinen unter dem Suchfeld',
+      'Neu: Private Sitzung merkt sich keine gehörten Songs',
+      'Neu: Farbe der App in den Einstellungen wählbar',
+      'Neu: Musik läuft auf Wunsch neben TikTok weiter',
+      'Neu: Dieses Fenster zeigt dir jede Neuerung',
+      'Besser: Einstellungen übersichtlich in Bereiche aufgeteilt',
+      'Besser: Übernommene Playlists heißen wie die Datei',
+    ],
+  },
+  {
+    id: '2026-12-12',
+    date: '12.12.2026',
+    title: 'Update vom 12. Dezember',
+    items: [
+      'Neu: Eigene Seiten für Alben, Playlists und DJ-Sets',
+      'Neu: Favoriten und Lieblingssender als eigene Listen',
+      'Neu: Radiosender nach Land, Genre und Sprache filtern',
+      'Neu: Alle Songs eines Künstlers zufällig abspielen',
+      'Neu: Viele neue Kacheln zum Entdecken',
+      'Besser: Listen sortieren von 0 bis Z',
+    ],
+  },
+];

@@ -3,17 +3,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DiscoverGrid } from '@/components/DiscoverGrid';
+import { RecentSearches } from '@/components/RecentSearches';
 import { SuggestionDropdown } from '@/components/SuggestionDropdown';
 import { Chip } from '@/components/ui/Chip';
 import { SearchField } from '@/components/ui/SearchField';
 import { StateView } from '@/components/ui/StateView';
 import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
+import { addRecentSearch, clearRecentSearches, deleteRecentSearch, listRecentSearches, type RecentSearch } from '@/database/searchRepo';
 import { searchAll } from '@/services/AggregatorService';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { isContainer, openDetail } from '@/services/details';
 import { normalizeQuery } from '@/services/matching';
 import { longPressMenu } from '@/services/playlistStore';
+import { privateSession } from '@/services/privacy';
 import type { RankedResults } from '@/services/searchRanking';
 import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
 import type { Suggestion } from '@/services/suggestions';
@@ -51,6 +54,10 @@ export default function SearchScreen() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [inputBottom, setInputBottom] = useState(0);
+  const [recents, setRecents] = useState<RecentSearch[]>([]);
+  const reloadRecents = useCallback(() => {
+    listRecentSearches().then(setRecents).catch(() => undefined);
+  }, []);
 
   // Vorschläge: verzögert holen, veraltete Anfrage abbrechen, sobald weitergetippt wird.
   useEffect(() => {
@@ -72,16 +79,23 @@ export default function SearchScreen() {
   }, [query, suggestOpen]);
 
   const showDropdown = suggestOpen && suggestions.length > 0 && query.trim().length >= SUGGEST_MIN_CHARS;
+  const showRecents = suggestOpen && !query.trim() && recents.length > 0;
+  const overlayOpen = showDropdown || showRecents;
+
+  // Leeres Feld angetippt → letzte Suchen frisch aus der Datenbank.
+  useEffect(() => {
+    if (suggestOpen && !query.trim()) reloadRecents();
+  }, [suggestOpen, query, reloadRecents]);
 
   // Zurück-Taste schließt zuerst das Vorschlagsfenster.
   useEffect(() => {
-    if (!showDropdown) return;
+    if (!overlayOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setSuggestOpen(false);
       return true;
     });
     return () => sub.remove();
-  }, [showDropdown]);
+  }, [overlayOpen]);
 
   const runSearch = useCallback(async (q: string, filterIndex: number) => {
     const normalized = normalizeQuery(q);
@@ -124,6 +138,7 @@ export default function SearchScreen() {
     (q: string, filterIndex: number) => {
       setSuggestOpen(false);
       setQuery(q);
+      if (q.trim() && !privateSession.get()) addRecentSearch(q).catch(() => undefined);
       runSearch(q, filterIndex);
     },
     [runSearch],
@@ -227,12 +242,30 @@ export default function SearchScreen() {
           )}
         />
       )}
-      {showDropdown && (
+      {overlayOpen && (
         <>
           {/* Tippen daneben schließt das Fenster. */}
           <Pressable style={[styles.backdrop, { top: inputBottom }]} onPress={() => setSuggestOpen(false)} accessibilityLabel="Vorschläge schließen" />
           <View style={[styles.dropdown, { top: inputBottom + spacing.xs }]}>
-            <SuggestionDropdown query={query.trim()} suggestions={suggestions} onSelect={selectSuggestion} />
+            {showDropdown ? (
+              <SuggestionDropdown query={query.trim()} suggestions={suggestions} onSelect={selectSuggestion} />
+            ) : (
+              <RecentSearches
+                items={recents}
+                onSelect={(q) => {
+                  Keyboard.dismiss();
+                  search(q, filter);
+                }}
+                onDelete={(key) => {
+                  setRecents((prev) => prev.filter((r) => r.key !== key));
+                  deleteRecentSearch(key).catch(() => undefined);
+                }}
+                onClear={() => {
+                  setRecents([]);
+                  clearRecentSearches().catch(() => undefined);
+                }}
+              />
+            )}
           </View>
         </>
       )}

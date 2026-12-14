@@ -28,6 +28,8 @@ export interface RemoteConfig {
   instances?: { invidious?: InstanceRules; piped?: InstanceRules };
   timeoutsMs?: { streamAttempt?: number; search?: Partial<Record<SourceId, number>> };
   app?: { latestVersion: string; downloadUrl: string; message?: string; minimumVersion?: string };
+  /** Kurze Mitteilung ohne Update, einmal je `id` im Fenster „Was ist neu“ (Plan v9.0, A3). */
+  news?: { id: string; text: string };
 }
 
 const MIN_TIMEOUT_MS = 1000;
@@ -95,6 +97,9 @@ export function parseRemoteConfig(raw: unknown): RemoteConfig {
         minimumVersion: typeof minimumVersion === 'string' && VERSION.test(minimumVersion) ? minimumVersion : undefined,
       };
     }
+  }
+  if (isObj(raw.news) && typeof raw.news.id === 'string' && typeof raw.news.text === 'string' && raw.news.id && raw.news.text.trim()) {
+    out.news = { id: raw.news.id.slice(0, 40), text: raw.news.text.trim().slice(0, 500) };
   }
   return out;
 }

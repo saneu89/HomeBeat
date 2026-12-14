@@ -5,7 +5,8 @@ import TrackPlayer, {
   type MediaItem,
 } from '@rntp/player';
 
-import { recordPlay, recordSkip } from '@/database/trackRepo';
+import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/trackRepo';
+import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { shuffled } from '@/utils/shuffle';
 
@@ -13,6 +14,9 @@ import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } fro
 import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
 import { DownloadService } from './DownloadService';
+import { logPlaybackError } from './errorLog';
+import { loadPlaybackSettings } from './playbackSettings';
+import { privateSession } from './privacy';
 import { toast } from './toastStore';
 
 /**
@@ -44,6 +48,22 @@ let loadToken = 0;
 /** Zählt jede neu gestartete Liste; wer im Hintergrund nachlädt, erkennt so, dass er überholt ist. */
 let session = 0;
 let setupDone = false;
+
+/** Private Sitzung: nichts in den Verlauf. */
+const recordPlay = (item: UnifiedItem) => (privateSession.get() ? Promise.resolve() : savePlay(item));
+const recordSkip = (item: UnifiedItem) => (privateSession.get() ? Promise.resolve() : saveSkip(item));
+
+/** Ohne Audio-Fokus pausiert Android bei Anrufen nicht mehr – das übernimmt die Anruf-Erkennung des Moduls local-music. */
+let pausedForCall = false;
+function onCallChange({ inCall }: { inCall: boolean }) {
+  if (inCall && TrackPlayer.isPlaying()) {
+    pausedForCall = true;
+    TrackPlayer.pause();
+  } else if (!inCall && pausedForCall) {
+    pausedForCall = false;
+    TrackPlayer.play();
+  }
+}
 
 function attemptState(uid: string) {
   let a = attempts.get(uid);
@@ -146,6 +166,7 @@ function errorText(e: unknown): string {
  */
 function failStop(entry: QueueEntry, message: string) {
   playerStore.set({ loading: false, error: message, errorDetails: [...attemptState(entry.uid).log] });
+  logPlaybackError({ song: [entry.item.artist, entry.item.title].filter(Boolean).join(' – '), message, details: [...attemptState(entry.uid).log] });
   toast.show(message);
   TrackPlayer.pause();
   const active = TrackPlayer.getActiveMediaItemIndex();
@@ -263,9 +284,13 @@ export const AudioPlayerService = {
   setup() {
     if (setupDone) return;
     setupDone = true;
+    // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
+    const { mixWithOthers } = loadPlaybackSettings();
+    if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     TrackPlayer.setupPlayer({
       contentType: 'music',
       handleAudioBecomingNoisy: true,
+      audioMixing: mixWithOthers ? 'mix' : 'exclusive',
       android: { wakeMode: 'network', taskRemovedBehavior: 'stop' },
     });
     TrackPlayer.setCommands({

@@ -29,3 +29,8 @@ export async function openDatabaseAsync() {
   };
   return api;
 }
+
+/** Synchrone Lesezugriffe beim Start (settingsSync.ts) finden in den Tests keine Datei → Standardwerte. */
+export function openDatabaseSync(): never {
+  throw new Error('In den Selbsttests gibt es keine synchrone Datenbank.');
+}

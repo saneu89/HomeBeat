@@ -7,7 +7,7 @@ import './ts-hooks.mjs';
 import './native-stubs.mts';
 import type { UnifiedItem } from '../src/types/UnifiedItem.ts';
 
-const { parseCsv, parseImportFiles } = await import('../src/services/importParser.ts');
+const { parseCsv, parseImportFiles, playlistNameFromFile, uniqueName } = await import('../src/services/importParser.ts');
 const { matchImports, retryImports } = await import('../src/services/importMatcher.ts');
 const { addFavorites } = await import('../src/database/importRepo.ts');
 const { createPlaylist, deletePlaylist, getPlaylistEntries, listPlaylists } = await import('../src/database/playlistRepo.ts');
@@ -73,6 +73,13 @@ const exportify = parseImportFiles([
   file('Road_Trip.csv', 'Track URI,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms),Popularity\nspotify:track:1,"Hello, Goodbye",1,The Beatles;Ringo,1967,208000,70\n'),
 ]);
 assert.equal(exportify.playlists[0].name, 'Road Trip');
+// Playlistname aus dem Dateinamen (Plan v9.0, A1); Doppelte bekommen „(2)“, „(3)“ …
+assert.equal(playlistNameFromFile('Download/Meine_Roadtrip-Songs.csv'), 'Meine Roadtrip Songs');
+assert.equal(playlistNameFromFile('Hits  2010 - 2020__Top-40.CSV'), 'Hits 2010 - 2020 Top 40');
+assert.equal(playlistNameFromFile('Hits Vol. 2'), 'Hits Vol. 2');
+assert.equal(parseImportFiles([file('Party_Mix-2026.csv', 'Title,Artist\nA,X\n')]).playlists[0].name, 'Party Mix 2026');
+assert.equal(uniqueName('Road Trip', ['road trip', 'Road Trip (2)']), 'Road Trip (3)');
+assert.equal(uniqueName('Neu', ['Alt']), 'Neu');
 assert.deepEqual(short(exportify.playlists[0].songs), ['The Beatles, Ringo – Hello, Goodbye']);
 assert.equal(exportify.playlists[0].songs[0].durationSec, 208);
 const tune = parseImportFiles([

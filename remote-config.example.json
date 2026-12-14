@@ -8,6 +8,7 @@
     "instances": "Zusätzliche (add) bzw. gesperrte (block) Invidious-/Piped-Instanzen, nur https-Adressen ohne Pfad.",
     "timeoutsMs": "Zeitlimits in Millisekunden (1000–60000): streamAttempt = je Abrufweg beim Abspielen (eingebaut 12000), search = je Quelle bei der Suche (eingebaut 10000).",
     "app": "Hinweis auf eine neue APK: latestVersion (z. B. 0.3.0), downloadUrl (https), message (kurzer Text). minimumVersion: Ist die App älter, erscheint der Hinweis bei jedem Start.",
+    "news": "Optional: kurze Mitteilung ohne Update, z. B. {\"id\": \"2026-12-20\", \"text\": \"YouTube hakt gerade, Fix kommt.\"}. Erscheint einmal je id im Fenster „Was ist neu“ (höchstens 500 Zeichen).",
     "hinweis": "Felder, die mit _ beginnen, und unbekannte Felder werden ignoriert. Keine Schlüssel oder Passwörter eintragen – die Datei ist öffentlich."
   },
   "schemaVersion": 1,

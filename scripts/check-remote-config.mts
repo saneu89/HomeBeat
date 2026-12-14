@@ -49,6 +49,11 @@ assert.ok(isAttemptDisabled(c, 'invidious:0'));
 assert.ok(!isAttemptDisabled(c, 'yt-direct:IOSX'));
 assert.ok(!isAttemptDisabled(c, 'yt-direct:YTMUSIC'));
 
+// Mitteilung ohne Update: nur mit id und Text
+assert.deepEqual(parseRemoteConfig({ schemaVersion: 1, news: { id: 'n1', text: ' YouTube hakt. ' } }).news, { id: 'n1', text: 'YouTube hakt.' });
+assert.equal(parseRemoteConfig({ schemaVersion: 1, news: { text: 'ohne id' } }).news, undefined);
+assert.equal(example.news, undefined);
+
 assert.ok(compareVersions('0.10.0', '0.9.1') > 0);
 assert.equal(compareVersions('1.0', '1.0.0'), 0);
 assert.ok(compareVersions('0.2.0', '0.3.0') < 0);

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useNavigation } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
@@ -11,7 +11,7 @@ import { createPlaylist, listPlaylists } from '@/database/playlistRepo';
 import { resetFavoritesCache } from '@/services/favoritesStore';
 import { pickFiles } from '@/services/files';
 import { matchImports } from '@/services/importMatcher';
-import { parseImportFiles } from '@/services/importParser';
+import { parseImportFiles, uniqueName } from '@/services/importParser';
 import { playlistSheets } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { colors, fonts, radius, spacing } from '@/theme/theme';
@@ -24,8 +24,6 @@ interface Choice {
   name: string;
   songs: UnifiedItem[];
   favorites: boolean;
-  /** Es gibt schon eine eigene Playlist mit diesem Namen. */
-  exists: boolean;
 }
 
 type State = { kind: 'pick'; error?: string } | { kind: 'busy'; message: string } | { kind: 'choose'; choices: Choice[] };
@@ -37,6 +35,8 @@ export default function ImportScreen() {
   const navigation = useNavigation();
   const [state, setState] = useState<State>({ kind: 'pick' });
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  /** Vor dem Speichern geänderte Playlistnamen. */
+  const [names, setNames] = useState<Readonly<Record<string, string>>>({});
 
   const pick = async () => {
     setState({ kind: 'busy', message: 'Datei wird gelesen …' });
@@ -44,10 +44,16 @@ export default function ImportScreen() {
       const files = await pickFiles();
       if (files.length === 0) return setState({ kind: 'pick' });
       const [result, own] = [parseImportFiles(files), await listPlaylists()];
-      const names = new Set(own.map((p) => p.name));
-      const choices: Choice[] = result.playlists.map((p, i) => ({ key: `p${i}`, name: p.name, songs: p.songs, favorites: false, exists: names.has(p.name) }));
-      if (result.favorites.length > 0) choices.unshift({ key: 'favoriten', name: 'Favoriten', songs: result.favorites, favorites: true, exists: false });
-      setChecked(new Set(choices.filter((c) => !c.exists).map((c) => c.key)));
+      // Doppelte Namen (eigene Playlists oder mehrfach in der Datei) bekommen „(2)“, „(3)“ …
+      const taken = own.map((p) => p.name);
+      const choices: Choice[] = result.playlists.map((p, i) => {
+        const name = uniqueName(p.name, taken);
+        taken.push(name);
+        return { key: `p${i}`, name, songs: p.songs, favorites: false };
+      });
+      if (result.favorites.length > 0) choices.unshift({ key: 'favoriten', name: 'Favoriten', songs: result.favorites, favorites: true });
+      setNames({});
+      setChecked(new Set(choices.map((c) => c.key)));
       setState({ kind: 'choose', choices });
     } catch (e) {
       setState({ kind: 'pick', error: errorText(e) });
@@ -57,11 +63,20 @@ export default function ImportScreen() {
   const save = async (choices: Choice[]) => {
     const chosen = choices.filter((c) => checked.has(c.key));
     try {
+      // Auch ein von Hand geänderter Name wird nicht doppelt; leer → „Meine Playlist #n“ (createPlaylist).
+      const taken = (await listPlaylists()).map((p) => p.name);
+      const finalName = new Map<string, string>();
+      for (const c of chosen) {
+        const typed = (names[c.key] ?? c.name).trim();
+        const name = typed ? uniqueName(typed, taken) : '';
+        taken.push(name);
+        finalName.set(c.key, name);
+      }
       // Von hinten: Die Bibliothek zeigt neue Playlists zuerst, so bleibt die Reihenfolge der Datei.
       for (const [i, c] of [...chosen].reverse().entries()) {
         setState({ kind: 'busy', message: `Wird übernommen … ${i + 1} von ${chosen.length}` });
         if (c.favorites) await addFavorites(c.songs);
-        else await createPlaylist(c.name, '🎶', c.songs);
+        else await createPlaylist(finalName.get(c.key) ?? c.name, '🎶', c.songs);
       }
       toast.show(`📥 ${pluralize(chosen.length, 'Liste', 'Listen')} übernommen. Cover und Aufnahmen werden nach und nach ergänzt.`, 5000);
       // Wer während des Speicherns schon weitergegangen ist, bleibt, wo er ist.
@@ -89,12 +104,12 @@ export default function ImportScreen() {
       <DetailScreen title="Playlist importieren">
         <FlatList
           data={choices}
-          extraData={checked}
+          extraData={[checked, names]}
           keyExtractor={(c) => c.key}
           contentContainerStyle={styles.body}
           ListHeaderComponent={
             <View style={styles.head}>
-              <Text style={styles.hint}>Wähle aus, was übernommen werden soll.</Text>
+              <Text style={styles.hint}>Wähle aus, was übernommen werden soll. Namen lassen sich vorher ändern.</Text>
               <PillButton
                 label={allOn ? 'Keine auswählen' : 'Alle auswählen'}
                 onPress={() => setChecked(new Set(allOn ? [] : choices.map((c) => c.key)))}
@@ -113,12 +128,24 @@ export default function ImportScreen() {
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
                 <Text style={styles.icon}>{c.favorites ? '❤' : '🎶'}</Text>
                 <View style={styles.texts}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {c.name}
-                  </Text>
+                  {c.favorites ? (
+                    <Text style={styles.name} numberOfLines={1}>
+                      {c.name}
+                    </Text>
+                  ) : (
+                    <TextInput
+                      value={names[c.key] ?? c.name}
+                      onChangeText={(t) => setNames((prev) => ({ ...prev, [c.key]: t }))}
+                      accessibilityLabel="Name der Playlist"
+                      placeholder="Meine Playlist"
+                      placeholderTextColor={colors.textMuted}
+                      selectionColor={colors.accent}
+                      maxLength={100}
+                      style={[styles.name, styles.nameInput]}
+                    />
+                  )}
                   <Text style={styles.hint} numberOfLines={1}>
                     {pluralize(c.songs.length, 'Song', 'Songs')}
-                    {c.exists ? ' • gibt es schon, würde doppelt angelegt' : ''}
                   </Text>
                 </View>
                 <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.accent : colors.textMuted} />
@@ -186,5 +213,6 @@ const styles = StyleSheet.create({
   icon: { fontSize: 18 },
   texts: { flex: 1 },
   name: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
+  nameInput: { paddingVertical: spacing.xs, paddingHorizontal: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
   footer: { padding: spacing.screen, borderTopWidth: 1, borderTopColor: colors.border },
 });

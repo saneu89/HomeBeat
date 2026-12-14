@@ -114,6 +114,14 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE tracks ADD COLUMN unresolved INTEGER NOT NULL DEFAULT 0;
   `,
+  // 5 – Letzte Suchen (Plan v9.0, A2): höchstens 20, `key` = normalizeQuery(query) – erneut gesucht rückt nach oben statt doppelt.
+  `
+  CREATE TABLE recent_searches (
+    key         TEXT PRIMARY KEY NOT NULL,
+    query       TEXT NOT NULL,
+    searched_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

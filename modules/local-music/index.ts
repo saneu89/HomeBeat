@@ -1,4 +1,4 @@
-import { requireOptionalNativeModule } from 'expo';
+import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 
 export interface LocalFile {
   /** content://-Adresse, direkt abspielbar. */
@@ -16,5 +16,13 @@ export interface LocalFile {
   folder: string;
 }
 
-/** Musikdateien aus Androids Mediathek; null, wo es das Modul nicht gibt (iOS, ältere APK). */
-export default requireOptionalNativeModule<{ getMusic(): Promise<LocalFile[]> }>('LocalMusic');
+interface LocalMusicModule {
+  getMusic(): Promise<LocalFile[]>;
+  addListener(event: 'onCallChange', listener: (e: { inCall: boolean }) => void): EventSubscription;
+}
+
+/**
+ * Musikdateien aus Androids Mediathek und Anruf-Erkennung (`onCallChange`: Klingeln oder Telefonat, auch Internet-Anrufe);
+ * null, wo es das Modul nicht gibt (iOS, ältere APK).
+ */
+export default requireOptionalNativeModule<LocalMusicModule>('LocalMusic');

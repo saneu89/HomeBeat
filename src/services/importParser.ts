@@ -166,6 +166,24 @@ function decode(bytes: Uint8Array): string {
 
 const baseName = (path: string) => path.split('/').pop() ?? path;
 
+/** Playlistname aus dem Dateinamen: „Meine_Roadtrip-Songs.csv“ → „Meine Roadtrip Songs“ (Bindestrich nur zwischen Wörtern). */
+export function playlistNameFromFile(path: string): string {
+  return baseName(path)
+    .replace(/\.[^.\s]{1,5}$/, '')
+    .replace(/_/g, ' ')
+    .replace(/(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Gibt es den Namen schon (ohne Groß-/Kleinschreibung), kommt „(2)“, „(3)“ … dazu. */
+export function uniqueName(name: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map(foldText));
+  let candidate = name;
+  for (let n = 2; used.has(foldText(candidate)); n++) candidate = `${name} (${n})`;
+  return candidate;
+}
+
 function parseFile(name: string, bytes: Uint8Array, out: ImportResult): void {
   // ZIP an der Kennung „PK“ erkennen: Der Dateiname fehlt bei manchen Datei-Anbietern.
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
@@ -193,7 +211,7 @@ function parseFile(name: string, bytes: Uint8Array, out: ImportResult): void {
       throw new Error('Das ist eine HomeBeat-Sicherung. Sie lässt sich in den Einstellungen unter „Aus Sicherung wiederherstellen“ einlesen.');
     }
     parseSpotify(data, out);
-  } else parseCsvFile(content, baseName(name).replace(/\.csv$/i, '').replace(/_/g, ' ').trim() || 'Importierte Playlist', out);
+  } else parseCsvFile(content, playlistNameFromFile(name) || 'Importierte Playlist', out);
 }
 
 /** Liest alle gewählten Dateien; wirft mit verständlichem Text, wenn nichts Brauchbares darin steht. */

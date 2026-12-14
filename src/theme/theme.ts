@@ -43,6 +43,43 @@ export const colors = {
   sheet: '#151822',
 } as const;
 
+/** Wählbare Akzentfarben (Einstellungen → Darstellung). Hauptton, gedrückt, Schrift, Schrift hell – alle mit weißer Schrift lesbar. */
+const ACCENT_BASES = {
+  rot: { label: 'Rot', base: '#e11d48', pressed: '#be123c', text: '#fb7185', textSoft: '#fda4af' },
+  orange: { label: 'Orange', base: '#ea580c', pressed: '#c2410c', text: '#fb923c', textSoft: '#fdba74' },
+  gruen: { label: 'Grün', base: '#059669', pressed: '#047857', text: '#34d399', textSoft: '#6ee7b7' },
+  tuerkis: { label: 'Türkis', base: '#0891b2', pressed: '#0e7490', text: '#22d3ee', textSoft: '#67e8f9' },
+  blau: { label: 'Blau', base: '#2563eb', pressed: '#1d4ed8', text: '#60a5fa', textSoft: '#93c5fd' },
+  violett: { label: 'Violett', base: '#7c3aed', pressed: '#6d28d9', text: '#a78bfa', textSoft: '#c4b5fd' },
+  pink: { label: 'Pink', base: '#db2777', pressed: '#be185d', text: '#f472b6', textSoft: '#f9a8d4' },
+} as const;
+
+export type AccentId = keyof typeof ACCENT_BASES;
+export const ACCENTS = Object.entries(ACCENT_BASES).map(([id, a]) => ({ id: id as AccentId, label: a.label, color: a.base }));
+
+const rgba = (hex: string, alpha: number) =>
+  `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
+
+/**
+ * Setzt die Akzentfarbe. Nur beim Start aufrufen (src/theme/applyAccent.ts), bevor Bildschirme ihre Styles anlegen –
+ * die StyleSheets lesen `colors` einmalig; eine neue Wahl wirkt deshalb erst nach einem Neustart.
+ */
+export function applyAccent(id: string | null): void {
+  const a = ACCENT_BASES[id as AccentId];
+  if (!a) return;
+  Object.assign(colors as Record<keyof typeof colors, string>, {
+    headerTint: rgba(a.base, 0.07),
+    accent: a.base,
+    accentPressed: a.pressed,
+    accentSoft: rgba(a.base, 0.14),
+    accentBorder: rgba(a.base, 0.35),
+    accentGlow: rgba(a.base, 0.25),
+    accentText: a.text,
+    accentTextSoft: a.textSoft,
+    playerGlow: rgba(a.base, 0.12),
+  });
+}
+
 /** Entdecken-Kacheln: kräftig, aber dunkel genug für weiße Schrift. */
 export const tileColors = {
   red: '#be123c',
