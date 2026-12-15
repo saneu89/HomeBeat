@@ -26,6 +26,7 @@ interface FyPodcast {
   description?: string | null;
   layoutImageURL?: string | null;
   imgURL?: string | null;
+  xmlURL?: string | null;
   rank?: number;
 }
 
@@ -51,6 +52,7 @@ const mapShow = (p: FyPodcast): UnifiedItem => ({
   title: htmlToText(p.title ?? ''),
   artist: htmlToText(p.author ?? ''),
   artworkUrl: p.layoutImageURL || p.imgURL || undefined,
+  feedUrl: p.xmlURL || undefined,
   isLive: false,
   isExplicit: false,
 });

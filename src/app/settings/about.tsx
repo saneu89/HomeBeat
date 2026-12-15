@@ -6,11 +6,14 @@ import { Platform, Share, Text, View } from 'react-native';
 
 import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
+import licenses from '@/config/licenses.json';
 import { versionLines } from '@/services/DiagnosticsService';
 import { playbackErrorLines } from '@/services/errorLog';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
+
+const YT_VERSION = licenses.find((l) => l.name === 'youtubei.js')?.version ?? '–';
 
 /** z. B. „samsung SM-A546B, Android 14“. */
 function deviceText(): string {
@@ -55,6 +58,7 @@ export default function AboutScreen() {
           Version {version}
           {date ? ` · Stand ${date}` : ''}
         </Text>
+        <Text style={settingsStyles.desc}>YouTube-Baustein youtubei.js {YT_VERSION}</Text>
         <Text style={settingsStyles.text}>Entwickelt von {ABOUT.developer}</Text>
       </View>
 

@@ -5,11 +5,11 @@ import { archiveProvider } from './archive';
 import { audiusProvider } from './audius';
 import { fyydProvider } from './fyyd';
 import { hearthisProvider } from './hearthis';
+import { itunesProvider } from './itunes';
 import { jamendoProvider } from './jamendo';
 import { jiosaavnProvider } from './jiosaavn';
 import type { MusicProvider } from './MusicProvider';
 import { openverseProvider } from './openverse';
-import { podcastIndexProvider } from './podcastindex';
 import { radioBrowserProvider } from './radiobrowser';
 import { librivoxProvider } from './librivox';
 import { localProvider } from './local';
@@ -29,8 +29,8 @@ export const PROVIDERS: readonly MusicProvider[] = [
   archiveProvider,
   openverseProvider,
   librivoxProvider,
-  podcastIndexProvider,
   fyydProvider,
+  itunesProvider,
   hearthisProvider,
   jiosaavnProvider,
   radioBrowserProvider,

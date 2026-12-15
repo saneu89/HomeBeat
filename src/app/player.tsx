@@ -22,7 +22,7 @@ import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, SLEEP_OPTIONS, usePlayerState, type QueueEntry } from '@/services/playerStore';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
-import { formatDuration } from '@/utils/format';
+import { codecLabel, formatDuration } from '@/utils/format';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -68,7 +68,7 @@ export default function PlayerScreen() {
   const lyricsBig = playerView === 'lyrics';
   const info = nowPlaying?.uid === entry.uid ? nowPlaying : null;
   const qualityText = info
-    ? [info.via === 'Datei' ? 'Offline' : info.via, info.bitrateKbps ? `${info.bitrateKbps} kbps` : null, info.codec?.toUpperCase()]
+    ? [info.codec && codecLabel(info.codec), info.bitrateKbps ? `${info.bitrateKbps} kbps` : null, info.via === 'Datei' ? 'Offline' : info.via]
         .filter(Boolean)
         .join(' · ')
     : 'Stream wird gesucht …';

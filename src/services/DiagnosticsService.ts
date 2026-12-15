@@ -24,8 +24,8 @@ const TEST_QUERY: Partial<Record<MusicProvider['id'], string>> = {
   librivox: 'Alice Wonderland',
   openverse: 'piano',
   hearthis: 'house',
-  podcastindex: 'Deutschlandfunk',
   fyyd: 'Deutschlandfunk',
+  itunes: 'Deutschlandfunk',
   radiobrowser: 'SWR3',
 };
 const DEFAULT_QUERY = 'Daft Punk Get Lucky';

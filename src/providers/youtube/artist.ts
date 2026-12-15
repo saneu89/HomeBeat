@@ -45,6 +45,21 @@ function mapRelease(item: TwoRow, artist: string): UnifiedItem | null {
   };
 }
 
+/** Eintrag aus „Das könnte Fans auch gefallen“. */
+function mapArtist(item: TwoRow): UnifiedItem | null {
+  if (item.item_type !== 'artist' || !item.id) return null;
+  return {
+    id: makeItemId('yt', `artist:${item.id}`),
+    type: 'artist',
+    title: item.title.text ?? '',
+    artist: '',
+    artworkUrl: bestArtwork(item.thumbnail),
+    source: 'yt',
+    isLive: false,
+    isExplicit: false,
+  };
+}
+
 /** Diskografie-Regal erkennen – sprachunabhängig über den Browse-Endpunkt. */
 function releaseKind(shelf: Shelf): ReleaseKind | null {
   if (!shelf.is(YTNodes.MusicCarouselShelf)) return null;
@@ -86,6 +101,10 @@ export async function getYtArtist(
     }
   }
 
+  const similar = page.sections
+    .flatMap((shelf): UnifiedItem[] => (shelf.is(YTNodes.MusicCarouselShelf) ? shelf.contents.flatMap((n) => (n.is(YTNodes.MusicTwoRowItem) ? (mapArtist(n) ?? []) : [])) : []))
+    .filter((a) => !a.id.endsWith(`:${channelId}`));
+
   return {
     item: {
       id: makeItemId('yt', `artist:${channelId}`),
@@ -100,6 +119,7 @@ export async function getYtArtist(
     topSongs,
     albums: preview.albums,
     singles: preview.singles,
+    similar,
   };
 }
 

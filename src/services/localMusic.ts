@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 
@@ -151,7 +152,26 @@ export async function findLocalFile(item: UnifiedItem): Promise<LocalTrack | und
   if (item.type !== 'track') return undefined;
   const list = (await scan) ?? [];
   // Steht die Datei selbst in einer Playlist, spielt sie auch aus einem ausgeschlossenen Ordner.
-  return all?.find((t) => t.id === item.id) ?? (bestMatch(item, list, SAME_SONG_SCORE) as LocalTrack | undefined);
+  return (
+    all?.find((t) => t.id === item.id) ??
+    // Gibt es den Song mehrfach, die FLAC-Fassung.
+    ((bestMatch(item, list.filter((t) => /\.flac$/i.test(t.fileName)), SAME_SONG_SCORE) ?? bestMatch(item, list, SAME_SONG_SCORE)) as LocalTrack | undefined)
+  );
+}
+
+/** Format laut Dateiendung, mittlere Bitrate aus Dateigröße und Dauer. */
+export function localFormat(track: LocalTrack): { codec?: string; bitrateKbps?: number } {
+  const ext = /\.(\w{2,4})$/.exec(track.fileName)?.[1].toLowerCase();
+  let bytes = 0;
+  try {
+    bytes = new File(track.uri).size ?? 0;
+  } catch {
+    // Anbieter nennt keine Größe: ohne Bitrate anzeigen.
+  }
+  return {
+    codec: ext === 'm4a' || ext === 'mp4' ? 'aac' : ext,
+    bitrateKbps: bytes && track.durationSec ? Math.round((bytes * 8) / track.durationSec / 1000) : undefined,
+  };
 }
 
 /** Dateien, in deren Titel, Künstler oder Album jedes Suchwort vorkommt. */

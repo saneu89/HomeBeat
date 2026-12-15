@@ -19,6 +19,8 @@ export interface ArtistDetails {
   topSongs: UnifiedItem[];
   albums: UnifiedItem[];
   singles: UnifiedItem[];
+  /** Ähnliche Künstler; leer, wenn die Quelle keine nennt. */
+  similar: UnifiedItem[];
 }
 
 export interface ArtistReleases {
@@ -43,6 +45,8 @@ export interface MusicProvider {
   streamAttempts?(item: UnifiedItem, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[];
   /** Langsame Notwege (z. B. Invidious/Piped) – erst nach den Ausweichquellen anderer Anbieter. */
   fallbackStreamAttempts?(item: UnifiedItem, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[];
+  /** Alles, was es von diesem Künstler verlustfrei (FLAC) gibt – für die Qualität „Beste“. */
+  losslessTracks?(artist: string, signal: AbortSignal): Promise<UnifiedItem[]>;
   /** true = Quelle eignet sich, um Songs ohne eigenen Stream per „Künstler – Titel“ aufzulösen. */
   readonly canResolveMatches?: boolean;
   /** Künstlerseite (artistId = UnifiedItem-ID mit Präfix). Fehlt die Methode, hat die Quelle keine Künstlerseiten. */

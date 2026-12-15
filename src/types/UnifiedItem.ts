@@ -7,8 +7,9 @@ export type SourceId =
   | 'archive'
   | 'openverse'
   | 'librivox'
-  | 'podcastindex'
   | 'fyyd'
+  /** Apple Podcasts (iTunes-Suche). */
+  | 'itunes'
   | 'hearthis'
   | 'bandcamp'
   | 'mixcloud'
@@ -53,6 +54,8 @@ export interface UnifiedItem {
   localFileUri?: string;
   /** Nur Radiosender: feste Stream-Adresse als Rückfall, falls das Senderverzeichnis nicht antwortet. */
   streamUrl?: string;
+  /** Nur Podcasts: Adresse des RSS-Feeds (erkennt dieselbe Sendung in beiden Verzeichnissen). */
+  feedUrl?: string;
   bitrateKbps?: number;
   codec?: string;
   /** Nur importierte Songs: Es wurde keine abspielbare Quelle gefunden. */
@@ -68,8 +71,8 @@ export const SOURCE_BADGE: Record<SourceId, string> = {
   archive: 'ARC',
   openverse: 'OV',
   librivox: 'LV',
-  podcastindex: 'POD',
   fyyd: 'FYYD',
+  itunes: 'POD',
   hearthis: 'HT',
   bandcamp: 'BC',
   mixcloud: 'MC',
@@ -92,8 +95,8 @@ export const SOURCE_NAMES: { id: SourceId; name: string }[] = [
   { id: 'archive', name: 'Internet Archive' },
   { id: 'openverse', name: 'Openverse' },
   { id: 'librivox', name: 'LibriVox' },
-  { id: 'podcastindex', name: 'Podcast Index' },
   { id: 'fyyd', name: 'fyyd' },
+  { id: 'itunes', name: 'Apple Podcasts' },
   { id: 'hearthis', name: 'hearthis.at' },
   { id: 'jiosaavn', name: 'JioSaavn' },
   { id: 'radiobrowser', name: 'Radio Browser' },

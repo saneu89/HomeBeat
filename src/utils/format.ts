@@ -33,3 +33,6 @@ export function formatTotalDuration(items: UnifiedItem[]): string {
   const min = Math.max(1, Math.round(items.reduce((sum, i) => sum + i.durationSec!, 0) / 60));
   return min < 60 ? `${min} Min.` : `${Math.floor(min / 60)} Std. ${min % 60} Min.`;
 }
+
+/** „mp4a“ → „AAC“, „opus“ → „Opus“, sonst Großbuchstaben („FLAC“, „MP3“). */
+export const codecLabel = (codec: string): string => (/^(mp4a|aac|m4a)/i.test(codec) ? 'AAC' : /^opus/i.test(codec) ? 'Opus' : codec.toUpperCase());

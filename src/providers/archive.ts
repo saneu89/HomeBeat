@@ -1,5 +1,5 @@
 import { fetchJson } from '@/services/streams/fetchUtils';
-import type { StreamAttempt } from '@/services/streams/types';
+import type { StreamAttempt, StreamQuality } from '@/services/streams/types';
 import { makeItemId, parseItemId, type ItemType, type SourceId, type UnifiedItem } from '@/types/UnifiedItem';
 
 import type { MusicProvider, SearchOptions } from './MusicProvider';
@@ -29,6 +29,9 @@ interface ArchiveFile {
   length?: string;
   title?: string;
   track?: string;
+  bitrate?: string;
+  /** Datei, aus der das Archiv diese erzeugt hat – bei MP3 oft die FLAC-Fassung. */
+  original?: string;
 }
 
 const firstOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
@@ -82,11 +85,33 @@ export async function queryArchive(
   }));
 }
 
+/** Dateilisten der zuletzt gebrauchten Einträge (Detailseite, danach jeder Titel daraus in „Beste“). */
+const fileLists = new Map<string, Promise<ArchiveFile[]>>();
+function filesOf(identifier: string, signal?: AbortSignal): Promise<ArchiveFile[]> {
+  const hit = fileLists.get(identifier);
+  if (hit) return hit;
+  const files = fetchJson<{ result?: ArchiveFile[] }>(`${BASE}/metadata/${encodeURIComponent(identifier)}/files`, { signal }).then((d) => d.result ?? []);
+  if (fileLists.size >= 30) fileLists.delete(fileLists.keys().next().value!);
+  fileLists.set(identifier, files);
+  files.catch(() => fileLists.delete(identifier));
+  return files;
+}
+
+/** Die FLAC-Fassung zu einer MP3 des Archivs: ihr Original, aus demselben Original erzeugt oder daneben mit gleichem Namen hochgeladen. */
+export function flacFor(files: ArchiveFile[], mp3: string): string | undefined {
+  const isFlac = (f: ArchiveFile) => /flac$/i.test(f.format ?? '');
+  const stem = (name: string) => name.replace(/\.\w+$/, '');
+  const original = files.find((f) => f.name === mp3)?.original;
+  return (
+    files.find((f) => f.name === original && isFlac(f)) ??
+    files.find((f) => isFlac(f) && f.original !== mp3 && ((!!original && f.original === original) || stem(f.name) === stem(mp3)))
+  )?.name;
+}
+
 /** Abspielbare Dateien eines Archiv-Eintrags als Titel derselben Quelle. */
-export async function archiveTracks(container: UnifiedItem, trackType: ItemType): Promise<UnifiedItem[]> {
+export async function archiveTracks(container: UnifiedItem, trackType: ItemType, signal?: AbortSignal): Promise<UnifiedItem[]> {
   const { source, nativeId } = parseItemId(container.id);
-  const data = await fetchJson<{ result?: ArchiveFile[] }>(`${BASE}/metadata/${encodeURIComponent(nativeId)}/files`);
-  const files = data.result ?? [];
+  const files = await filesOf(nativeId, signal);
   const format = MP3_FORMATS.find((f) => files.some((file) => file.format === f));
   return files
     .filter((f) => f.format === format)
@@ -103,6 +128,7 @@ export async function archiveTracks(container: UnifiedItem, trackType: ItemType)
       isLive: false,
       isExplicit: false,
       codec: 'mp3',
+      bitrateKbps: Math.round(Number(f.bitrate)) || undefined,
     }));
 }
 
@@ -114,26 +140,33 @@ export async function archiveDescription(item: UnifiedItem): Promise<string> {
   return Array.isArray(text) ? text.join('\n') : text;
 }
 
-/** Stream einer Archiv-Datei; die ID enthält Eintrag und Dateiname. */
-export function archiveStreamAttempts(item: UnifiedItem): StreamAttempt[] {
+/** Stream einer Archiv-Datei; die ID enthält Eintrag und Dateiname. Bei „Beste“ zuerst die FLAC-Fassung, falls es eine gibt. */
+export function archiveStreamAttempts(item: UnifiedItem, quality?: StreamQuality): StreamAttempt[] {
   const { source, nativeId } = parseItemId(item.id);
   const slash = nativeId.indexOf('/');
   if (slash < 0) return []; // Container (Album/Hörbuch) hat keinen eigenen Stream
-  const path = [nativeId.slice(0, slash), ...nativeId.slice(slash + 1).split('/')].map(encodeURIComponent).join('/');
-  return [
-    {
-      key: source,
-      resolve: async () => ({
-        url: `${BASE}/download/${path}`,
-        mimeType: 'audio/mpeg',
-        codec: 'mp3',
-        source,
-        via: 'Internet Archive',
-        isLocal: false,
-        expiresAt: Date.now() + 60 * 60 * 1000,
-      }),
+  const [identifier, name] = [nativeId.slice(0, slash), nativeId.slice(slash + 1)];
+  const stream = (file: string, mimeType: string, codec: string, bitrateKbps?: number) => ({
+    url: `${BASE}/download/${[identifier, ...file.split('/')].map(encodeURIComponent).join('/')}`,
+    mimeType,
+    codec,
+    bitrateKbps,
+    source,
+    via: 'Internet Archive',
+    isLocal: false,
+    expiresAt: Date.now() + 60 * 60 * 1000,
+  });
+  const mp3: StreamAttempt = { key: source, resolve: async () => stream(name, 'audio/mpeg', 'mp3', item.bitrateKbps) };
+  if (quality !== 'best') return [mp3];
+  const flac: StreamAttempt = {
+    key: `${source}:flac`,
+    resolve: async (signal) => {
+      const file = flacFor(await filesOf(identifier, signal), name);
+      if (!file) throw new Error('keine FLAC-Fassung vorhanden');
+      return stream(file, 'audio/flac', 'flac');
     },
-  ];
+  };
+  return [flac, mp3];
 }
 
 export const archiveProvider: MusicProvider = {
@@ -156,5 +189,13 @@ export const archiveProvider: MusicProvider = {
   },
   getAlbumTracks: (album) => archiveTracks(album, 'track'),
   getDescription: archiveDescription,
-  streamAttempts: (item) => archiveStreamAttempts(item),
+  streamAttempts: archiveStreamAttempts,
+  /** Nur Netlabels (frei veröffentlicht, Studioaufnahmen) – Konzertmitschnitte sind andere Aufnahmen. */
+  async losslessTracks(artist, signal) {
+    const name = clean(artist);
+    if (!name) return [];
+    const albums = await queryArchive('archive', 'album', `creator:"${name}" AND collection:netlabels AND format:flac`, 'downloads', 6, signal);
+    const lists = await Promise.all(albums.map((a) => archiveTracks({ ...a, artist: a.artist || artist }, 'track', signal).catch(() => [])));
+    return lists.flat();
+  },
 };

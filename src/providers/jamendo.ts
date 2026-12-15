@@ -6,8 +6,8 @@ import type { MusicProvider } from './MusicProvider';
 
 /**
  * Jamendo – API v3.0 (https://developer.jamendo.com/v3.0/tracks), Suche nur mit JAMENDO_CLIENT_ID.
- * Der Stream selbst (prod-1.storage.jamendo.com, mp32 = MP3 VBR) braucht keinen Schlüssel
- * (geprüft 05.12.2026: HTTP 206). Ohne Schlüssel ist die Quelle trotzdem aus (isAvailable gilt für Suche
+ * Der Stream selbst (prod-1.storage.jamendo.com, mp32 = MP3 VBR, flac = verlustfrei) braucht keinen Schlüssel
+ * (geprüft 15.12.2026: HTTP 206). Ohne Schlüssel ist die Quelle trotzdem aus (isAvailable gilt für Suche
  * und Abspielen); Jamendo-Titel kommen dann über Openverse (Quelle „openverse“).
  */
 const API = 'https://api.jamendo.com/v3.0';
@@ -37,34 +37,37 @@ function mapTrack(t: JamTrack): UnifiedItem {
   };
 }
 
+async function tracks(query: Record<string, string>, signal?: AbortSignal): Promise<UnifiedItem[]> {
+  const params = new URLSearchParams({ client_id: getSecret('JAMENDO_CLIENT_ID') ?? '', format: 'json', imagesize: '500', ...query });
+  const data = await fetchJson<{ headers?: { status?: string; error_message?: string }; results?: JamTrack[] }>(`${API}/tracks/?${params}`, { signal });
+  if (data.headers?.status === 'failed') throw new Error(`Jamendo: ${data.headers.error_message ?? 'Fehler'}`);
+  return (data.results ?? []).map(mapTrack);
+}
+
 export const jamendoProvider: MusicProvider = {
   id: 'jamendo',
   name: 'Jamendo',
   supportedTypes: ['track'],
   isAvailable: () => !!getSecret('JAMENDO_CLIENT_ID'),
 
-  async search(query, options) {
-    const url = `${API}/tracks/?client_id=${encodeURIComponent(getSecret('JAMENDO_CLIENT_ID') ?? '')}&format=json&search=${encodeURIComponent(query)}&limit=${options?.limit ?? 20}&imagesize=500`;
-    const data = await fetchJson<{ headers?: { status?: string; error_message?: string }; results?: JamTrack[] }>(url, { signal: options?.signal });
-    if (data.headers?.status === 'failed') throw new Error(`Jamendo: ${data.headers.error_message ?? 'Fehler'}`);
-    return (data.results ?? []).map(mapTrack);
-  },
+  search: (query, options) => tracks({ search: query, limit: String(options?.limit ?? 20) }, options?.signal),
+  losslessTracks: (artist, signal) => tracks({ artist_name: artist, limit: '200' }, signal),
 
-  streamAttempts(item) {
+  streamAttempts(item, quality) {
     const { nativeId } = parseItemId(item.id);
-    return [
-      {
-        key: 'jamendo',
-        resolve: async () => ({
-          url: `https://prod-1.storage.jamendo.com/?trackid=${encodeURIComponent(nativeId)}&format=mp32`,
-          mimeType: 'audio/mpeg',
-          codec: 'mp3',
-          source: 'jamendo' as const,
-          via: 'Jamendo',
-          isLocal: false,
-          expiresAt: Date.now() + 60 * 60 * 1000,
-        }),
-      },
-    ];
+    const attempt = (key: string, format: string, mimeType: string, codec: string) => ({
+      key,
+      resolve: async () => ({
+        url: `https://prod-1.storage.jamendo.com/?trackid=${encodeURIComponent(nativeId)}&format=${format}`,
+        mimeType,
+        codec,
+        source: 'jamendo' as const,
+        via: 'Jamendo',
+        isLocal: false,
+        expiresAt: Date.now() + 60 * 60 * 1000,
+      }),
+    });
+    const mp3 = attempt('jamendo', 'mp32', 'audio/mpeg', 'mp3');
+    return quality === 'best' ? [attempt('jamendo:flac', 'flac', 'audio/flac', 'flac'), mp3] : [mp3];
   },
 };

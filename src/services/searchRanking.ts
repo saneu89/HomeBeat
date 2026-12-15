@@ -260,6 +260,12 @@ function overlap(core: string, q: string): number {
 /** Dauer-Toleranz, ab der zwei gleich benannte Songs als verschiedene Fassungen gelten. */
 const SAME_SONG_MAX_DIFF_SEC = 5;
 
+const feedKey = (url: string) => url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+/** Dieselbe Sendung in zwei Verzeichnissen: gleicher Feed oder gleicher Titel vom selben Anbieter. */
+const samePodcast = (a: UnifiedItem, b: UnifiedItem) =>
+  (!!a.feedUrl && !!b.feedUrl && feedKey(a.feedUrl) === feedKey(b.feedUrl)) ||
+  (normalizeText(a.title) === normalizeText(b.title) && primaryArtist(a.artist) === primaryArtist(b.artist));
+
 /**
  * Doppelte Songs verschiedener Quellen zusammenfassen (nach `rankResults`, damit der Bonus
  * „bei mehreren Quellen gefunden“ schon vergeben ist): gleicher Titel + gleicher erster Künstler
@@ -286,7 +292,13 @@ export function mergeDuplicates(results: RankedResults): RankedResults {
   const ranked = { ...results, topHit, localIds, items: results.items.filter((i) => i !== topHit && !online.has(i)) };
 
   const kept = new Map<string, UnifiedItem[]>();
+  const podcasts: UnifiedItem[] = [];
   const isDuplicate = (item: UnifiedItem) => {
+    if (item.type === 'podcast') {
+      const dup = podcasts.some((p) => p.source !== item.source && samePodcast(p, item));
+      if (!dup) podcasts.push(item);
+      return dup;
+    }
     if (item.type !== 'track') return false;
     const key = `${normalizeText(item.title)}|${primaryArtist(item.artist)}`;
     const same = kept.get(key) ?? [];

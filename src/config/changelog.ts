@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-quellen',
+    date: '15.12.2026',
+    title: 'Mehr Podcasts, besserer Klang',
+    items: [
+      'Neu: Deutlich mehr Podcasts in der Suche',
+      'Neu: Qualität „Beste“ spielt Songs verlustfrei, wenn vorhanden',
+      'Neu: Der Player zeigt Format und Bitrate',
+      'Neu: Ähnliche Künstler auf der Künstlerseite',
+    ],
+  },
+  {
     id: '2026-12-15-bibliothek',
     date: '15.12.2026',
     title: 'Bibliothek aufgeräumt',

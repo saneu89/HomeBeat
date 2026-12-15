@@ -48,7 +48,7 @@ export default function PlaybackSettingsScreen() {
           value={settings.dataSaver}
           onChange={(dataSaver) => set({ dataSaver })}
         />
-        <Row desc="„Auto“ nimmt im WLAN die beste und über Mobilfunk normale Qualität. Gilt ab dem nächsten Song. Die tatsächliche Qualität hängt von der Quelle ab." />
+        <Row desc="„Auto“ nimmt im WLAN die beste und über Mobilfunk normale Qualität. Gilt ab dem nächsten Song. „Beste“ nimmt auch verlustfreie Aufnahmen (FLAC), wenn es den Song so gibt – die sind rund zehnmal so groß." />
       </Group>
       <Group title="Klang">
         <ChoiceRow label="Lautstärke angleichen" options={LOUDNESS} value={settings.loudness} onChange={(loudness) => set({ loudness })} />

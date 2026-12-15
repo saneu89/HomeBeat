@@ -4,12 +4,9 @@
  * secrets.ts wird bei `npm install` automatisch aus dieser Datei angelegt und ist in .gitignore.
  * Trage dort deine eigenen (kostenlosen) Schlüssel ein. Ein leerer Wert bedeutet:
  * Die betroffene Quelle wird still übersprungen – die App funktioniert trotzdem.
+ * Im Cloud-Build füllt scripts/ensure-secrets.mjs die Werte aus gleichnamigen EAS-Umgebungsvariablen.
  */
 export const SECRETS = {
-  /** Podcast Index – kostenlos unter https://api.podcastindex.org/signup (Key + Secret per E-Mail). */
-  PODCAST_INDEX_KEY: '',
-  PODCAST_INDEX_SECRET: '',
-
   /** Jamendo – kostenlose Client-ID unter https://devportal.jamendo.com (App anlegen → „Client ID“). */
   JAMENDO_CLIENT_ID: '',
 

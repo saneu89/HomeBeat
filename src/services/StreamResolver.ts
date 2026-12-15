@@ -6,7 +6,8 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 import { isAttemptDisabled } from '@/config/remote';
 
 import { isCasting } from './castStore';
-import { findLocalFile } from './localMusic';
+import { findLocalFile, localFormat, type LocalTrack } from './localMusic';
+import { losslessAttempts } from './lossless';
 import { bestMatch } from './matching';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
@@ -21,6 +22,7 @@ import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/typ
  *   → gleicher Song bei anderen Quellen („Künstler – Titel“ mit Dauer-Abgleich ±5 s) in der
  *   Reihenfolge YouTube Music, JioSaavn, SoundCloud, Audius → zuletzt Invidious/Piped (langsam,
  *   meist offline – stünden sie vorne, käme die Ausweichquelle erst nach bis zu ~50 s).
+ * - Qualität „Beste“: FLAC geht vor – eine FLAC-Datei auf dem Handy, dann derselbe Song bei Jamendo/Internet Archive (lossless.ts).
  * - Jede URL wird vor der Übergabe an den Player ab 2 MB probegelesen (YouTube ohne PO-Token: 403).
  * - Fehlgeschlagene Wege werden über `exclude` übersprungen, damit der Player bei einem Fehler
  *   automatisch den nächsten Weg nimmt.
@@ -62,6 +64,12 @@ const ATTEMPT_TIMEOUT_MS = 12_000;
 const MATCH_SEARCH_TIMEOUT_MS = 8_000;
 
 type Candidate = { key: string; item: UnifiedItem; attempt: StreamAttempt };
+
+function fileCandidate(own: LocalTrack): Candidate {
+  const key = 'local:datei';
+  const resolve = async () => ({ url: own.uri, source: own.source, via: 'Auf diesem Handy', isLocal: true, ...localFormat(own), expiresAt: Number.MAX_SAFE_INTEGER });
+  return { key, item: own, attempt: { key, resolve } };
+}
 
 function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, timeoutMs: number, outer?: AbortSignal): Promise<T> {
   const controller = new AbortController();
@@ -110,8 +118,11 @@ class StreamResolverImpl {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
           // HLS-Wiedergabelisten sind klein, Live-Streams endlos – dort nichts zu prüfen.
-          if (!s.isLocal && !item.isLive && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, signal);
-          return s;
+          if (s.isLocal || item.isLive || /mpegurl/i.test(s.mimeType ?? '')) return s;
+          const bytes = await assertStreamReadable(s.url, s.headers, signal);
+          // Nennt die Quelle keine Bitrate: aus Größe und Dauer berechnen.
+          const { durationSec } = candidate.item;
+          return bytes && durationSec && !s.bitrateKbps ? { ...s, bitrateKbps: Math.round((bytes * 8) / durationSec / 1000) } : s;
         }, remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
         // Beim Streamen auf ein anderes Gerät nicht merken, sonst ginge danach der Stream vor die Datei auf dem Handy.
@@ -136,6 +147,9 @@ class StreamResolverImpl {
   ): AsyncGenerator<Candidate> {
     // 1. Lokale Datei (funktioniert auch im Flugmodus) – außer auf Lautsprecher und TV, die nicht auf das Handy zugreifen können
     const casting = isCasting();
+    const ownFile = casting || exclude.has('local:datei') ? undefined : await findLocalFile(item);
+    const flacFirst = quality === 'best' && !!ownFile && localFormat(ownFile).codec === 'flac';
+    if (ownFile && flacFirst) yield fileCandidate(ownFile);
     const file = item.localFileUri || casting ? null : await getDownloadedFile(item.id);
     const localUri = casting ? undefined : (item.localFileUri ?? file?.fileUri);
     if (localUri && !exclude.has('local')) {
@@ -157,20 +171,7 @@ class StreamResolverImpl {
         },
       };
     }
-    if (!casting && !exclude.has('local:datei')) {
-      const own = await findLocalFile(item);
-      if (own) {
-        const { uri } = own;
-        yield {
-          key: 'local:datei',
-          item: own,
-          attempt: {
-            key: 'local:datei',
-            resolve: async () => ({ url: uri, source: 'local', via: 'Auf diesem Handy', isLocal: true, expiresAt: Number.MAX_SAFE_INTEGER }),
-          },
-        };
-      }
-    }
+    if (ownFile && !flacFirst) yield fileCandidate(ownFile);
     const heard = casting || exclude.has('local:cache') ? null : await getCachedPlay(item.id);
     if (heard) {
       yield {
@@ -196,6 +197,9 @@ class StreamResolverImpl {
     }
     if (playbackSettings.get().offlineMode) failures.push(OFFLINE_MESSAGE);
     if (options.offlineOnly || playbackSettings.get().offlineMode) return;
+
+    // Derselbe Song verlustfrei
+    if (quality === 'best') for (const c of await losslessAttempts(item)) if (!exclude.has(c.key)) yield c;
 
     // 2. Eigene Quelle des Eintrags
     const own = getProvider(item.source);

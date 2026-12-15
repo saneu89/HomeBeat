@@ -16,6 +16,7 @@ import { allowedItems } from '@/services/playbackSettings';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { openDetail } from '@/services/details';
 import { toggleFollow, useIsFollowed } from '@/services/followStore';
+import { openArtist } from '@/services/SuggestionService';
 import { longPressMenu } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
@@ -160,6 +161,28 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
 
       {releaseSection('albums', 'Alben', 'Alle Alben', artist.albums)}
       {releaseSection('singles', 'Singles & EPs', 'Alle Singles & EPs', artist.singles)}
+
+      {artist.similar.length > 0 ? (
+        <View>
+          <SectionHeader title="Ähnliche Künstler" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.similarRow}>
+            {artist.similar.map((a) => (
+              <Pressable
+                key={a.id}
+                onPress={() => void openArtist(a)}
+                onLongPress={longPressMenu(a)}
+                accessibilityRole="button"
+                accessibilityLabel={`Künstler ${a.title}`}
+                style={styles.similar}>
+                <Artwork uri={a.artworkUrl} style={styles.similarPhoto} />
+                <Text style={styles.similarName} numberOfLines={2}>
+                  {a.title}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -197,6 +220,10 @@ function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonP
 }
 
 const useStyles = themedStyles(({ colors, shadows }) => ({
+  similarRow: { gap: spacing.lg },
+  similar: { width: 96, alignItems: 'center', gap: spacing.sm },
+  similarPhoto: { width: 96, height: 96, borderRadius: radius.pill },
+  similarName: { color: colors.text, fontSize: fonts.size.caption, textAlign: 'center' },
   playRow: { flexDirection: 'row', alignSelf: 'stretch', justifyContent: 'center', gap: spacing.xs },
   big: { alignItems: 'center', gap: spacing.sm, flex: 1, maxWidth: 120 },
   round: {
