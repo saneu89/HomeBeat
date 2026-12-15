@@ -12,6 +12,7 @@ import { requestLocalMusic, scanLocalMusic, useLocalMusic } from '@/services/loc
 import { toast } from '@/services/toastStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
 import { LOCAL_FIELDS, sortLocal, type LocalField } from '@/utils/lists';
 import { NAME_ORDERS, type NameOrder } from '@/utils/sortName';
@@ -30,7 +31,7 @@ export default function LocalMusicScreen() {
     try {
       await action();
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : String(e), 4000);
+      toast.show(errorText(e), 4000);
     }
     setBusy(false);
   };

@@ -14,6 +14,7 @@ import { toast } from '@/services/toastStore';
 import type { Design } from '@/theme/design';
 import { fonts, PALETTES, radius, spacing, type PaletteId } from '@/theme/theme';
 import { readSystemColors, themedStyles, useTheme, useThemeSettings } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 const MODES: { label: string; value: Design['mode'] }[] = [
   { label: 'Dunkel', value: 'dark' },
@@ -37,7 +38,7 @@ export default function AppearanceScreen() {
     Promise.all([resetDesign(), playbackSettings.set({ playerView: 'cover' })])
       .then(() => image && deleteDesignImage(image.file))
       .then(() => toast.show('Darstellung zurückgesetzt'))
-      .catch((e: unknown) => toast.show(`Zurücksetzen fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+      .catch((e: unknown) => toast.show(`Zurücksetzen fehlgeschlagen: ${errorText(e)}`, 4000));
   };
 
   return (

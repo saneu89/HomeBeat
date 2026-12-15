@@ -114,7 +114,9 @@ export default function SearchScreen() {
     const final = await searchAll(normalized, { types: FILTERS[filterIndex].types, signal: controller.signal, onUpdate: show });
     if (controller.signal.aborted) return;
     if (final.ranked.items.length === 0 && !final.ranked.topHit && final.errors.length > 0) {
-      setState({ kind: 'error', message: final.errors.join('\n') });
+      // Nur der häufigste Grund (meist kein Internet); was jede Quelle genau meldet, zeigt die Diagnose.
+      const count = (reason: string) => final.errors.filter((e) => e === reason).length;
+      setState({ kind: 'error', message: [...final.errors].sort((a, b) => count(b) - count(a))[0] });
     }
   }, []);
 
@@ -204,7 +206,7 @@ export default function SearchScreen() {
           <StateView
             kind="error"
             title="Suche fehlgeschlagen"
-            message={`Keine Quelle hat geantwortet.\n${state.message}`}
+            message={state.message}
             onRetry={() => runSearch(query, filter)}
           />
         </View>

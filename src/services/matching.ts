@@ -26,21 +26,37 @@ export function normalizeQuery(s: string): string {
   return s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-export function normalizeText(s: string): string {
-  return foldText(s)
+/**
+ * Merkt sich Ergebnisse: Beim Abgleich mit Tausenden Dateien auf dem Handy kommen dieselben Texte immer wieder,
+ * und die Textzerlegung kostet dabei fast die ganze Zeit.
+ */
+function remembered<T>(fn: (s: string) => T): (s: string) => T {
+  const known = new Map<string, T>();
+  return (s) => {
+    let value = known.get(s);
+    if (value === undefined) {
+      if (known.size > 30_000) known.clear();
+      known.set(s, (value = fn(s)));
+    }
+    return value;
+  };
+}
+
+export const normalizeText = remembered((s) =>
+  foldText(s)
     .replace(/[\(\[][^\)\]]*(official|video|audio|lyric|remaster|visualizer|hd|4k)[^\)\]]*[\)\]]/g, ' ')
     .replace(/\b(feat|ft|featuring)\.?\s+[^-()[\]]+/g, ' ')
     .replace(NOISE, ' ')
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
-}
+    .trim(),
+);
 
 /** Erster Künstler, ohne „feat.“ usw. */
-export function primaryArtist(artist: string): string {
-  return normalizeText(artist.split(/,|;|\s+x\s+|\s+&\s+|\s+und\s+|\s+and\s+|\s+feat\.?\s+|\s+ft\.?\s+/i)[0] ?? artist);
-}
+export const primaryArtist = remembered((artist) =>
+  normalizeText(artist.split(/,|;|\s+x\s+|\s+&\s+|\s+und\s+|\s+and\s+|\s+feat\.?\s+|\s+ft\.?\s+/i)[0] ?? artist),
+);
 
 function tokens(s: string): Set<string> {
   return new Set(s.split(' ').filter((t) => t.length > 0));
@@ -70,10 +86,10 @@ export interface MatchTarget {
 const VARIANT_WORDS = ['slowed', 'reverb', 'sped', 'nightcore', 'remix', 'cover', 'karaoke', 'instrumental', 'live', 'edit', '8d'];
 
 /** Variantenwörter im Rohtext (vor normalizeText, das z. B. Klammern mit „version“ entfernt). */
-function variantWords(s: string): Set<string> {
+const variantWords = remembered((s): ReadonlySet<string> => {
   const words = new Set(s.toLowerCase().split(/[^a-z0-9]+/));
   return new Set(VARIANT_WORDS.filter((w) => words.has(w)));
-}
+});
 
 /**
  * Bewertet, wie gut `candidate` zum gesuchten Song passt (0..1, < 0 = ausgeschlossen).

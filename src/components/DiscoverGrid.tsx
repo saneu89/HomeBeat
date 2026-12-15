@@ -12,6 +12,7 @@ import { toast } from '@/services/toastStore';
 import { fonts, radius, sizes, spacing, tileColors } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { countLabel, type UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 
 type Row = { key: string; header: string } | { key: string; tiles: DiscoverTile[] };
 
@@ -106,7 +107,7 @@ function Tile({ tile }: { tile: DiscoverTile }) {
       if (songs.length > 0) await AudioPlayerService.playItems(songs);
       else open(); // Alben, Hörbücher, Podcasts: erst auswählen
     } catch (e) {
-      toast.show(`„${tile.title}“ konnte nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`„${tile.title}“ konnte nicht geladen werden: ${errorText(e)}`, 4000);
     } finally {
       setStarting(false);
     }

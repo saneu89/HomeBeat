@@ -30,6 +30,7 @@ import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 import { formatDuration, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -41,8 +42,6 @@ type LoadState =
   | { kind: 'ready'; playlist: PlaylistSummary; entries: PlaylistEntry[] }
   | { kind: 'missing' }
   | { kind: 'error'; message: string };
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Eigene Playlist: abspielen, Reihenfolge ziehen, Songs entfernen, umbenennen, löschen (mit Rückfrage). */
 export default function PlaylistScreen() {

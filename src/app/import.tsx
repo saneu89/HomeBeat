@@ -19,6 +19,7 @@ import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
 
 /** Eine Zeile der Auswahlliste; `kind` favorites = gespeicherte Songs, artists = gefolgte Künstler von Spotify (`songs` sind dann Künstler). */
@@ -33,8 +34,6 @@ const ICON = { playlist: '🎶', favorites: '❤', artists: '🎤' } as const;
 const countOf = (c: Choice) => (c.kind === 'artists' ? `${c.songs.length} Künstler` : pluralize(c.songs.length, 'Song', 'Songs'));
 
 type State = { kind: 'pick'; error?: string } | { kind: 'busy'; message: string } | { kind: 'choose'; choices: Choice[] };
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Playlists aus dem Spotify-Datenexport oder einer CSV-Datei übernehmen: Datei wählen, Playlists ankreuzen, speichern. */
 export default function ImportScreen() {

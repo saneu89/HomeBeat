@@ -6,6 +6,7 @@ import { clearHistory, clearRecentSearches } from '@/database/searchRepo';
 import { privateSession, usePrivateSession } from '@/services/privacy';
 import { RecommendationService } from '@/services/RecommendationService';
 import { toast } from '@/services/toastStore';
+import { errorText } from '@/utils/errorText';
 
 type Pending = 'history' | 'recommendations' | 'searches';
 
@@ -51,7 +52,7 @@ export default function PrivacySettingsScreen() {
       await action.run();
       toast.show(action.done);
     } catch (e) {
-      toast.show(`Löschen fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Löschen fehlgeschlagen: ${errorText(e)}`, 4000);
     }
   };
 

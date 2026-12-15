@@ -15,6 +15,7 @@ import { useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 import { formatBytes, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -39,7 +40,7 @@ export default function LibraryScreen() {
   const load = useCallback(() => {
     Promise.all([getLibraryCounts(), listPlaylists()])
       .then(([counts, playlists]) => setState({ kind: 'ready', counts, playlists }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, []);
 
   useReload(load, `${version}-${favoritesVersion}`);

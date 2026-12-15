@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { addFollowedArtist, listFollowedArtists, removeFollowedArtists, type FollowedArtist } from '@/database/artistRepo';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 
 import { foldText } from './matching';
 import { toast } from './toastStore';
@@ -61,7 +62,7 @@ export async function toggleFollow(artist: UnifiedItem): Promise<void> {
     }
     await followStore.reload();
   } catch (e) {
-    toast.show(`Ändern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+    toast.show(`Ändern fehlgeschlagen: ${errorText(e)}`, 4000);
   }
 }
 

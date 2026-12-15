@@ -8,11 +8,11 @@ import { toast } from '@/services/toastStore';
 import { fonts } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 
 import { PillButton } from './PillButton';
 import { ConfirmDialog } from './Sheet';
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const run = (action: Promise<void>, failed: string) => action.catch((e: unknown) => toast.show(`${failed}: ${errorText(e)}`, 4000));
 
 export const percent = (info: DownloadInfo) => (info.total ? Math.min(99, Math.floor((info.done / info.total) * 100)) : 0);

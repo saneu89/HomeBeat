@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { CrashScreen } from '@/components/CrashScreen';
 import { NotificationTaps } from '@/components/NotificationTaps';
 import { PlaylistSheets } from '@/components/PlaylistSheets';
 import { PoTokenWebView } from '@/components/PoTokenWebView';
@@ -21,6 +22,9 @@ import { spacing } from '@/theme/theme';
 import { AppThemeProvider, themedStyles, useThemeSettings } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
+
+/** Stürzt ein Bildschirm ab, ersetzt ihn diese Seite (gilt für alle Seiten). */
+export const unstable_settings = { screenErrorBoundary: CrashScreen };
 
 export default function RootLayout() {
   return (

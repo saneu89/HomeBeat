@@ -8,6 +8,7 @@ import { getHomeLayout, setHomeLayout } from '@/services/HomeService';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 /** Startseite anpassen: Abschnitte ein- und ausblenden, Reihenfolge per Griff. */
 export default function HomeSettingsScreen() {
@@ -21,7 +22,7 @@ export default function HomeSettingsScreen() {
 
   const change = (next: HomeLayout) => {
     setLayout(next);
-    setHomeLayout(next).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+    setHomeLayout(next).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000));
   };
 
   return (

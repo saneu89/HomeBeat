@@ -5,9 +5,8 @@ import { ConfirmDialog } from '@/components/ui/Sheet';
 import { pickBackup, restoreBackup, saveBackup, type Backup } from '@/services/BackupService';
 import { toast } from '@/services/toastStore';
 import { useThemeSettings } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Bibliothek: Playlists importieren, sichern, wiederherstellen (Phase 4). */
 export default function LibrarySettingsScreen() {

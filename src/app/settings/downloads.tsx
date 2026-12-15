@@ -9,6 +9,7 @@ import { clearLyrics } from '@/database/lyricsRepo';
 import { PlayCache } from '@/services/PlayCache';
 import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
+import { errorText } from '@/utils/errorText';
 import { formatBytes } from '@/utils/format';
 
 const SPEEDS: { label: string; value: DownloadSettings['speedMBs'] }[] = [
@@ -55,7 +56,7 @@ export default function DownloadSettingsScreen() {
       await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache(), clearContentCache(), PlayCache.clear(), clearLyrics()]);
       toast.show('Cache geleert');
     } catch (e) {
-      toast.show(`Cache leeren fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Cache leeren fehlgeschlagen: ${errorText(e)}`, 4000);
     }
     setCache(cacheBytes());
   };
@@ -64,13 +65,13 @@ export default function DownloadSettingsScreen() {
       await playbackSettings.set(patch);
       await PlayCache.trim();
     } catch (e) {
-      toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000);
     }
     setCache(cacheBytes());
   };
   const set = (patch: Partial<DownloadSettings>) =>
     DownloadService.setSettings({ ...settings, ...patch }).catch((e: unknown) =>
-      toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000),
+      toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000),
     );
 
   return (

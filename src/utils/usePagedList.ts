@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 
 /** Liefert je Aufruf von next() eine Seite (AsyncGenerator oder eigenes Objekt). */
 export type Pager = Pick<AsyncIterator<UnifiedItem[], void, void>, 'next' | 'return'>;
@@ -21,7 +22,7 @@ export function usePagedList(createPager: () => Pager) {
   const pending = useRef<Promise<Pull> | null>(null);
 
   const fail = useCallback((e: unknown) => {
-    setError(e instanceof Error ? e.message : String(e));
+    setError(errorText(e));
     setStatus('error');
   }, []);
 

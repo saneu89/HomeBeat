@@ -10,6 +10,7 @@ import { toast } from '@/services/toastStore';
 import type { BackgroundImage } from '@/theme/design';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 const PLACES: { label: string; value: BackgroundImage['where'] }[] = [
   { label: 'Überall', value: 'all' },
@@ -30,7 +31,7 @@ export default function DesignImageScreen() {
       save({ image: { blur: 20, dim: 70, where: 'all', ...image, file, x: 50, y: 50 } });
       if (image) deleteDesignImage(image.file);
     } catch (e) {
-      toast.show(`Das Bild konnte nicht übernommen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Das Bild konnte nicht übernommen werden: ${errorText(e)}`, 4000);
     }
   };
 

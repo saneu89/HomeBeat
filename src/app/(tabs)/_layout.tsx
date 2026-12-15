@@ -11,6 +11,9 @@ import { readSettingSync } from '@/database/settingsSync';
 import { START_TABS } from '@/theme/design';
 import { useTheme } from '@/theme/ThemeContext';
 
+/** Für Kopf, Mini-Player und Tab-Leiste; die Seiten selbst fängt das RootLayout ab. */
+export { CrashScreen as ErrorBoundary } from '@/components/CrashScreen';
+
 const LAST_TAB = 'lastTab';
 let opened = false;
 

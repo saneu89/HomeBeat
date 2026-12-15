@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
 import { localMusicAvailable, requestLocalMusic, scanLocalMusic, setLocalSettings, useLocalMusic, useLocalSettings } from '@/services/localMusic';
 import { toast } from '@/services/toastStore';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
 
 const MIN_LENGTHS = [
@@ -23,7 +24,7 @@ export default function LocalSettingsScreen() {
     try {
       await action();
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : String(e), 4000);
+      toast.show(errorText(e), 4000);
     }
     setBusy(false);
   };

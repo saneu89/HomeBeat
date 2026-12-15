@@ -6,6 +6,7 @@ import { StateView } from '@/components/ui/StateView';
 import { setLocalSettings, useAllLocalFiles, useLocalSettings } from '@/services/localMusic';
 import { toast } from '@/services/toastStore';
 import { spacing } from '@/theme/theme';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
 import { sortByName } from '@/utils/sortName';
 
@@ -20,7 +21,7 @@ export default function FoldersScreen() {
 
   const show = (folder: string, on: boolean) =>
     setLocalSettings({ excluded: on ? excluded.filter((f) => f !== folder) : [...excluded, folder] }).catch((e: unknown) =>
-      toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000),
+      toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000),
     );
 
   return (

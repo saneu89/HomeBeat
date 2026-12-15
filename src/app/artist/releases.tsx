@@ -14,6 +14,7 @@ import { openDetail } from '@/services/details';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { parseItemId } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 
 type State = { kind: 'loading' } | { kind: 'ready'; data: ArtistReleases } | { kind: 'error'; message: string };
@@ -46,7 +47,7 @@ export default function ArtistReleasesScreen() {
     provider
       .getArtistReleases(id, kind)
       .then((data) => setState({ kind: 'ready', data }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [id, kind]);
 
   useEffect(load, [load]);

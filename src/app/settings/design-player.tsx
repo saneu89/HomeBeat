@@ -10,6 +10,7 @@ import { toast } from '@/services/toastStore';
 import type { Design } from '@/theme/design';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 const STYLES: { label: string; value: Design['playerStyle'] }[] = [
   { label: 'Großes Cover', value: 'cover' },
@@ -45,7 +46,7 @@ export default function DesignPlayerScreen() {
   const { playerView } = usePlaybackSettings();
   const item = usePlayerState((s) => currentEntry(s))?.item;
   const setView = (view: PlaybackSettings['playerView']) =>
-    playbackSettings.set({ playerView: view }).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+    playbackSettings.set({ playerView: view }).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000));
 
   return (
     <SettingsPage

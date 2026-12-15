@@ -13,10 +13,9 @@ import { RecommendationService } from '@/services/RecommendationService';
 import { toast } from '@/services/toastStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 type LoadState = { kind: 'loading' } | { kind: 'ready'; sections: HomeSection[] } | { kind: 'error'; message: string };
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Startseite (Plan v9.0, B2): sofort aus Datenbank und Zwischenspeicher, Neues kommt im Hintergrund dazu. */
 export default function StartScreen() {

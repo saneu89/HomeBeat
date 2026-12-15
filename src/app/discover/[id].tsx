@@ -13,6 +13,7 @@ import { isContainer, openDetail } from '@/services/details';
 import { loadDiscoverTile } from '@/services/DiscoverService';
 import { spacing } from '@/theme/theme';
 import { countLabel, type UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { formatTotalDuration } from '@/utils/format';
 
 type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
@@ -31,7 +32,7 @@ export default function DiscoverScreen() {
     setState({ kind: 'loading' });
     loadDiscoverTile(tile)
       .then((items) => setState({ kind: 'ready', items }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [tile]);
 
   useEffect(load, [load]);

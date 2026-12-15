@@ -13,6 +13,7 @@ import { longPressMenu } from '@/services/playlistStore';
 import { spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_ICON } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { formatDuration } from '@/utils/format';
 import { useReload } from '@/utils/useReload';
 
@@ -27,7 +28,7 @@ export default function HomeListScreen() {
   const load = useCallback(() => {
     loadHomeList(id, name)
       .then((entries) => setState({ kind: 'ready', entries }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [id, name]);
   useReload(load, 0);
 

@@ -163,6 +163,10 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE history ADD COLUMN context_id TEXT;
   ALTER TABLE history ADD COLUMN reset_plays INTEGER NOT NULL DEFAULT 0;
   `,
+  // 9: Ohne diesen Index las jede Suche in der eigenen Bibliothek alle Playlist-Einträge für jeden Song.
+  `
+  CREATE INDEX idx_playlist_items_track ON playlist_items (track_id);
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

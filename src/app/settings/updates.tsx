@@ -11,6 +11,7 @@ import { refreshRemoteConfig, remoteConfig } from '@/services/RemoteConfigServic
 import { toast } from '@/services/toastStore';
 import { setUpdateNotices, updateNoticesOn } from '@/services/updateNotice';
 import { checkForUpdateNow } from '@/services/UpdateService';
+import { errorText } from '@/utils/errorText';
 
 /** Updates: installierte Version, aktives Update, Fern-Konfiguration, „Jetzt nach Updates suchen“, Änderungsverlauf. */
 export default function UpdatesScreen() {
@@ -37,7 +38,7 @@ export default function UpdatesScreen() {
   const changeNotices = (on: boolean) => {
     setNotices(on);
     setUpdateNotices(on)
-      .catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000))
+      .catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000))
       .finally(loadNotices);
   };
 
@@ -48,7 +49,7 @@ export default function UpdatesScreen() {
       const [msg] = await Promise.all([checkForUpdateNow(), refreshRemoteConfig()]);
       setMessage(msg);
     } catch (e) {
-      setMessage(`Suche nach Updates fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);
+      setMessage(`Suche nach Updates fehlgeschlagen: ${errorText(e)}`);
     } finally {
       setInfo(versionLines());
       setApp(remoteConfig().app);

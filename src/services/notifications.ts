@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errorText';
 import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
 
@@ -91,6 +92,6 @@ export async function toggleReminder(release: Release): Promise<void> {
     show(new Set([...(planned ?? []), identifier]));
     toast.show(`Erinnerung gesetzt: ${countdown(release.date, new Date())}`);
   } catch (e) {
-    toast.show(`Erinnerung nicht möglich: ${e instanceof Error ? e.message : String(e)}`, 4000);
+    toast.show(`Erinnerung nicht möglich: ${errorText(e)}`, 4000);
   }
 }

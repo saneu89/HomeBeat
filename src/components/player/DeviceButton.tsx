@@ -11,6 +11,7 @@ import { useDlna } from '@/services/dlna/store';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 import Devices from '../../../modules/devices/index';
 
@@ -71,7 +72,7 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
     void DlnaService.disconnect();
   };
   const connectDlna = (d: DlnaDevice) =>
-    DlnaService.connect(d).catch((e: unknown) => toast.show(`„${d.name}“ antwortet nicht: ${e instanceof Error ? e.message : String(e)}`, 4000));
+    DlnaService.connect(d).catch((e: unknown) => toast.show(`„${d.name}“ antwortet nicht: ${errorText(e)}`, 4000));
   const changeVolume = (step: number) =>
     DlnaService.changeVolume(step)
       .then((v) => v !== null && toast.show(`Lautstärke ${v} %`))

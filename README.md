@@ -1,7 +1,7 @@
 # HomeBeat
 
 Private Musik-App für Familie und Freunde (Android, als `.apk` weitergegeben). Kein Server, kein Login, alle Daten lokal.
-Projektregeln und Phasenplan: siehe [CLAUDE.md](CLAUDE.md). Anleitung für die Familie folgt in `ANLEITUNG.md` (Phase 9).
+Projektregeln und Phasenplan: siehe [CLAUDE.md](CLAUDE.md). Anleitung für die Familie und für Updates, Fern-Konfiguration und „YouTube geht nicht mehr“: [ANLEITUNG.md](ANLEITUNG.md).
 
 ## Einrichtung
 
@@ -33,9 +33,8 @@ Beim ersten Build fragt EAS, ob ein Android-Keystore erzeugt werden soll → **J
 so lassen sich spätere Versionen über die alte App installieren. Am Ende gibt es einen Download-Link
 und QR-Code für die `.apk`.
 
-Hinweis: `src/config/secrets.ts` ist in `.gitignore`. EAS lädt beim Build nur Dateien hoch, die Git nicht
-ignoriert. Damit die Schlüssel in der Cloud-`.apk` landen, vor dem Build eine Datei `.easignore` anlegen
-(dann gilt sie statt `.gitignore`) – Inhalt: wie `.gitignore`, aber ohne die Zeile `src/config/secrets.ts`.
+Hinweis: `src/config/secrets.ts` ist in `.gitignore` und fehlt deshalb auf dem Build-Server. Schlüssel zusätzlich als
+gleichnamige EAS-Umgebungsvariable anlegen (siehe ANLEITUNG.md), `scripts/ensure-secrets.mjs` trägt sie beim Build ein.
 
 ### Weg B – lokal auf diesem Rechner (Windows)
 

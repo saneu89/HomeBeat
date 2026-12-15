@@ -22,6 +22,7 @@ import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { parseItemId, SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { formatDuration } from '@/utils/format';
 
 /** Vorschau je Bereich; der Rest über „Alle … anzeigen“. */
@@ -45,7 +46,7 @@ export default function ArtistScreen() {
     provider
       .getArtist(id)
       .then((artist) => setState({ kind: 'ready', artist }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [id]);
 
   useEffect(load, [load]);
@@ -84,7 +85,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
     try {
       await playArtistSongs(item, mode === 'shuffle');
     } catch (e) {
-      toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Songs konnten nicht geladen werden: ${errorText(e)}`, 4000);
     } finally {
       setStarting(null);
     }

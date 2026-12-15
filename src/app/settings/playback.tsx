@@ -8,6 +8,7 @@ import { playbackSettings, usePlaybackSettings, type LoudnessLevel, type Playbac
 import { SLEEP_OPTIONS, usePlayerState } from '@/services/playerStore';
 import type { StreamQuality } from '@/services/streams/types';
 import { toast } from '@/services/toastStore';
+import { errorText } from '@/utils/errorText';
 
 import LocalMusic from '../../../modules/local-music/index';
 import SystemModule from '../../../modules/system/index';
@@ -33,7 +34,7 @@ export default function PlaybackSettingsScreen() {
   const [mixChanged, setMixChanged] = useState(false);
 
   const set = (patch: Partial<PlaybackSettings>) => {
-    playbackSettings.set(patch).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+    playbackSettings.set(patch).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000));
   };
 
   return (

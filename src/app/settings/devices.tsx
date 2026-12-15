@@ -5,6 +5,7 @@ import { DeviceSheet, useConnectedDevice } from '@/components/player/DeviceButto
 import { ActionRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
 import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
+import { errorText } from '@/utils/errorText';
 
 /** Ab Android 12 meldet das System Bluetooth-Verbindungen nur mit der Berechtigung „Geräte in der Nähe“. */
 async function bluetoothAllowed(): Promise<boolean> {
@@ -38,7 +39,7 @@ export default function DeviceSettingsScreen() {
           label="Bei Verbindung weiterspielen"
           desc="Verbindet sich das Auto oder der Kopfhörer, läuft die Musik dort weiter, wo du aufgehört hast. Klappt, solange HomeBeat noch im Hintergrund geöffnet ist."
           value={bluetoothResume}
-          onChange={(on) => void setResume(on).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000))}
+          onChange={(on) => void setResume(on).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000))}
         />
       </Group>
       <Group title="Lautsprecher & TV">

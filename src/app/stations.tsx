@@ -14,6 +14,7 @@ import { toast } from '@/services/toastStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { pluralize, stationSubtitle } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -33,14 +34,14 @@ export default function StationsScreen() {
   const load = useCallback(() => {
     getFavoriteStations()
       .then((items) => setState({ kind: 'ready', items }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, []);
   useReload(load, version);
 
   const reorder = (items: UnifiedItem[]) => {
     setState({ kind: 'ready', items });
     setFavoriteStationOrder(items.map((i) => i.id)).catch((e: unknown) => {
-      toast.show(`Reihenfolge konnte nicht gespeichert werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Reihenfolge konnte nicht gespeichert werden: ${errorText(e)}`, 4000);
       load();
     });
   };

@@ -6,7 +6,9 @@ import TrackPlayer, {
   type MediaItem,
 } from '@rntp/player';
 
-import { getCachedPlay } from '@/database/playCacheRepo';
+import { getNetworkStateAsync } from 'expo-network';
+
+import { getCachedPlay, listCachedPlays } from '@/database/playCacheRepo';
 import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
 import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/trackRepo';
 import Devices from '../../modules/devices/index';
@@ -143,9 +145,12 @@ function applyVolume() {
   TrackPlayer.setVolume(isDlna() ? 0 : volumeFor(loudnessDb, playbackSettings.get().loudness));
 }
 
-/** Im Offline-Modus abspielbar: Download, Datei auf dem Handy oder Hör-Cache. */
-const onDevice = async (item: UnifiedItem) =>
-  !!item.localFileUri || DownloadService.infoFor(item.id)?.status === 'done' || !!(await findLocalFile(item)) || !!(await getCachedPlay(item.id));
+/** Im Offline-Modus abspielbar: Download, Datei auf dem Handy oder Hör-Cache (`cached`: dessen Song-IDs). */
+const onDevice = async (item: UnifiedItem, cached: ReadonlySet<string>) =>
+  !!item.localFileUri ||
+  DownloadService.infoFor(item.id)?.status === 'done' ||
+  (cached.has(item.id) && !!(await getCachedPlay(item.id))) ||
+  !!(await findLocalFile(item));
 
 /** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache. */
 function onFinished(entry: QueueEntry) {
@@ -218,13 +223,17 @@ async function load(options: LoadOptions): Promise<void> {
     void prepareNext(token);
   } catch (e) {
     if (token !== loadToken) return;
+    const online = (await getNetworkStateAsync().catch(() => null))?.isConnected !== false;
+    if (token !== loadToken) return;
     failStop(
       entry,
       !(e instanceof StreamUnavailableError)
         ? errorText(e)
         : playbackSettings.get().offlineMode
           ? `„${entry.item.title}“ ist nicht auf dem Handy gespeichert, und der Offline-Modus ist an.`
-          : `„${entry.item.title}“ konnte über keine Quelle geladen werden.`,
+          : online
+            ? `„${entry.item.title}“ konnte über keine Quelle geladen werden.`
+            : 'Keine Internetverbindung. Gerade spielen nur Songs, die auf dem Handy gespeichert sind.',
     );
   }
 }
@@ -577,7 +586,8 @@ export const AudioPlayerService = {
     const mine = ++session;
     if (playbackSettings.get().offlineMode) {
       // Sonst hielte die Wiedergabe beim ersten nicht gespeicherten Song an; der angetippte bleibt und meldet es.
-      const available = await Promise.all(playable.map((i) => i === startItem || onDevice(i)));
+      const cached = new Set((await listCachedPlays()).map((c) => c.track_id));
+      const available = await Promise.all(playable.map((i) => i === startItem || onDevice(i, cached)));
       if (mine !== session) return;
       playable = playable.filter((_, n) => available[n]);
     }

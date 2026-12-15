@@ -2,6 +2,7 @@ import { searchStoredTracks } from '@/database/playCacheRepo';
 import { isProviderActive, PROVIDERS } from '@/providers';
 import type { MusicProvider } from '@/providers/MusicProvider';
 import type { ItemType, UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 
 import { allowedItems, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
@@ -31,7 +32,7 @@ export interface AggregateState {
   ranked: RankedResults;
   /** Quellen, die noch nicht geantwortet haben. */
   pending: number;
-  /** Quellen mit Fehler (Name: Meldung) – nur für die Fehleranzeige, wenn gar nichts kam. */
+  /** Meldung je gescheiterter Quelle – nur für die Fehleranzeige, wenn gar nichts kam. */
   errors: string[];
 }
 
@@ -76,7 +77,7 @@ export async function searchAll(
         results[index] = await Promise.race([provider.search(query, { types, signal: controller.signal, limit: PER_SOURCE_LIMIT }), aborted]);
       } catch (e) {
         if (signal.aborted) return;
-        errors.push(`${provider.name}: ${controller.signal.aborted ? 'Zeitüberschreitung' : e instanceof Error ? e.message : String(e)}`);
+        errors.push(errorText(controller.signal.aborted ? 'Zeitüberschreitung' : e));
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);

@@ -8,6 +8,7 @@ import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/
 import { toast } from '@/services/toastStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 /** Wiedergabe & Sound → Equalizer: Voreinstellungen oder fünf eigene Regler, sofort hörbar. */
 export default function EqualizerScreen() {
@@ -20,7 +21,7 @@ export default function EqualizerScreen() {
       await playbackSettings.set(patch);
       if (!(await applyEqualizer())) toast.show('Das geht gerade nicht: Dein Handy bietet keinen Equalizer, oder die Musik läuft auf einem anderen Gerät.', 5000);
     } catch (e) {
-      toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Speichern fehlgeschlagen: ${errorText(e)}`, 4000);
     }
   };
 

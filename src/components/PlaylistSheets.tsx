@@ -24,9 +24,8 @@ import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Einmal im RootLayout: „+“-Auswahl der Bibliothek, Lang-Drück-Menü, „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
 export function PlaylistSheets() {

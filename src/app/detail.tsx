@@ -14,6 +14,7 @@ import { isContainer, loadDetail, openedItem, type Detail } from '@/services/det
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_ICON, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { formatDuration, formatTotalDuration, pluralize } from '@/utils/format';
 
 type State = { kind: 'loading' } | { kind: 'ready'; detail: Detail } | { kind: 'error'; message: string };
@@ -44,7 +45,7 @@ function DetailBody({ item }: { item: UnifiedItem }) {
     setState({ kind: 'loading' });
     loadDetail(item)
       .then((detail) => setState({ kind: 'ready', detail }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [item]);
 
   useEffect(load, [load]);

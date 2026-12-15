@@ -6,6 +6,7 @@ import { Group, Row } from '@/components/settings/SettingsKit';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
+import { errorText } from '@/utils/errorText';
 
 import SystemModule, { type AppIcon } from '../../../modules/system/index';
 
@@ -25,7 +26,7 @@ export function AppIconPicker() {
     if (name === current) return;
     SystemModule!.setAppIcon(name).then(
       () => setCurrent(name),
-      (e: unknown) => toast.show(`Symbol ändern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000),
+      (e: unknown) => toast.show(`Symbol ändern fehlgeschlagen: ${errorText(e)}`, 4000),
     );
   };
   return (

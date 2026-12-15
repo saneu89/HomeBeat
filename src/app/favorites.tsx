@@ -15,6 +15,7 @@ import { useFavoritesVersion } from '@/services/favoritesStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { pluralize } from '@/utils/format';
 import { sortFavorites, type FavoriteOrder } from '@/utils/lists';
 import { useReload } from '@/utils/useReload';
@@ -40,7 +41,7 @@ export default function FavoritesScreen() {
   const load = useCallback(() => {
     getFavoriteTracks()
       .then((items) => setState({ kind: 'ready', items }))
-      .catch((e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+      .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, []);
   useReload(load, version);
 

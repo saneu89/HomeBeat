@@ -15,12 +15,11 @@ import { toast } from '@/services/toastStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { formatBytes, pluralize } from '@/utils/format';
 import { useReload } from '@/utils/useReload';
 
 type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function statusText(info: DownloadInfo | undefined): string | undefined {
   switch (info?.status) {

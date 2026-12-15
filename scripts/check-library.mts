@@ -212,5 +212,18 @@ const pageOf = (p: number, size = 20) => Array.from({ length: size }, (_, i) => 
 }
 ok('Künstler: sofortiger Start, Rest wird eingemischt, Abbruch bei anderer Wiedergabe');
 
+// Fehlertexte für Bildschirme: verständlich, ohne Token; Unbekanntes bleibt im Original.
+{
+  const { errorText } = await import('../src/utils/errorText.ts');
+  assert.match(errorText(new TypeError('Network request failed')), /^Keine Verbindung/);
+  assert.match(errorText(new Error('java.net.UnknownHostException: Unable to resolve host "x.de"')), /^Keine Verbindung/);
+  assert.match(errorText(Object.assign(new Error('Aborted'), { name: 'AbortError' })), /zu lange gedauert/);
+  assert.match(errorText('Zeitüberschreitung'), /zu lange gedauert/);
+  assert.match(errorText(new Error('HTTP 503 bei api.deezer.com')), /Störung/);
+  assert.equal(errorText(new Error('Diese Liste gibt es nicht.')), 'Diese Liste gibt es nicht.');
+  assert.ok(!errorText(new Error('Fehler bei https://x/y?pot=GEHEIM123')).includes('GEHEIM'));
+  ok('Fehlertexte: verständlich und ohne Token');
+}
+
 console.log(`Alle ${n} Bibliotheks-Tests bestanden.`);
 process.exit(0);

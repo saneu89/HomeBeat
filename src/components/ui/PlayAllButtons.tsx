@@ -5,6 +5,7 @@ import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { toast } from '@/services/toastStore';
 import { spacing } from '@/theme/theme';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { errorText } from '@/utils/errorText';
 import { shuffled } from '@/utils/shuffle';
 
 import { PillButton } from './PillButton';
@@ -24,7 +25,7 @@ export function PlayAllButtons({ getItems, disabled, context }: { getItems: () =
       }
       await AudioPlayerService.playItems(shuffle ? shuffled(items) : items, 0, undefined, context);
     } catch (e) {
-      toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
+      toast.show(`Songs konnten nicht geladen werden: ${errorText(e)}`, 4000);
     } finally {
       setBusy(false);
     }
