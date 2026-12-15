@@ -126,6 +126,19 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE downloads ADD COLUMN loudness_db REAL;
   `,
+  // 7 – Hör-Cache: zu Ende gehörte Songs als Datei (PlayCache.ts).
+  `
+  CREATE TABLE play_cache (
+    track_id     TEXT PRIMARY KEY NOT NULL REFERENCES tracks (id),
+    file_uri     TEXT NOT NULL,
+    bytes        INTEGER NOT NULL,
+    source       TEXT NOT NULL,
+    bitrate_kbps INTEGER,
+    codec        TEXT,
+    loudness_db  REAL,
+    last_used    INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

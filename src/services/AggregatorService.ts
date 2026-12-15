@@ -1,4 +1,4 @@
-import { searchDownloads } from '@/database/downloadRepo';
+import { searchStoredTracks } from '@/database/playCacheRepo';
 import { isProviderActive, PROVIDERS } from '@/providers';
 import type { MusicProvider } from '@/providers/MusicProvider';
 import type { ItemType, UnifiedItem } from '@/types/UnifiedItem';
@@ -21,7 +21,7 @@ const PER_SOURCE_LIMIT = 20;
 const MAIN_SOURCE = 'yt';
 
 type SearchSource = Pick<MusicProvider, 'id' | 'name' | 'supportedTypes' | 'search'>;
-const DOWNLOADS: SearchSource = { id: 'local', name: 'Offline-Downloads', supportedTypes: ['track', 'mix', 'podcast_episode'], search: searchDownloads };
+const DOWNLOADS: SearchSource = { id: 'local', name: 'Offline-Downloads', supportedTypes: ['track', 'mix', 'podcast_episode'], search: searchStoredTracks };
 
 /** Im Offline-Modus nur, was auf dem Handy liegt. */
 const sources = (): SearchSource[] =>

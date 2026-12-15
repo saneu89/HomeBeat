@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
 import { DownloadService, useDownloadSettings, type DownloadSettings } from '@/services/DownloadService';
 import { clearContentCache } from '@/database/cacheRepo';
-import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
+import { PlayCache } from '@/services/PlayCache';
+import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 import { formatBytes } from '@/utils/format';
 
@@ -28,20 +29,36 @@ const QUALITIES: { label: string; value: DownloadSettings['quality'] }[] = [
   { label: 'Beste', value: 'best' },
 ];
 
+const CACHE_SIZES: { label: string; value: PlaybackSettings['cacheMB'] }[] = [
+  { label: '256 MB', value: 256 },
+  { label: '512 MB', value: 512 },
+  { label: '1 GB', value: 1024 },
+  { label: '2 GB', value: 2048 },
+];
+
 const cacheBytes = () => new Directory(Paths.cache).size ?? 0;
 
 /** Downloads & Speicher: wirkt sofort auf die Warteschlange. */
 export default function DownloadSettingsScreen() {
   const settings = useDownloadSettings();
-  const { offlineMode } = usePlaybackSettings();
+  const { offlineMode, cacheMB } = usePlaybackSettings();
   const [cache, setCache] = useState(cacheBytes);
 
   const clearCache = async () => {
     try {
-      await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache(), clearContentCache()]);
+      await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache(), clearContentCache(), PlayCache.clear()]);
       toast.show('Cache geleert');
     } catch (e) {
       toast.show(`Cache leeren fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+    }
+    setCache(cacheBytes());
+  };
+  const setPlayback = async (patch: Partial<PlaybackSettings>) => {
+    try {
+      await playbackSettings.set(patch);
+      await PlayCache.trim();
+    } catch (e) {
+      toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
     }
     setCache(cacheBytes());
   };
@@ -55,13 +72,9 @@ export default function DownloadSettingsScreen() {
       <Group>
         <SwitchRow
           label="Offline-Modus"
-          desc="Suche und Wiedergabe ohne Internet: nur deine Downloads und die Musik auf diesem Handy."
+          desc="Suche und Wiedergabe ohne Internet: nur Downloads, zwischengespeicherte Songs und die Musik auf diesem Handy."
           value={offlineMode}
-          onChange={(on) =>
-            playbackSettings
-              .set({ offlineMode: on })
-              .catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000))
-          }
+          onChange={(on) => setPlayback({ offlineMode: on })}
         />
       </Group>
       <Group title="Downloads">
@@ -94,7 +107,11 @@ export default function DownloadSettingsScreen() {
           desc={`Frei auf dem Handy: ${formatBytes(DownloadService.freeBytes())}. Die tatsächliche Qualität hängt von der Quelle ab.`}
         />
         <ActionRow label="Offline-Downloads verwalten" href="/downloads" />
-        <Row label="Cache" value={formatBytes(cache)} desc="Zwischengespeicherte Cover, Entdecken-Kacheln und Senderlisten." />
+      </Group>
+      <Group title="Cache">
+        <Row label="Belegt" value={formatBytes(cache)} desc="Gehörte Songs, Cover, Entdecken-Kacheln und Senderlisten." />
+        <ChoiceRow label="Cache-Größe für gehörte Songs" options={CACHE_SIZES} value={cacheMB} onChange={(v) => setPlayback({ cacheMB: v })} />
+        <Row desc="Songs, die du zu Ende hörst, speichert HomeBeat im WLAN automatisch und spielt sie beim nächsten Mal ohne Internet. Jeder Song wird dafür einmal zusätzlich geladen. Ist der Platz voll, fallen die am längsten nicht gehörten weg." />
         <ActionRow label="Cache leeren" desc="Downloads und deine Bibliothek bleiben. Cover werden beim nächsten Mal neu geladen." onPress={clearCache} />
       </Group>
     </SettingsPage>

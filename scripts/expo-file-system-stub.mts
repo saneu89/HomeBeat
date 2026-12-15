@@ -83,6 +83,7 @@ const dirs = new Set<string>();
 
 export const Paths = {
   document: new Directory('file:///data/app/files'),
+  cache: new Directory('file:///data/app/cache'),
   get availableDiskSpace() {
     return disk.free;
   },

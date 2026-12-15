@@ -1,4 +1,3 @@
-import { foldText } from '@/services/matching';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb, transaction } from './db';
@@ -31,19 +30,6 @@ export async function listDownloadItems(): Promise<UnifiedItem[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<TrackRow>('SELECT t.* FROM downloads d JOIN tracks t ON t.id = d.track_id ORDER BY d.created_at DESC');
   return rows.map(rowToItem);
-}
-
-/** Fertige Downloads, in deren Titel, Künstler oder Album jedes Suchwort vorkommt (Suche im Offline-Modus). */
-export async function searchDownloads(query: string): Promise<UnifiedItem[]> {
-  const db = await getDb();
-  const rows = await db.getAllAsync<TrackRow>(
-    "SELECT t.* FROM downloads d JOIN tracks t ON t.id = d.track_id WHERE d.status = 'done' ORDER BY d.created_at DESC",
-  );
-  const words = foldText(query).split(' ');
-  return rows.map(rowToItem).filter((i) => {
-    const text = foldText(`${i.title} ${i.artist} ${i.album ?? ''}`);
-    return words.every((w) => text.includes(w));
-  });
 }
 
 export async function getTrackItem(id: string): Promise<UnifiedItem | null> {

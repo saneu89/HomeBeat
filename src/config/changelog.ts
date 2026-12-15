@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Neu: Datensparmodus für unterwegs',
       'Neu: Lautstärke von Songs angleichen',
       'Neu: Offline-Modus spielt nur Musik auf deinem Handy',
+      'Neu: Gehörte Songs spielen beim nächsten Mal ohne Internet',
       'Neu: Favoriten auf Wunsch automatisch offline speichern',
       'Neu: Songs mit anstößigen Texten ausblenden',
       'Neu: Ordner und kurze Dateien bei eigener Musik ausblenden',

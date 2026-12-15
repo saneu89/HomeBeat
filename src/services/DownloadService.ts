@@ -17,11 +17,11 @@ import { getSetting, setSetting } from '@/database/settingsRepo';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { formatBytes } from '@/utils/format';
 
-import { createRateLimiter, extensionFor, fileBaseName, totalFromContentRange } from './downloadUtils';
+import { createRateLimiter, fileBaseName } from './downloadUtils';
 import { onFavoritesChanged } from './favoritesStore';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
-import { StreamResolver, StreamUnavailableError } from './StreamResolver';
-import { fetchWithTimeout } from './streams/fetchUtils';
+import { StreamUnavailableError } from './StreamResolver';
+import { CHUNK, streamToFile } from './streams/streamFile';
 import type { StreamQuality } from './streams/types';
 import { toast } from './toastStore';
 
@@ -59,9 +59,7 @@ export interface DownloadInfo {
 export type DownloadBlock = 'offlineMode' | 'wifi' | 'offline' | 'limit' | 'disk' | null;
 
 const MB = 1024 * 1024;
-const CHUNK = 512 * 1024;
 const MIN_FREE_BYTES = 200 * MB;
-const MAX_RESOLVES = 3;
 
 const dir = () => new Directory(Paths.document, 'downloads');
 
@@ -187,82 +185,25 @@ async function run(id: string, signal: AbortSignal) {
 }
 
 async function download(item: UnifiedItem, row: DownloadRow | undefined, signal: AbortSignal) {
-  const exclude = new Set(['local', 'local:datei']);
-  const resolve = async () => {
-    for (;;) {
-      const r = await StreamResolver.resolve(item, { quality: settings.quality, exclude, signal });
-      // HLS (Liste kleiner Stücke) und eigene Dateien lassen sich nicht als eine Datei laden.
-      if (!r.stream.isLocal && !/mpegurl/i.test(r.stream.mimeType ?? '')) return r;
-      exclude.add(r.attemptKey);
-    }
-  };
-  let resolved = await resolve();
-  let resolves = 1;
-
   const folder = dir();
-  if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
-  const newFile = () => new File(folder, `${fileBaseName(item.id)}.${extensionFor(resolved.stream.mimeType, resolved.stream.url)}`);
-  let file = row?.file_uri ? new File(row.file_uri) : newFile();
-  let offset = file.exists ? file.size : 0;
-  let total = row?.bytes_total ?? null;
-  /** Nach neuem Abruf (oder beim Fortsetzen) muss die Größe zur angefangenen Datei passen. */
-  let verifyTotal = offset > 0;
-  let lastSaved = offset;
-
-  const restart = () => {
-    if (file.exists) file.delete();
-    file = newFile();
-    offset = 0;
-    total = null;
-  };
-
-  while (total === null || offset < total) {
-    signal.throwIfAborted();
-    if (settings.limitGB && usedBytes() + CHUNK > settings.limitGB * 1024 * MB) throw abortAll();
-    await limiter(CHUNK, settings.speedMBs * MB);
-    const res = await fetchWithTimeout(resolved.stream.url, {
-      headers: { ...resolved.stream.headers, Range: `bytes=${offset}-${offset + CHUNK - 1}` },
-      timeoutMs: 30_000,
-      signal,
-    });
-    const whole = res.status === 200 && offset === 0; // Server ohne Range-Unterstützung: alles auf einmal
-    if (res.status !== 206 && !whole) {
-      res.body?.cancel().catch(() => undefined);
-      // Adresse abgelaufen oder gesperrt: neu holen, beim letzten Mal einen anderen Weg.
-      if (resolves >= MAX_RESOLVES) throw new Error(`HTTP ${res.status} beim Herunterladen (${resolved.attemptKey})`);
-      StreamResolver.invalidate(item.id);
-      if (resolves === MAX_RESOLVES - 1) exclude.add(resolved.attemptKey);
-      resolved = await resolve();
-      resolves++;
-      verifyTotal = offset > 0;
-      continue;
-    }
-    const size = whole ? Number(res.headers.get('content-length')) || null : totalFromContentRange(res.headers.get('content-range'));
-    if (verifyTotal) {
-      verifyTotal = false;
-      if (size === null || size !== total) {
-        // Anderes Format als die angefangene Datei → von vorn.
-        res.body?.cancel().catch(() => undefined);
-        restart();
-        continue;
-      }
-    }
-    if (total === null) {
-      total = size;
-      await updateDownload(item.id, { file_uri: file.uri, bytes_total: total });
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length === 0) throw new Error('Die Quelle hat eine leere Antwort geliefert.');
-    if (!file.exists) file.create({ intermediates: true });
-    await file.write(bytes, { append: true });
-    offset += bytes.length;
-    if (whole && total === null) total = offset;
-    setInfo(item.id, { ...infos.get(item.id)!, done: offset, total }, true);
-    if (offset - lastSaved >= 4 * MB) {
-      lastSaved = offset;
-      await updateDownload(item.id, { bytes_done: offset });
-    }
-  }
+  let lastSaved = row?.bytes_done ?? 0;
+  const { file, bytes, stream } = await streamToFile(item, {
+    folder,
+    quality: settings.quality,
+    signal,
+    resume: row?.file_uri ? { uri: row.file_uri, total: row.bytes_total } : undefined,
+    beforeChunk: async () => {
+      if (settings.limitGB && usedBytes() + CHUNK > settings.limitGB * 1024 * MB) throw abortAll();
+      await limiter(CHUNK, settings.speedMBs * MB);
+    },
+    onStart: (file_uri, bytes_total) => updateDownload(item.id, { file_uri, bytes_total }),
+    onProgress: async (done, total) => {
+      setInfo(item.id, { ...infos.get(item.id)!, done, total }, true);
+      if (Math.abs(done - lastSaved) < 4 * MB) return;
+      lastSaved = done;
+      await updateDownload(item.id, { bytes_done: done });
+    },
+  });
 
   let artworkUri: string | undefined;
   if (item.artworkUrl?.startsWith('http')) {
@@ -274,19 +215,18 @@ async function download(item: UnifiedItem, row: DownloadRow | undefined, signal:
       // Ohne Cover: Liste zeigt das Symbol.
     }
   }
-  const { stream } = resolved;
   await updateDownload(item.id, {
     status: 'done',
     file_uri: file.uri,
-    bytes_done: offset,
-    bytes_total: offset,
+    bytes_done: bytes,
+    bytes_total: bytes,
     bitrate_kbps: stream.bitrateKbps ?? null,
     codec: stream.codec ?? null,
     loudness_db: stream.loudnessDb ?? null,
     artwork_uri: artworkUri ?? null,
     error: null,
   });
-  setInfo(item.id, { status: 'done', done: offset, total: offset, artworkUri });
+  setInfo(item.id, { status: 'done', done: bytes, total: bytes, artworkUri });
 }
 
 function abortAll(): BlockedError {

@@ -5,6 +5,7 @@ import TrackPlayer, {
   type MediaItem,
 } from '@rntp/player';
 
+import { getCachedPlay } from '@/database/playCacheRepo';
 import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/trackRepo';
 import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
@@ -16,6 +17,7 @@ import { fetchWithTimeout } from './streams/fetchUtils';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError } from './errorLog';
 import { findLocalFile } from './localMusic';
+import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
 import { privateSession } from './privacy';
 import { toast } from './toastStore';
@@ -117,9 +119,14 @@ function applyVolume() {
   TrackPlayer.setVolume(volumeFor(loudnessDb, playbackSettings.get().loudness));
 }
 
-/** Im Offline-Modus abspielbar: Download oder Datei auf dem Handy. */
+/** Im Offline-Modus abspielbar: Download, Datei auf dem Handy oder Hör-Cache. */
 const onDevice = async (item: UnifiedItem) =>
-  !!item.localFileUri || DownloadService.infoFor(item.id)?.status === 'done' || !!(await findLocalFile(item));
+  !!item.localFileUri || DownloadService.infoFor(item.id)?.status === 'done' || !!(await findLocalFile(item)) || !!(await getCachedPlay(item.id));
+
+/** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache. */
+function onFinished(entry: QueueEntry) {
+  if (resolved.get(entry.uid)?.stream.isLocal === false) void PlayCache.keep(entry.item);
+}
 
 function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
   playerStore.set({
@@ -239,13 +246,14 @@ async function prepareNext(token: number): Promise<void> {
 }
 
 /** Native Player ist zum nächsten Eintrag gewechselt (automatisch oder per Taste). */
-function onTransition(mediaId: string | undefined) {
+function onTransition(mediaId: string | undefined, finished: boolean) {
   if (!mediaId) return;
   const s = playerStore.get();
   const cur = currentEntry(s);
   if (cur?.uid === mediaId) return;
   const idx = s.queue.findIndex((e) => e.uid === mediaId);
   if (idx < 0) return;
+  if (cur && finished) onFinished(cur);
   playerStore.set({ index: idx, error: null, errorDetails: [] });
   const entry = s.queue[idx];
   const result = resolved.get(entry.uid);
@@ -271,6 +279,7 @@ async function onPlaybackError(code: string, message: string) {
   a.log.push(`${a.lastKey ?? '?'}: Player-Fehler (${code}): ${message} – Prüfabruf: ${probe}`);
   if (entry !== currentEntry()) return; // inzwischen anderer Titel gewählt
   if (a.lastKey) a.exclude.add(a.lastKey);
+  if (a.lastKey === 'local:cache') await PlayCache.remove(entry.item.id).catch(() => undefined); // beschädigte Datei
   StreamResolver.invalidate(entry.item.id);
   a.recoveries++;
   if (a.recoveries > MAX_RECOVERIES_PER_ENTRY) {
@@ -282,6 +291,8 @@ async function onPlaybackError(code: string, message: string) {
 
 function onEnded() {
   const s = playerStore.get();
+  const cur = currentEntry(s);
+  if (cur && !s.error) onFinished(cur);
   if (s.index + 1 < s.queue.length) {
     playerStore.set({ index: s.index + 1 });
     void loadCurrent({ autoplay: true });
@@ -335,7 +346,7 @@ export const AudioPlayerService = {
       },
       previous: () => AudioPlayerService.previous(),
     });
-    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId));
+    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
     TrackPlayer.addEventListener(Event.PlaybackError, (e) => onPlaybackError(e.code, e.message));
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();

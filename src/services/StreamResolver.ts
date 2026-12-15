@@ -1,3 +1,4 @@
+import { getCachedPlay, touchCachedPlay } from '@/database/playCacheRepo';
 import { getDownloadedFile } from '@/database/trackRepo';
 import { getMatchProviders, getProvider, MATCH_ORDER } from '@/providers';
 import type { UnifiedItem } from '@/types/UnifiedItem';
@@ -15,7 +16,7 @@ import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/typ
 /**
  * StreamResolver (Abschnitt 2):
  * - Stream-URLs werden erst beim Abspielen geholt und nur kurz zwischengespeichert.
- * - Reihenfolge: Download → Musikdatei auf dem Handy (auch wenn sie denselben Song enthält) → eigene Quelle (bei YouTube: Direktabruf mit mehreren Clients)
+ * - Reihenfolge: Download → Musikdatei auf dem Handy (auch wenn sie denselben Song enthält) → Hör-Cache → eigene Quelle (bei YouTube: Direktabruf mit mehreren Clients)
  *   → gleicher Song bei anderen Quellen („Künstler – Titel“ mit Dauer-Abgleich ±5 s) in der
  *   Reihenfolge YouTube Music, JioSaavn, SoundCloud, Audius → zuletzt Invidious/Piped (langsam,
  *   meist offline – stünden sie vorne, käme die Ausweichquelle erst nach bis zu ~50 s).
@@ -166,6 +167,29 @@ class StreamResolverImpl {
           },
         };
       }
+    }
+    const heard = exclude.has('local:cache') ? null : await getCachedPlay(item.id);
+    if (heard) {
+      yield {
+        key: 'local:cache',
+        item,
+        attempt: {
+          key: 'local:cache',
+          resolve: async () => {
+            await touchCachedPlay(item.id);
+            return {
+              url: heard.file_uri,
+              source: heard.source,
+              via: 'Zwischenspeicher',
+              isLocal: true,
+              bitrateKbps: heard.bitrate_kbps ?? undefined,
+              codec: heard.codec ?? undefined,
+              loudnessDb: heard.loudness_db ?? undefined,
+              expiresAt: Number.MAX_SAFE_INTEGER,
+            };
+          },
+        },
+      };
     }
     if (playbackSettings.get().offlineMode) failures.push(OFFLINE_MESSAGE);
     if (options.offlineOnly || playbackSettings.get().offlineMode) return;

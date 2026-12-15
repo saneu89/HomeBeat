@@ -20,6 +20,8 @@ export interface PlaybackSettings {
   hideExplicit: boolean;
   /** Nur Downloads und Dateien auf dem Handy, keine Abfragen im Netz. */
   offlineMode: boolean;
+  /** So viel Platz (MB) dürfen zwischengespeicherte gehörte Songs belegen. */
+  cacheMB: 256 | 512 | 1024 | 2048;
 }
 
 const KEY = 'playback';
@@ -31,6 +33,7 @@ const DEFAULTS: PlaybackSettings = {
   loudness: 'off',
   hideExplicit: false,
   offlineMode: false,
+  cacheMB: 512,
 };
 
 export const OFFLINE_MESSAGE = 'Der Offline-Modus ist an.';

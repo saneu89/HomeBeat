@@ -51,7 +51,7 @@ export async function replaceTrack(oldId: string, found: UnifiedItem): Promise<v
       found.id,
     );
     await db.runAsync('UPDATE playlist_items SET track_id = ? WHERE track_id = ?', found.id, oldId);
-    for (const table of ['favorites', 'history', 'downloads']) {
+    for (const table of ['favorites', 'history', 'downloads', 'play_cache']) {
       // Steht der gefundene Song dort schon, bleibt dessen Eintrag.
       await db.runAsync(`UPDATE OR IGNORE ${table} SET track_id = ? WHERE track_id = ?`, found.id, oldId);
       await db.runAsync(`DELETE FROM ${table} WHERE track_id = ?`, oldId);
