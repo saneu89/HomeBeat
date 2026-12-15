@@ -8,6 +8,8 @@ import { DeviceButton } from '@/components/player/DeviceButton';
 import { HeartButton, PlayPauseButton } from '@/components/player/PlayerButtons';
 import { DownloadButton } from '@/components/ui/DownloadButton';
 import { LyricsCard, LyricsModal, LyricsText, useLyrics } from '@/components/player/Lyrics';
+import { PlayerBackground } from '@/components/player/PlayerBackground';
+import { PlayerCover } from '@/components/player/PlayerCover';
 import { SeekBar } from '@/components/player/SeekBar';
 import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
@@ -99,16 +101,7 @@ export default function PlayerScreen() {
               <LyricsText key={item.id} lyrics={lyrics} />
             </View>
           ) : (
-            <Artwork
-              uri={item.artworkUrl}
-              style={styles.cover}
-              transition={150}
-              fallback={
-                <View style={[styles.cover, styles.coverFallback]}>
-                  <Text style={styles.coverEmoji}>🎵</Text>
-                </View>
-              }
-            />
+            <PlayerCover uri={item.artworkUrl} />
           )}
         </View>
       </View>
@@ -227,7 +220,7 @@ export default function PlayerScreen() {
           value={autoplay}
           onValueChange={(on) => void playbackSettings.set({ autoplay: on }).catch(() => undefined)}
           trackColor={{ true: colors.accent, false: colors.border }}
-          thumbColor={colors.text}
+          thumbColor={colors.thumb}
           accessibilityLabel="Autoplay"
         />
       </View>
@@ -237,6 +230,7 @@ export default function PlayerScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <PlayerBackground artworkUrl={item.artworkUrl} />
       <FlatList
         data={upcoming}
         keyExtractor={(e) => e.uid}
@@ -289,7 +283,7 @@ function QueueRow({ entry, queueIndex }: { entry: QueueEntry; queueIndex: number
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ colors, corner, design }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   center: { justifyContent: 'center', padding: spacing.screen },
   content: { paddingHorizontal: spacing.screen },
@@ -316,11 +310,8 @@ const useStyles = themedStyles(({ colors }) => ({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 10 },
   },
-  cover: { width: '100%', aspectRatio: 1, borderRadius: radius.xl + 5, backgroundColor: colors.iconTile },
   lyricsBig: { width: '100%', aspectRatio: 1, borderRadius: radius.xl + 5, backgroundColor: colors.card, overflow: 'hidden' },
   autoplay: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginBottom: spacing.md },
-  coverFallback: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  coverEmoji: { fontSize: 72 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   titleTexts: { flex: 1, minWidth: 0 },
   addButton: { padding: 4 },
@@ -351,12 +342,12 @@ const useStyles = themedStyles(({ colors }) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: design.compact ? spacing.xxs : spacing.sm,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.lg,
   },
   queueRowPressed: { backgroundColor: colors.cardPressed },
-  queueCover: { width: 36, height: 36, borderRadius: radius.md, backgroundColor: colors.iconTile, overflow: 'hidden' },
+  queueCover: { width: 36, height: 36, borderRadius: corner(radius.md), backgroundColor: colors.iconTile, overflow: 'hidden' },
   queueCoverImg: { width: '100%', height: '100%' },
   queueTexts: { flex: 1, minWidth: 0 },
   queueTitle: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },

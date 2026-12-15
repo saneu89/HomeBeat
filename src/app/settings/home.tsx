@@ -40,7 +40,7 @@ export default function HomeSettingsScreen() {
                 value={!layout.hidden.includes(id)}
                 onValueChange={(on) => change({ ...layout, hidden: on ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id] })}
                 trackColor={{ true: colors.accent, false: colors.border }}
-                thumbColor={colors.text}
+                thumbColor={colors.thumb}
                 accessibilityLabel={`${sectionTitle(id)} anzeigen`}
               />
               {handle}

@@ -54,7 +54,6 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
     paddingBottom: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    backgroundColor: colors.background,
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   logoTile: {

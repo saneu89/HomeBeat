@@ -73,7 +73,7 @@ export function MiniPlayer() {
   );
 }
 
-const useStyles = themedStyles(({ colors, shadows }) => ({
+const useStyles = themedStyles(({ colors, shadows, corner }) => ({
   wrap: {
     marginHorizontal: 14,
     marginBottom: 10,
@@ -94,7 +94,7 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
   cover: {
     width: sizes.trackIcon,
     height: sizes.trackIcon,
-    borderRadius: radius.md,
+    borderRadius: corner(radius.md),
     backgroundColor: colors.iconTile,
     alignItems: 'center',
     justifyContent: 'center',

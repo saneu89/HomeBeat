@@ -2,6 +2,9 @@ import { transaction } from '@/database/db';
 import { exportLibrary, importLibrary, type LibraryData, type RestoreCounts } from '@/database/backupRepo';
 import { SOURCE_BADGE, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 
+import { parseDesign, type Design } from '@/theme/design';
+
+import { readDesignImage, restoreDesignImage } from './designImage';
 import { DownloadService } from './DownloadService';
 import { resetFavoritesCache } from './favoritesStore';
 import { followStore } from './followStore';
@@ -20,11 +23,16 @@ const BACKUP_VERSION = 1;
 
 export interface Backup extends LibraryData {
   createdAt: string;
+  /** Hintergrundbild (Base64), fehlt bei großen Bildern. */
+  designImage?: string;
 }
 
 /** Legt die Sicherung im gewählten Ordner ab; false = abgebrochen. */
 export async function saveBackup(now = new Date()): Promise<boolean> {
-  const data = { app: 'HomeBeat', backupVersion: BACKUP_VERSION, createdAt: now.toISOString(), ...(await exportLibrary()) };
+  const library = await exportLibrary();
+  const { image } = parseDesign(library.settings.design ?? null);
+  const designImage = image ? ((await readDesignImage(image.file)) ?? undefined) : undefined;
+  const data = { app: 'HomeBeat', backupVersion: BACKUP_VERSION, createdAt: now.toISOString(), ...library, designImage };
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return saveTextFile(`HomeBeat-Backup-${day}.json`, 'application/json', JSON.stringify(data));
 }
@@ -76,6 +84,7 @@ export function parseBackup(content: string): Backup {
       return id && known.has(id) ? [{ id, addedAt: num(o.addedAt) ?? 0, streamUrl: webUrl(o.streamUrl) }] : [];
     });
   return {
+    designImage: text(data.designImage),
     createdAt: text(data.createdAt) ?? '',
     items,
     playlists: objects(data.playlists).map((p) => ({
@@ -101,8 +110,17 @@ export async function pickBackup(): Promise<Backup | null> {
   return file ? parseBackup(new TextDecoder().decode(file.bytes)) : null;
 }
 
+/** Legt das Hintergrundbild ab. Fehlt es in der Sicherung, gilt das Design ohne Bild. */
+async function withImage({ settings, designImage }: Backup): Promise<Backup['settings']> {
+  if (!settings.design) return settings;
+  const design: Design = parseDesign(settings.design);
+  const saved = !!design.image && !!designImage && (await restoreDesignImage(design.image.file, designImage).then(() => true, () => false));
+  return { ...settings, design: JSON.stringify(saved ? design : { ...design, image: null }) };
+}
+
 export async function restoreBackup(backup: Backup): Promise<RestoreCounts> {
-  const counts = await transaction(() => importLibrary(backup));
+  const settings = await withImage(backup);
+  const counts = await transaction(() => importLibrary({ ...backup, settings }));
   // Auch die Einstellungen gelten sofort.
   playbackSettings.reload();
   await DownloadService.reloadSettings();

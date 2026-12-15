@@ -12,7 +12,6 @@ import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_ICON } from '@/types/UnifiedItem';
 
 const PREVIEW = 10;
-const WIDTH = 132;
 
 /** Abschnitt der Startseite: Überschrift, „Alle anzeigen“, waagerechte Reihe mit Covern. */
 export function HomeRow({ section }: { section: HomeSection }) {
@@ -65,15 +64,15 @@ function HomeCard({ entry: { item, sub, progress, onPress } }: { entry: HomeEntr
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ colors, corner, design }) => ({
   row: { marginHorizontal: -spacing.screen },
   rowContent: { paddingHorizontal: spacing.screen, gap: spacing.lg },
-  card: { width: WIDTH, gap: spacing.xs },
+  card: { width: design.smallTiles ? 100 : 132, gap: spacing.xs },
   pressed: { opacity: 0.7 },
   cover: {
-    width: WIDTH,
-    height: WIDTH,
-    borderRadius: radius.lg,
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: corner(radius.lg),
     backgroundColor: colors.iconTile,
     overflow: 'hidden',
     alignItems: 'center',

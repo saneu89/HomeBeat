@@ -27,7 +27,7 @@ export interface RestoreCounts {
 }
 
 /** Einstellungen des Nutzers. Zwischenspeicher wie die Fern-Konfiguration gehören nicht in die Sicherung. */
-const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'localMusic', 'home'];
+const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'design', 'localMusic', 'home'];
 
 export async function exportLibrary(): Promise<LibraryData> {
   const db = await getDb();

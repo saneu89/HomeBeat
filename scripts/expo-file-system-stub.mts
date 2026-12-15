@@ -34,7 +34,8 @@ export class File {
   delete() {
     if (!files.delete(this.uri)) throw new Error(`Datei fehlt: ${this.uri}`);
   }
-  async write(bytes: Uint8Array, options?: { append?: boolean }) {
+  async write(content: Uint8Array | string, options?: { append?: boolean; encoding?: 'base64' }) {
+    const bytes = typeof content === 'string' ? new Uint8Array(Buffer.from(content, options?.encoding ?? 'utf8')) : content;
     const old = options?.append ? (files.get(this.uri) ?? new Uint8Array()) : new Uint8Array();
     const next = new Uint8Array(old.length + bytes.length);
     next.set(old);
@@ -43,6 +44,9 @@ export class File {
   }
   async bytes() {
     return files.get(this.uri) ?? new Uint8Array();
+  }
+  async base64() {
+    return Buffer.from(files.get(this.uri) ?? []).toString('base64');
   }
   static downloadFileAsync = async (url: string, dest: File) => {
     const res = await fetch(url);

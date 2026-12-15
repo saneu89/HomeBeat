@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fonts, radius, spacing } from '@/theme/theme';
-import { themedStyles } from '@/theme/ThemeContext';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 import { PillButton } from './PillButton';
 
@@ -19,9 +19,10 @@ interface SheetProps {
 /** Bottom-Sheet aus Vorschau v8: schließt über ✕, Tippen daneben und die Zurück-Taste. */
 export function Sheet({ visible, title, onClose, closeButton = true, children }: SheetProps) {
   const styles = useStyles();
+  const { reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView style={styles.root} behavior="padding">
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Schließen" accessibilityRole="button" />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xxl }]} accessibilityViewIsModal>

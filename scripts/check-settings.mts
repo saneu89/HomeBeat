@@ -17,9 +17,11 @@ const { playerStore } = await import('../src/services/playerStore.ts');
 const { toggleFavoriteItem } = await import('../src/services/favoritesStore.ts');
 const { queueDownloads, updateDownload } = await import('../src/database/downloadRepo.ts');
 const { exportLibrary } = await import('../src/database/backupRepo.ts');
-const { parseBackup, restoreBackup } = await import('../src/services/BackupService.ts');
+const { parseBackup, restoreBackup, saveBackup } = await import('../src/services/BackupService.ts');
 const { findLocalFile, scanLocalMusic, searchLocalMusic, setLocalSettings } = await import('../src/services/localMusic.ts');
 const { getDb } = await import('../src/database/db.ts');
+const { getSetting, setSetting } = await import('../src/database/settingsRepo.ts');
+const { files, picker } = (await import('expo-file-system')) as unknown as { files: Map<string, Uint8Array>; picker: { saved: { text: string }[] } };
 const { setNetwork } = (await import('expo-network')) as unknown as { setNetwork: (s: { type: string }) => void };
 const { player } = (await import('@rntp/player')) as unknown as { player: { queue: { url: string }[]; volume: number } };
 const { device } = (await import('react-native')) as unknown as { device: { granted: boolean } };
@@ -176,6 +178,30 @@ const file = (folder: string, title: string, sec: number) => ({
   assert.equal(DownloadService.settings().favorites, true);
   assert.deepEqual((await searchLocalMusic('testband')).map((t) => t.title), ['Lang']);
   ok('Sicherung enthält die Einstellungen, Wiederherstellen wirkt sofort');
+}
+
+// ── 8 Design samt Hintergrundbild in der Sicherung ───
+{
+  const image = { file: 'bild-1.jpg', blur: 20, dim: 60, where: 'all', x: 50, y: 50 };
+  const key = 'file:///data/app/files/design/bild-1.jpg';
+  const saved = async () => (await saveBackup(), picker.saved.at(-1)!.text);
+  const designNow = async () => JSON.parse((await getSetting('design'))!);
+  await setSetting('design', JSON.stringify({ accent: '#2563eb', image }));
+  files.set(key, new TextEncoder().encode('Foto'));
+  const withImage = await saved();
+  files.set(key, new Uint8Array(4 * 1024 * 1024));
+  const tooBig = await saved();
+  assert.ok(tooBig.length < 1024 * 1024, 'großes Bild bleibt draußen');
+
+  files.delete(key);
+  await setSetting('design', '{}');
+  await restoreBackup(parseBackup(withImage));
+  assert.equal(new TextDecoder().decode(files.get(key)), 'Foto');
+  assert.deepEqual([(await designNow()).accent, (await designNow()).image], ['#2563eb', image]);
+  files.delete(key);
+  await restoreBackup(parseBackup(tooBig));
+  assert.deepEqual([(await designNow()).accent, (await designNow()).image], ['#2563eb', null]);
+  ok('Sicherung enthält das Design, ein kleines Hintergrundbild kommt mit, ein großes fällt weg');
 }
 
 console.log(`Alle ${n} Tests für die Einstellungen bestanden.`);

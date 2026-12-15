@@ -1,4 +1,4 @@
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
@@ -17,7 +17,7 @@ import { scanLocalMusic } from '@/services/localMusic';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
 import { showVersionHintIfNeeded } from '@/services/UpdateService';
 import { spacing } from '@/theme/theme';
-import { AppThemeProvider, themedStyles, useTheme } from '@/theme/ThemeContext';
+import { AppThemeProvider, themedStyles, useThemeSettings } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,7 +30,8 @@ export default function RootLayout() {
 }
 
 function App() {
-  const { colors } = useTheme();
+  const { fontReady, theme } = useThemeSettings();
+  const { colors, dark, reduceMotion } = theme;
   const styles = useStyles();
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading');
   /** Fern-Konfiguration geladen (oder gescheitert) → „Was ist neu“ kennt auch die Mitteilung `news`. */
@@ -52,11 +53,15 @@ function App() {
             return matchImports();
           });
       })
-      .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }))
-      .finally(() => SplashScreen.hideAsync());
+      .catch((e: unknown) => setState({ error: e instanceof Error ? e.message : String(e) }));
   }, []);
 
   useEffect(init, [init]);
+
+  const shown = state !== 'loading' && fontReady;
+  useEffect(() => {
+    if (shown) SplashScreen.hide();
+  }, [shown]);
 
   // Zurück in der App: Inzwischen können Musikdateien dazugekommen oder die Berechtigung erteilt worden sein.
   useEffect(() => {
@@ -67,10 +72,11 @@ function App() {
     return () => sub.remove();
   }, [state]);
 
+  const base = dark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
-    ...DarkTheme,
+    ...base,
     colors: {
-      ...DarkTheme.colors,
+      ...base.colors,
       primary: colors.accent,
       background: colors.background,
       card: colors.background,
@@ -83,19 +89,19 @@ function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider value={navigationTheme}>
-        <StatusBar style="light" />
-        {state === 'ready' ? (
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        {state === 'ready' && fontReady ? (
           <>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+            <Stack screenOptions={{ headerShown: false, ...(reduceMotion && { animation: 'none' as const }), contentStyle: { backgroundColor: colors.background } }}>
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-              <Stack.Screen name="player" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="settings" options={{ animation: reduceMotion ? 'none' : 'slide_from_right' }} />
+              <Stack.Screen name="player" options={{ presentation: 'fullScreenModal', animation: reduceMotion ? 'none' : 'slide_from_bottom' }} />
             </Stack>
             {/* Playlist-Fenster: aus Suche, Listen und Player erreichbar. */}
             <PlaylistSheets />
             <WhatsNewSheet ready={configReady} />
           </>
-        ) : state === 'loading' ? (
+        ) : state === 'loading' || state === 'ready' ? (
           <View style={styles.center} />
         ) : (
           <View style={styles.center}>

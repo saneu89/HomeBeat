@@ -77,13 +77,13 @@ export function TrackCard({
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ colors, corner, design }) => ({
   card: {
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.lg,
-    paddingVertical: 11,
+    paddingVertical: design.compact ? 5 : 11,
     paddingHorizontal: 13,
     flexDirection: 'row',
     alignItems: 'center',
@@ -93,9 +93,9 @@ const useStyles = themedStyles(({ colors }) => ({
   cardPressed: { backgroundColor: colors.cardPressed, borderColor: colors.accentBorder },
   info: { flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1, minWidth: 0 },
   icon: {
-    width: sizes.trackIcon,
-    height: sizes.trackIcon,
-    borderRadius: radius.md,
+    width: design.compact ? 32 : sizes.trackIcon,
+    height: design.compact ? 32 : sizes.trackIcon,
+    borderRadius: corner(radius.md),
     backgroundColor: colors.iconTile,
     alignItems: 'center',
     justifyContent: 'center',

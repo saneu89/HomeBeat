@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Backdrop } from '@/components/Backdrop';
 import { MiniPlayer } from '@/components/player/MiniPlayer';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
@@ -15,6 +16,7 @@ export function DetailScreen({ title, children }: { title: string; children: Rea
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.container}>
+      <Backdrop />
       <View style={[styles.head, { paddingTop: insets.top + spacing.lg }]}>
         <Pressable
           onPress={() => router.back()}

@@ -15,6 +15,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-aussehen',
+    date: '15.12.2026',
+    title: 'HomeBeat, wie du es magst',
+    items: [
+      'Neu: Sechs Farbthemen unter Einstellungen → Darstellung',
+      'Neu: Heller Modus, wie das Handy oder nach Uhrzeit',
+      'Neu: Echtes Schwarz spart Akku bei OLED-Displays',
+      'Neu: Eigene Farben für Knöpfe, Hintergrund, Karten und Schrift',
+      'Neu: Eigenes Foto als Hintergrundbild',
+      'Neu: Player mit rundem Cover oder drehender Schallplatte',
+      'Neu: Player-Hintergrund passend zum Cover',
+      'Neu: Liedtext größer, kleiner oder mittig anzeigen',
+      'Neu: Vier Schriftarten und drei Schriftgrößen',
+      'Neu: Kompakte Listen und kleine Kacheln',
+      'Neu: Auswählen, mit welcher Seite die App öffnet',
+      'Neu: Weniger Animationen einstellbar',
+    ],
+  },
+  {
     id: '2026-12-15-quellen',
     date: '15.12.2026',
     title: 'Mehr Podcasts, besserer Klang',

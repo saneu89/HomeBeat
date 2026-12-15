@@ -1,5 +1,20 @@
 [
   {
+    "name": "@expo-google-fonts/nunito",
+    "version": "0.4.2",
+    "license": "MIT AND OFL-1.1"
+  },
+  {
+    "name": "@expo-google-fonts/poppins",
+    "version": "0.4.1",
+    "license": "MIT AND OFL-1.1"
+  },
+  {
+    "name": "@expo-google-fonts/roboto-condensed",
+    "version": "0.4.2",
+    "license": "MIT AND OFL-1.1"
+  },
+  {
     "name": "@expo/vector-icons",
     "version": "15.1.1",
     "license": "MIT"

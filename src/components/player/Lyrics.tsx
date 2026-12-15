@@ -62,6 +62,7 @@ const PAUSE_AFTER_SCROLL_MS = 4000;
 /** Ganzer Text; läuft mit, Zeile antippen springt dorthin. `large` = Vollbild. */
 export function LyricsText({ lyrics, large = false }: { lyrics: Lyrics; large?: boolean }) {
   const styles = useStyles();
+  const { reduceMotion } = useTheme();
   const active = useActiveLine(lyrics.lines);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const tops = useRef<number[]>([]);
@@ -70,8 +71,8 @@ export function LyricsText({ lyrics, large = false }: { lyrics: Lyrics; large?: 
 
   useEffect(() => {
     if (Date.now() - touchedAt.current < PAUSE_AFTER_SCROLL_MS) return;
-    scroll.current?.scrollTo({ y: Math.max(0, (tops.current[active] ?? 0) - height.current * 0.35), animated: true });
-  }, [active]);
+    scroll.current?.scrollTo({ y: Math.max(0, (tops.current[active] ?? 0) - height.current * 0.35), animated: !reduceMotion });
+  }, [active, reduceMotion]);
 
   const line = [styles.line, large && styles.lineLarge];
   return (
@@ -115,7 +116,7 @@ export function LyricsText({ lyrics, large = false }: { lyrics: Lyrics; large?: 
 
 /** Liedtext im Vollbild; Kopfzeile nach unten wischen, Pfeil oder Zurück-Taste schließt. */
 export function LyricsModal({ item, lyrics, visible, onClose }: { item: UnifiedItem; lyrics: Lyrics; visible: boolean; onClose: () => void }) {
-  const { colors } = useTheme();
+  const { colors, reduceMotion } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const swipeDown = useMemo(
@@ -129,7 +130,7 @@ export function LyricsModal({ item, lyrics, visible, onClose }: { item: UnifiedI
     [onClose],
   );
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={[styles.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.head} {...swipeDown.panHandlers}>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Liedtext schließen" hitSlop={8} style={styles.close}>
@@ -150,7 +151,7 @@ export function LyricsModal({ item, lyrics, visible, onClose }: { item: UnifiedI
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ colors, design, lyricsScale }) => ({
   card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.xl, gap: spacing.sm },
   cardPressed: { backgroundColor: colors.cardPressed },
   cardTitle: {
@@ -164,8 +165,8 @@ const useStyles = themedStyles(({ colors }) => ({
   active: { color: colors.accentText },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption },
   text: { paddingHorizontal: spacing.screen, paddingVertical: spacing.xl, gap: spacing.lg },
-  line: { color: colors.textMuted, fontSize: fonts.size.lg, lineHeight: 24, fontWeight: fonts.weight.semibold },
-  lineLarge: { fontSize: 24, lineHeight: 32, fontWeight: fonts.weight.bold },
+  line: { color: colors.textMuted, fontSize: fonts.size.lg * lyricsScale, lineHeight: 24 * lyricsScale, fontWeight: fonts.weight.semibold, textAlign: design.lyricsAlign },
+  lineLarge: { fontSize: 24 * lyricsScale, lineHeight: 32 * lyricsScale, fontWeight: fonts.weight.bold },
   plain: { color: colors.text },
   modal: { flex: 1, backgroundColor: colors.background },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.screen, borderBottomWidth: 1, borderBottomColor: colors.border },

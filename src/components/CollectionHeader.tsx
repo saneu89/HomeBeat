@@ -61,13 +61,13 @@ export function CollectionHeader({ title, artworkUrl, fallbackIcon, subtitle, fa
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ colors, corner }) => ({
   container: { gap: spacing.lg, marginBottom: spacing.sm },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   cover: {
     width: 116,
     height: 116,
-    borderRadius: radius.lg,
+    borderRadius: corner(radius.lg),
     backgroundColor: colors.iconTile,
     alignItems: 'center',
     justifyContent: 'center',

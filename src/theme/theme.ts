@@ -1,91 +1,127 @@
 /**
- * Einzige Quelle für Farben, Schriften, Abstände, Rundungen und Schatten.
- * Werte stammen aus homebeat-ui-v8.html. Keine Farbwerte außerhalb dieser Datei.
+ * Einzige Quelle für Farben, Schriften, Abstände, Rundungen und Schatten. Keine Farbwerte außerhalb dieser Datei.
  *
- * Farben und Schatten hängen von der Akzentfarbe ab und kommen deshalb nur über `useTheme()` bzw.
- * `themedStyles()` (ThemeContext.tsx) in die Oberfläche; Abstände, Schriften usw. sind fest.
+ * Farben, Schatten, Schrift und Cover-Ecken hängen vom Design ab (design.ts, Einstellungen → Darstellung) und kommen
+ * deshalb nur über `useTheme()` bzw. `themedStyles()` (ThemeContext.tsx) in die Oberfläche; Abstände usw. sind fest.
  */
-import { Platform, type TextStyle, type ViewStyle } from 'react-native';
+import type { TextStyle, ViewStyle } from 'react-native';
 
-/** Farben, die nicht von der Akzentfarbe abhängen. */
-const BASE_COLORS = {
-  background: '#0c0d12',
-  card: '#161821',
-  cardPressed: '#1e212d',
-  border: '#252836',
-  field: '#0e1017',
-  navBar: '#0a0b0f',
-  iconTile: '#212432',
-  track: '#2a2f3f',
+import { contrast, lightnessOf, luminance, minContrast, mix, readable, rgba, toHsv, withLightness } from './color';
+import type { Design } from './design';
 
-  text: '#f3f4f6',
-  textMuted: '#9ca3af',
-  onAccent: '#ffffff',
-  success: '#10b981',
-  warning: '#fb923c',
-  danger: '#fb7185',
+const WHITE = '#ffffff';
+const BLACK = '#000000';
 
-  /** Nur für das Logo. */
-  logoRed: '#b30000',
-  logoTile: '#ffffff',
-
-  transparent: 'transparent',
-  backdrop: 'rgba(5, 6, 9, 0.8)',
-  sheet: '#151822',
+/** Farbthemen: Akzentfarbe und Hintergrund für Dunkel und Hell. */
+export const PALETTES = {
+  klassisch: { label: 'Klassisch', accent: '#e11d48', dark: '#0c0d12', light: '#f4f5f9' },
+  ozean: { label: 'Ozean', accent: '#0891b2', dark: '#07141d', light: '#eef7fb' },
+  wald: { label: 'Wald', accent: '#059669', dark: '#0a150f', light: '#f0f8f2' },
+  neon: { label: 'Neon', accent: '#d946ef', dark: '#0c0518', light: '#fbf3ff' },
+  sonnenuntergang: { label: 'Sonnenuntergang', accent: '#ea580c', dark: '#1b0d13', light: '#fff5ee' },
+  retro: { label: 'Retro', accent: '#d97706', dark: '#1a130a', light: '#fbf4e3' },
 } as const;
+export type PaletteId = keyof typeof PALETTES;
 
-/** Wählbare Akzentfarben (Einstellungen → Darstellung). Hauptton, gedrückt, Schrift, Schrift hell – alle mit weißer Schrift lesbar. */
-const ACCENT_BASES = {
-  rot: { label: 'Rot', base: '#e11d48', pressed: '#be123c', text: '#fb7185', textSoft: '#fda4af' },
-  orange: { label: 'Orange', base: '#ea580c', pressed: '#c2410c', text: '#fb923c', textSoft: '#fdba74' },
-  gruen: { label: 'Grün', base: '#059669', pressed: '#047857', text: '#34d399', textSoft: '#6ee7b7' },
-  tuerkis: { label: 'Türkis', base: '#0891b2', pressed: '#0e7490', text: '#22d3ee', textSoft: '#67e8f9' },
-  blau: { label: 'Blau', base: '#2563eb', pressed: '#1d4ed8', text: '#60a5fa', textSoft: '#93c5fd' },
-  violett: { label: 'Violett', base: '#7c3aed', pressed: '#6d28d9', text: '#a78bfa', textSoft: '#c4b5fd' },
-  pink: { label: 'Pink', base: '#db2777', pressed: '#be185d', text: '#f472b6', textSoft: '#f9a8d4' },
-} as const;
+/** Akzentfarben in Reihen nach Farbton: hell, kräftig, dunkel. */
+export const ACCENT_ROWS: { label: string; colors: string[] }[] = [
+  { label: 'Rot', colors: ['#fb7185', '#e11d48', '#be123c'] },
+  { label: 'Orange', colors: ['#fb923c', '#ea580c', '#c2410c'] },
+  { label: 'Gelb', colors: ['#facc15', '#d97706', '#a16207'] },
+  { label: 'Grün', colors: ['#84cc16', '#059669', '#15803d'] },
+  { label: 'Türkis', colors: ['#2dd4bf', '#0891b2', '#0f766e'] },
+  { label: 'Blau', colors: ['#38bdf8', '#2563eb', '#1e40af'] },
+  { label: 'Violett', colors: ['#a78bfa', '#7c3aed', '#5b21b6'] },
+  { label: 'Pink', colors: ['#f472b6', '#db2777', '#a21caf'] },
+  { label: 'Grau', colors: ['#cbd5e1', '#64748b', '#475569'] },
+];
 
-export type AccentId = keyof typeof ACCENT_BASES;
-export const ACCENTS = Object.entries(ACCENT_BASES).map(([id, a]) => ({ id: id as AccentId, label: a.label, color: a.base }));
+/** Akzentfarben vor Paket D, so stehen sie noch in alten Sicherungen. */
+export const ACCENT_HEX: Record<string, string> = {
+  rot: '#e11d48',
+  orange: '#ea580c',
+  gruen: '#059669',
+  tuerkis: '#0891b2',
+  blau: '#2563eb',
+  violett: '#7c3aed',
+  pink: '#db2777',
+};
+export const DEFAULT_ACCENT = ACCENT_HEX.rot;
 
-const rgba = (hex: string, alpha: number) =>
-  `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
+/** Farbfelder für Hintergrund, Karten und Schrift. */
+export const SURFACE_SWATCHES = ['#000000', '#0c0d12', '#1f2430', '#10202e', '#12261a', '#24142e', '#2b1512', '#2a2113', '#5b6271', '#9ca3af', '#dbe4f0', '#f3f4f6', '#ffffff', '#fbf4e3', '#eaf5ee', '#fbeaf0'];
 
-/** Deckende Mischung zweier Farben; `share` = Anteil der zweiten. */
-const mix = (from: string, to: string, share: number) =>
-  `#${[1, 3, 5]
-    .map((i) => {
-      const [x, y] = [from, to].map((hex) => parseInt(hex.slice(i, i + 2), 16));
-      return Math.round(x + (y - x) * share).toString(16).padStart(2, '0');
-    })
-    .join('')}`;
+function buildColors(design: Design, wantDark: boolean) {
+  const palette = PALETTES[design.palette];
+  const own = design.background ?? palette[wantDark ? 'dark' : 'light'];
+  const dark = luminance(own) < 0.2;
+  const background = dark && design.amoled ? BLACK : own;
+  const ink = dark ? WHITE : BLACK;
+  // Getönte Aufhellung: Karten behalten so den Farbton des Hintergrunds.
+  const tone = dark ? withLightness(own, 0.76, Math.min(0.63, toHsv(own)[1] * 2)) : withLightness(own, 0.25, Math.min(0.3, toHsv(own)[1] * 6));
+  const lift = (share: number) => mix(own, tone, share);
 
-function accentColors({ base, pressed, text, textSoft }: (typeof ACCENT_BASES)[AccentId]) {
+  const card = design.card ?? (dark ? lift(0.07) : mix(own, WHITE, 0.85));
+  const onCard = (share: number) => mix(card, tone, share);
+  const surfaces = [background, card];
+  const text = design.text ?? readable(dark ? '#f3f4f6' : '#14161d', [background], ink);
+  const muted = readable(dark ? '#9ca3af' : '#565d6d', surfaces, ink);
+  // Auf einem Hintergrundbild kräftiger: gerechnet mit der ungünstigsten Bildstelle (weiß bzw. schwarz unter der Abdunklung).
+  const textMuted = design.textMuted ?? (design.image ? readable(muted, [mix(ink, background, design.image.dim / 100)], ink, 3.5) : muted);
+
+  const { accent } = design;
+  const tint = (lightness: number) => readable(withLightness(accent, lightness), surfaces, ink);
+  const signal = (color: string) => readable(color, surfaces, ink);
   return {
-    headerTint: rgba(base, 0.07),
-    accent: base,
-    accentPressed: pressed,
-    accentSoft: rgba(base, 0.14),
-    accentBorder: rgba(base, 0.35),
-    accentGlow: rgba(base, 0.25),
-    accentText: text,
-    accentTextSoft: textSoft,
-    playerGlow: rgba(base, 0.12),
-    // Leicht getönte Flächen: sonst blieben sie bei jeder Akzentfarbe rötlich.
-    miniPlayer: mix(BASE_COLORS.card, base, 0.025),
-    toast: mix(BASE_COLORS.background, base, 0.075),
-    toastText: mix(BASE_COLORS.onAccent, base, 0.11),
+    dark,
+    colors: {
+      background,
+      card,
+      cardPressed: onCard(dark ? 0.06 : 0.05),
+      border: design.card ? onCard(0.13) : lift(dark ? 0.17 : 0.13),
+      field: dark ? mix(background, tone, 0.02) : mix(own, WHITE, 0.6),
+      navBar: dark ? mix(background, BLACK, 0.15) : mix(own, WHITE, 0.5),
+      iconTile: onCard(dark ? 0.09 : 0.08),
+      track: lift(0.21),
+      sheet: dark ? lift(0.065) : mix(own, WHITE, 0.7),
+
+      text,
+      textMuted,
+      /** Regler der Schalter. */
+      thumb: dark ? '#f3f4f6' : WHITE,
+      success: signal('#10b981'),
+      warning: signal('#fb923c'),
+      danger: signal('#fb7185'),
+
+      /** Nur für das Logo. */
+      logoTile: WHITE,
+
+      transparent: 'transparent',
+      backdrop: 'rgba(5, 6, 9, 0.8)',
+
+      accent,
+      accentPressed: withLightness(accent, Math.max(0, lightnessOf(accent) - 0.08)),
+      onAccent: contrast(accent, WHITE) >= 3 ? WHITE : '#14161d',
+      accentSoft: rgba(accent, 0.14),
+      accentBorder: rgba(accent, 0.35),
+      accentText: tint(dark ? 0.71 : 0.42),
+      accentTextSoft: tint(dark ? 0.82 : 0.38),
+      // Leicht getönte Flächen: sonst blieben sie bei jeder Akzentfarbe gleich.
+      miniPlayer: mix(card, accent, 0.025),
+      toast: dark ? mix(own, accent, 0.075) : mix(WHITE, accent, 0.075),
+      toastText: mix(text, accent, 0.11),
+    },
   };
 }
 
-const shadowsFor = (accent: string) =>
+const shadowsFor = (accent: string, dark: boolean) =>
   ({
     card: {
-      shadowColor: '#000000',
-      shadowOpacity: 0.45,
+      shadowColor: BLACK,
+      shadowOpacity: dark ? 0.45 : 0.15,
       shadowRadius: 12,
       shadowOffset: { width: 0, height: 8 },
-      elevation: 8,
+      elevation: dark ? 8 : 3,
     },
     accentGlow: {
       shadowColor: accent,
@@ -103,14 +139,96 @@ const shadowsFor = (accent: string) =>
     },
   }) satisfies Record<string, ViewStyle>;
 
-/** Unbekannte oder fehlende Auswahl → Rot. */
-export function createTheme(accentId?: string | null) {
-  const id: AccentId = accentId && Object.hasOwn(ACCENT_BASES, accentId) ? (accentId as AccentId) : 'rot';
-  const colors = { ...BASE_COLORS, ...accentColors(ACCENT_BASES[id]) };
-  return { accentId: id, colors, shadows: shadowsFor(colors.accent) };
+const FONT_SCALE: Record<Design['fontSize'], number> = { normal: 1, gross: 1.15, sehrgross: 1.3 };
+const LYRICS_SCALE: Record<Design['lyricsSize'], number> = { klein: 0.85, normal: 1, gross: 1.25, sehrgross: 1.5 };
+
+/** `dark` = laut Modus, Uhrzeit bzw. Handy; eine eigene Hintergrundfarbe geht vor. */
+export function createTheme(design: Design, env: { dark: boolean; reduceMotion?: boolean }) {
+  const { dark, colors } = buildColors(design, env.dark);
+  return {
+    design,
+    dark,
+    colors,
+    shadows: shadowsFor(colors.accent, dark),
+    fontScale: FONT_SCALE[design.fontSize],
+    lyricsScale: LYRICS_SCALE[design.lyricsSize],
+    reduceMotion: design.reduceMotion ?? env.reduceMotion ?? false,
+    /** Rundung eines Covers laut „Cover-Ecken“; `normal` = Standard an dieser Stelle. */
+    corner: (normal: number): number => (design.corners === 'eckig' ? 0 : design.corners === 'rund' ? radius.pill : normal),
+  };
 }
 
 export type Theme = ReturnType<typeof createTheme>;
+
+/** Name der geladenen Schriftdatei (fontFiles.ts); undefined = Schrift des Handys. */
+export function fontName(font: Design['font'], weight: TextStyle['fontWeight']): string | undefined {
+  if (font === 'standard') return undefined;
+  const w = Number(weight) || 400;
+  return `${font}-${w >= 700 ? 700 : w >= 600 ? 600 : 400}`;
+}
+
+/** Schrift und Schriftgröße des Designs in fertige Stile einsetzen. Symbole (Emoji) behalten ihre Größe. */
+export function typeset<T extends Record<string, object>>(styles: T, { design, fontScale }: Theme): T {
+  if (design.font === 'standard' && fontScale === 1) return styles;
+  return Object.fromEntries(
+    Object.entries(styles).map(([name, style]) => {
+      const s = style as TextStyle;
+      if ((s.fontSize === undefined && s.fontWeight === undefined) || /emoji|icon$/i.test(name)) return [name, s];
+      const fontFamily = fontName(design.font, s.fontWeight);
+      return [
+        name,
+        {
+          ...s,
+          ...(s.fontSize !== undefined && { fontSize: s.fontSize * fontScale }),
+          ...(s.lineHeight !== undefined && { lineHeight: s.lineHeight * fontScale }),
+          // Jede Stärke ist eine eigene Datei; „normal“ verhindert, dass Android sie zusätzlich fettet.
+          ...(fontFamily && { fontFamily, fontWeight: 'normal' }),
+        },
+      ];
+    }),
+  ) as T;
+}
+
+export interface ContrastIssue {
+  message: string;
+  fixLabel: string;
+  fix: Partial<Design>;
+}
+
+const names = { text: 'Die Schriftfarbe', textMuted: 'Die Nebentextfarbe' } as const;
+
+/** Schwer Lesbares im Design (WCAG: Schrift 4,5 : 1, Akzentfarbe 3 : 1) mit Vorschlag zum Beheben. */
+export function contrastIssues({ design, colors, dark }: Theme): ContrastIssue[] {
+  const surfaces = [colors.background, colors.card];
+  const ink = dark ? WHITE : BLACK;
+  const issues: ContrastIssue[] = [];
+  for (const key of ['text', 'textMuted'] as const) {
+    if (minContrast(colors[key], surfaces) >= 4.5) continue;
+    const better = readable(colors[key], surfaces, ink);
+    if (minContrast(better, surfaces) >= 4.5) {
+      issues.push({ message: `${names[key]} ist auf Hintergrund oder Karten schwer lesbar.`, fixLabel: 'Lesbare Farbe übernehmen', fix: { [key]: better } });
+    } else if (design.card) {
+      // Heller Hintergrund mit dunklen Karten (oder umgekehrt): Dafür gibt es keine passende Schriftfarbe.
+      return [{ message: 'Karten und Hintergrund sind zu verschieden: Keine Schriftfarbe ist auf beiden lesbar.', fixLabel: 'Kartenfarbe automatisch wählen', fix: { card: null } }];
+    } else {
+      issues.push({ message: `${names[key]} ist schwer lesbar.`, fixLabel: 'Automatisch wählen', fix: { [key]: null } });
+    }
+  }
+  if (contrast(colors.accent, colors.background) < 2) {
+    issues.push({
+      message: 'Die Akzentfarbe hebt sich kaum vom Hintergrund ab.',
+      fixLabel: 'Besser sichtbare Farbe übernehmen',
+      fix: { accent: readable(colors.accent, [colors.background], ink, 3) },
+    });
+  }
+  return issues;
+}
+
+/** Verlaufsfarbe aus dem Cover, so weit zum Hintergrund gemischt, dass die Schrift darauf lesbar bleibt. */
+export const coverTint = ({ colors }: Theme, cover: string): string => readable(cover, [colors.textMuted, colors.text], colors.background);
+
+/** Schallplatte im Player. */
+export const vinyl = { disc: '#111114', groove: '#26262b', hole: '#e5e7eb' } as const;
 
 /** Entdecken-Kacheln: kräftig, aber dunkel genug für weiße Schrift. */
 export const tileColors = {
@@ -128,10 +246,10 @@ export const tileColors = {
   pink: '#b01767',
   slate: '#475569',
   overlay: 'rgba(0, 0, 0, 0.28)',
+  text: '#ffffff',
 } as const;
 
 export const fonts = {
-  family: Platform.select({ ios: 'System', android: 'sans-serif', default: 'System' }),
   size: {
     badge: 9,
     xs: 10,

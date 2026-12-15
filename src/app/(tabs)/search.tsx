@@ -282,7 +282,7 @@ export default function SearchScreen() {
 }
 
 const useStyles = themedStyles(({ colors }) => ({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
   chips: { gap: spacing.sm },

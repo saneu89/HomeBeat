@@ -18,10 +18,10 @@ const ICONS: Record<string, { active: IconName; inactive: IconName }> = {
 
 /** Mini-Player und darunter die Navigation mit 4 Tabs (wie Vorschau v8). */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  const { colors } = useTheme();
+  const { colors, design } = useTheme();
   const styles = useStyles();
   return (
-    <View style={styles.container}>
+    <View>
       <MiniPlayer />
       <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
@@ -48,7 +48,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                 size={sizes.tabIcon}
                 color={focused ? colors.accentText : colors.textMuted}
               />
-              <Text style={[styles.label, focused && styles.labelActive]}>{label}</Text>
+              {design.tabLabels ? (
+                <Text style={[styles.label, focused && styles.labelActive]} numberOfLines={1}>
+                  {label}
+                </Text>
+              ) : null}
               <View style={[styles.indicator, focused && styles.indicatorActive]} />
             </Pressable>
           );
@@ -59,7 +63,6 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 }
 
 const useStyles = themedStyles(({ colors }) => ({
-  container: { backgroundColor: colors.background },
   bar: {
     flexDirection: 'row',
     borderTopWidth: 1,

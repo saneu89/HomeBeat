@@ -15,10 +15,10 @@ import { countLabel, type UnifiedItem } from '@/types/UnifiedItem';
 
 type Row = { key: string; header: string } | { key: string; tiles: DiscoverTile[] };
 
-const toRows = (section: DiscoverSection): Row[] => {
+const toRows = (section: DiscoverSection, columns: number): Row[] => {
   const rows: Row[] = [{ key: `abschnitt:${section.title}`, header: section.title }];
-  for (let i = 0; i < section.tiles.length; i += 2) {
-    const tiles = section.tiles.slice(i, i + 2);
+  for (let i = 0; i < section.tiles.length; i += columns) {
+    const tiles = section.tiles.slice(i, i + columns);
     rows.push({ key: tiles[0].id, tiles });
   }
   return rows;
@@ -30,6 +30,7 @@ const startOfDay = () => new Date().setHours(0, 0, 0, 0);
 /** Entdecken-Kacheln im Such-Tab. Die Liste rendert nur sichtbare Zeilen, so laden auch nur sichtbare Kacheln ihre Inhalte. */
 export function DiscoverGrid() {
   const styles = useStyles();
+  const columns = useTheme().design.smallTiles ? 3 : 2;
   const [day, setDay] = useState(startOfDay);
   const [ready, setReady] = useState(NONE);
 
@@ -47,7 +48,7 @@ export function DiscoverGrid() {
     }, []),
   );
 
-  const rows = useMemo(() => visibleSections(new Date(day), ready).flatMap(toRows), [day, ready]);
+  const rows = useMemo(() => visibleSections(new Date(day), ready).flatMap((s) => toRows(s, columns)), [day, ready, columns]);
 
   return (
     <FlatList
@@ -69,7 +70,9 @@ export function DiscoverGrid() {
             {row.tiles.map((tile) => (
               <Tile key={tile.id} tile={tile} />
             ))}
-            {row.tiles.length === 1 ? <View style={styles.spacer} /> : null}
+            {Array.from({ length: columns - row.tiles.length }, (_, i) => (
+              <View key={i} style={styles.spacer} />
+            ))}
           </View>
         )
       }
@@ -78,7 +81,6 @@ export function DiscoverGrid() {
 }
 
 function Tile({ tile }: { tile: DiscoverTile }) {
-  const { colors } = useTheme();
   const styles = useStyles();
   const [content, setContent] = useState<UnifiedItem[] | 'loading' | 'error'>('loading');
   const [starting, setStarting] = useState(false);
@@ -123,7 +125,7 @@ function Tile({ tile }: { tile: DiscoverTile }) {
         style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}
       />
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={styles.title} numberOfLines={2} android_hyphenationFrequency="full">
           {tile.title}
         </Text>
       </View>
@@ -137,30 +139,30 @@ function Tile({ tile }: { tile: DiscoverTile }) {
             accessibilityLabel={`${tile.title} abspielen`}
             style={styles.play}>
             {starting ? (
-              <ActivityIndicator size="small" color={colors.onAccent} />
+              <ActivityIndicator size="small" color={tileColors.text} />
             ) : (
-              <Ionicons name="play" size={sizes.icon - 2} color={colors.onAccent} />
+              <Ionicons name="play" size={sizes.icon - 2} color={tileColors.text} />
             )}
           </Pressable>
         ) : (
           <View />
         )}
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-          {content === 'loading' ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Text style={styles.info}>{info}</Text>}
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={styles.infoBox}>
+          {content === 'loading' ? <ActivityIndicator size="small" color={tileColors.text} /> : <Text style={styles.info} numberOfLines={1}>{info}</Text>}
         </View>
       </View>
     </View>
   );
 }
 
-const useStyles = themedStyles(({ colors }) => ({
+const useStyles = themedStyles(({ design }) => ({
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
   header: { marginTop: spacing.sm, marginBottom: -spacing.md },
   row: { flexDirection: 'row', gap: spacing.lg },
   spacer: { flex: 1 },
-  tile: { flex: 1, minHeight: 108, borderRadius: radius.lg, padding: spacing.lg, justifyContent: 'space-between', overflow: 'hidden' },
+  tile: { flex: 1, minHeight: design.smallTiles ? 88 : 108, borderRadius: radius.lg, padding: design.smallTiles ? spacing.md : spacing.lg, justifyContent: 'space-between', overflow: 'hidden' },
   pressed: { backgroundColor: tileColors.overlay },
-  title: { color: colors.onAccent, fontSize: fonts.size.lg, fontWeight: fonts.weight.bold },
+  title: { color: tileColors.text, fontSize: design.smallTiles ? fonts.size.body : fonts.size.lg, fontWeight: fonts.weight.bold },
   bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   play: {
     width: sizes.playButton,
@@ -170,5 +172,6 @@ const useStyles = themedStyles(({ colors }) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  info: { color: colors.onAccent, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
+  infoBox: { flexShrink: 1 },
+  info: { color: tileColors.text, fontSize: design.smallTiles ? fonts.size.xs : fonts.size.caption, fontWeight: fonts.weight.semibold },
 }));

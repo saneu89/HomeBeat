@@ -206,7 +206,7 @@ function ToolButton({
 }
 
 const useStyles = themedStyles(({ colors }) => ({
-  container: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
   buttons: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   tool: {

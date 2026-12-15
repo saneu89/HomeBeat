@@ -4,18 +4,21 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Backdrop } from '@/components/Backdrop';
 import { Chip } from '@/components/ui/Chip';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** Bausteine aller Einstellungsseiten (Plan v9.0, A4): Seite mit Zurück-Knopf, Gruppen, Zeilen. */
 
-export function SettingsPage({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+/** `pinned` bleibt beim Blättern oben stehen (Vorschau der Darstellung). */
+export function SettingsPage({ title, children, footer, pinned }: { title: string; children: ReactNode; footer?: ReactNode; pinned?: ReactNode }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.container}>
+      <Backdrop />
       <View style={[styles.head, { paddingTop: insets.top + spacing.lg }]}>
         <Pressable
           onPress={() => router.back()}
@@ -29,6 +32,7 @@ export function SettingsPage({ title, children, footer }: { title: string; child
           {title}
         </Text>
       </View>
+      {pinned}
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + spacing.xxxl }]}>
         {children}
         {footer}
@@ -80,7 +84,7 @@ export function SwitchRow({ label, desc, value, onChange }: { label: string; des
         value={value}
         onValueChange={onChange}
         trackColor={{ true: colors.accent, false: colors.border }}
-        thumbColor={colors.text}
+        thumbColor={colors.thumb}
         accessibilityLabel={label}
       />
     </View>

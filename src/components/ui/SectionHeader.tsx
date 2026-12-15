@@ -21,7 +21,7 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
 
 const useStyles = themedStyles(({ colors }) => ({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  titleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
   bar: { ...sizes.sectionBar, backgroundColor: colors.accent, borderRadius: radius.pill },
-  title: { color: colors.text, fontSize: fonts.size.lg, fontWeight: fonts.weight.bold },
+  title: { flexShrink: 1, color: colors.text, fontSize: fonts.size.lg, fontWeight: fonts.weight.bold },
 }));

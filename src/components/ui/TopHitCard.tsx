@@ -51,7 +51,7 @@ export function TopHitCard({
   );
 }
 
-const useStyles = themedStyles(({ colors, shadows }) => ({
+const useStyles = themedStyles(({ colors, shadows, corner }) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -67,7 +67,7 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
   art: {
     width: SIZE,
     height: SIZE,
-    borderRadius: radius.tile,
+    borderRadius: corner(radius.tile),
     backgroundColor: colors.iconTile,
     overflow: 'hidden',
     alignItems: 'center',

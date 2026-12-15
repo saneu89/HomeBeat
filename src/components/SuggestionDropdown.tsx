@@ -85,7 +85,7 @@ export function SuggestionDropdown({
   );
 }
 
-const useStyles = themedStyles(({ colors, shadows }) => ({
+const useStyles = themedStyles(({ colors, shadows, corner }) => ({
   box: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -101,7 +101,7 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
   iconBox: {
     width: 36,
     height: 36,
-    borderRadius: radius.sm,
+    borderRadius: corner(radius.sm),
     backgroundColor: colors.field,
     alignItems: 'center',
     justifyContent: 'center',
