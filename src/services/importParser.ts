@@ -176,12 +176,13 @@ const baseName = (path: string) => path.split('/').pop() ?? path;
 
 /** Playlistname aus dem Dateinamen: „Meine_Roadtrip-Songs.csv“ → „Meine Roadtrip Songs“ (Bindestrich nur zwischen Wörtern). */
 export function playlistNameFromFile(path: string): string {
-  return baseName(path)
+  const name = baseName(path)
     .replace(/\.[^.\s]{1,5}$/, '')
     .replace(/_/g, ' ')
     .replace(/(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** Gibt es den Namen schon (ohne Groß-/Kleinschreibung), kommt „(2)“, „(3)“ … dazu. */

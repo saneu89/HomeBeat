@@ -3,7 +3,7 @@
 
 export const files = new Map<string, Uint8Array>();
 export const disk = { free: 10 * 1024 ** 3 };
-export const picker: { files: { uri: string; bytes: Uint8Array }[]; saved: { name: string; text: string }[]; cancel: boolean } = {
+export const picker: { files: { uri: string; bytes: Uint8Array; name?: string }[]; saved: { name: string; text: string }[]; cancel: boolean } = {
   files: [],
   saved: [],
   cancel: false,
@@ -53,7 +53,16 @@ export class File {
   static pickFileAsync = async () =>
     picker.cancel
       ? { canceled: true, result: null }
-      : { canceled: false, result: picker.files.map((f) => ({ uri: f.uri, size: f.bytes.length, bytes: async () => f.bytes })) };
+      : { canceled: false, result: picker.files.map((f) => ({
+            uri: f.uri,
+            size: f.bytes.length,
+            bytes: async () => f.bytes,
+            // Wie Android: Die Kopie bekommt den Anzeigenamen, ohne ihn scheitert das Kopieren.
+            copy: async (to: Directory) => {
+              if (!f.name) throw new Error('Source has no file name');
+              files.set(`${to.uri}/${f.name}`, f.bytes);
+            },
+          })) };
 }
 
 export class Directory {

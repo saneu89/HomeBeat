@@ -15,6 +15,7 @@ import {
 } from '@/database/downloadRepo';
 import { getSetting, setSetting } from '@/database/settingsRepo';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { withoutToken } from '@/utils/redact';
 import { formatBytes } from '@/utils/format';
 
 import { createRateLimiter, fileBaseName } from './downloadUtils';
@@ -102,7 +103,7 @@ const rowToInfo = (r: DownloadRow): DownloadInfo => ({
   status: r.status === 'downloading' ? 'queued' : r.status,
   done: r.bytes_done,
   total: r.bytes_total,
-  error: r.error ?? undefined,
+  error: r.error ? withoutToken(r.error) : undefined, // ältere Fassungen haben das Token mitgespeichert
   artworkUri: r.artwork_uri ?? undefined,
 });
 
@@ -179,7 +180,7 @@ async function run(id: string, signal: AbortSignal) {
       return;
     }
     const failures = e instanceof StreamUnavailableError ? e.failures : [];
-    const error = [e instanceof Error ? e.message : String(e), ...failures].join('\n').slice(0, 2000);
+    const error = withoutToken([e instanceof Error ? e.message : String(e), ...failures].join('\n')).slice(0, 2000);
     setInfo(id, { ...infos.get(id)!, status: 'error', error });
     await updateDownload(id, { status: 'error', error }).catch(() => undefined);
   }

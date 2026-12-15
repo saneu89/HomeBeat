@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { isAttemptDisabled } from '@/config/remote';
 import { isProviderActive, PROVIDERS } from '@/providers';
 import type { MusicProvider } from '@/providers/MusicProvider';
+import { withoutToken } from '@/utils/redact';
 
 import { playbackErrorLines } from './errorLog';
 import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
@@ -82,11 +83,12 @@ export function versionLines(): string[] {
 /** Testet alle Quellen gleichzeitig und liefert den Bericht als Text. */
 export async function testSources(): Promise<string> {
   const results = await Promise.all(PROVIDERS.filter((p) => p.id !== 'local').map(testProvider));
-  return [
+  const report = [
     `HomeBeat ${Constants.expoConfig?.version ?? '–'} – Quellentest ${new Date().toLocaleString('de-DE')}`,
     ...versionLines(),
     '',
     ...results.flatMap((lines) => [...lines, '']),
     ...playbackErrorLines(),
   ].join('\n');
+  return withoutToken(report);
 }

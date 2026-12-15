@@ -12,6 +12,7 @@ import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/track
 import Devices from '../../modules/devices/index';
 import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
+import { withoutToken } from '@/utils/redact';
 import { shuffled } from '@/utils/shuffle';
 
 import { keepAwake } from './background';
@@ -231,9 +232,11 @@ function errorText(e: unknown): string {
  * Kein Weg hat funktioniert: Wiedergabe bei diesem Song anhalten – nie automatisch weiterspringen.
  * Der Fehler erscheint im Player und (über die Titel-Metadaten) in der Benachrichtigung/auf dem Sperrbildschirm.
  */
-function failStop(entry: QueueEntry, message: string) {
-  playerStore.set({ loading: false, error: message, errorDetails: [...attemptState(entry.uid).log] });
-  logPlaybackError({ song: [entry.item.artist, entry.item.title].filter(Boolean).join(' – '), message, details: [...attemptState(entry.uid).log] });
+function failStop(entry: QueueEntry, reason: string) {
+  const message = withoutToken(reason);
+  const details = attemptState(entry.uid).log.map(withoutToken);
+  playerStore.set({ loading: false, error: message, errorDetails: details });
+  logPlaybackError({ song: [entry.item.artist, entry.item.title].filter(Boolean).join(' – '), message, details });
   toast.show(message);
   TrackPlayer.pause();
   const active = TrackPlayer.getActiveMediaItemIndex();

@@ -17,8 +17,10 @@ const { getDb, transaction } = await import('../src/database/db.ts');
 const { getSetting, setSetting } = await import('../src/database/settingsRepo.ts');
 const { parseBackup, pickBackup, restoreBackup, saveBackup } = await import('../src/services/BackupService.ts');
 const { getProvider } = await import('../src/providers/index.ts');
+const { pickFiles } = await import('../src/services/files.ts');
+const { Directory, Paths } = await import('expo-file-system');
 const { picker } = (await import('expo-file-system')) as unknown as {
-  picker: { files: { uri: string; bytes: Uint8Array }[]; saved: { name: string; text: string }[]; cancel: boolean };
+  picker: { files: { uri: string; bytes: Uint8Array; name?: string }[]; saved: { name: string; text: string }[]; cancel: boolean };
 };
 
 let n = 0;
@@ -77,6 +79,7 @@ assert.equal(exportify.playlists[0].name, 'Road Trip');
 assert.equal(playlistNameFromFile('Download/Meine_Roadtrip-Songs.csv'), 'Meine Roadtrip Songs');
 assert.equal(playlistNameFromFile('Hits  2010 - 2020__Top-40.CSV'), 'Hits 2010 - 2020 Top 40');
 assert.equal(playlistNameFromFile('Hits Vol. 2'), 'Hits Vol. 2');
+assert.equal(playlistNameFromFile('techno_und_co.csv'), 'Techno und co');
 assert.equal(parseImportFiles([file('Party_Mix-2026.csv', 'Title,Artist\nA,X\n')]).playlists[0].name, 'Party Mix 2026');
 assert.equal(uniqueName('Road Trip', ['road trip', 'Road Trip (2)']), 'Road Trip (3)');
 assert.equal(uniqueName('Neu', ['Alt']), 'Neu');
@@ -88,6 +91,21 @@ const tune = parseImportFiles([
 assert.deepEqual(tune.playlists.map((p) => [p.name, short(p.songs)]), [['Putzen', ['X – A', 'X – D']], ['Kochen', ['X – B']]]);
 assert.deepEqual(short(tune.favorites), ['X – C']);
 assert.equal(tune.playlists[0].songs[0].isrc, 'DE123');
+// Android liefert nur eine Adresse mit Nummer; der Name kommt über die Kopie.
+{
+  const bytes = strToU8('Title,Artist\nA,X\n');
+  const nameOf = async (uri: string, name?: string) => {
+    picker.files = [{ uri, bytes, name }];
+    return parseImportFiles(await pickFiles()).playlists[0].name;
+  };
+  const msf = 'content://com.android.providers.downloads.documents/document/msf%3A1000000033';
+  assert.equal(await nameOf(msf, 'techno_und_co.csv'), 'Techno und co');
+  assert.equal(await nameOf(msf, 'sommer 100%.csv'), 'Sommer 100%');
+  assert.equal(await nameOf(msf), 'Importierte Playlist');
+  assert.equal(await nameOf(msf, 'msf:1000000033'), 'Importierte Playlist');
+  assert.equal(await nameOf('content://com.android.externalstorage.documents/document/primary%3ADownload%2Ftechno_und_co.csv'), 'Techno und co');
+  assert.equal(new Directory(Paths.cache, 'import').exists, false, 'die Kopie bleibt nicht liegen');
+}
 // Aus Excel: Semikolon, Windows-1252, deutsche Überschriften, Dauer als Minuten:Sekunden
 const excel = Uint8Array.from('Titel;Interpret;Länge\r\nSchön;Die Ärzte;3:45\r\n', (c) => c.charCodeAt(0));
 const german = parseImportFiles([{ name: '', bytes: excel }]);

@@ -74,12 +74,11 @@ async function resolveWithClient(
   if (!url) throw new Error(`YouTube (${client}): Stream-URL konnte nicht entschlüsselt werden`);
   if (poToken) {
     url += `&pot=${encodeURIComponent(poToken)}`;
-    // Diagnose: Token ins Protokoll, damit er sich außerhalb des Handys gegenprüfen lässt (an die Video-ID gebunden, kurzlebig).
     try {
       await assertStreamReadable(url, { 'User-Agent': userAgentFor(client) }, signal);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}, PO-Token ${poToken.length} Zeichen: ${poToken})`);
+      throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}, PO-Token ${poToken.length} Zeichen)`);
     }
   }
 

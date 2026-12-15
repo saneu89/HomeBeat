@@ -15,6 +15,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-import',
+    date: '15.12.2026',
+    title: 'Playlist-Import verbessert',
+    items: ['Behoben: Importierte Playlists heißen wieder wie ihre Datei', 'Besser: Fehlerberichte enthalten nichts Vertrauliches mehr'],
+  },
+  {
     id: '2026-12-15-geraete',
     date: '15.12.2026',
     title: 'HomeBeat im Auto und auf Lautsprechern',

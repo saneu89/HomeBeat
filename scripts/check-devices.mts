@@ -16,6 +16,7 @@ const { AppRegistry } = (await import('react-native')) as unknown as { AppRegist
 
 const { AudioPlayerService } = await import('../src/services/AudioPlayerService.ts');
 const { AutoService } = await import('../src/services/AutoService.ts');
+const { playbackErrorLines } = await import('../src/services/errorLog.ts');
 const { keepAwake } = await import('../src/services/background.ts');
 const { StreamResolver } = await import('../src/services/StreamResolver.ts');
 const { playerStore } = await import('../src/services/playerStore.ts');
@@ -42,7 +43,7 @@ await getDb();
 globalThis.fetch = (async () => new Response(new Uint8Array(1), { status: 206 })) as typeof fetch;
 let broken = false;
 const attempt = (item: UnifiedItem) => [
-  { key: 'test', resolve: async () => { if (broken) throw new Error('kaputt'); return { url: `https://test/${item.title}`, source: 'yt', via: 'Test', isLocal: false, mimeType: 'audio/webm', expiresAt: Date.now() + 60_000 }; } },
+  { key: 'test', resolve: async () => { if (broken) throw new Error('HTTP 403 (PO-Token 12 Zeichen: GEHEIM-abc_1) https://x/videoplayback?id=1&pot=GEHEIM%3D&n=2'); return { url: `https://test/${item.title}`, source: 'yt', via: 'Test', isLocal: false, mimeType: 'audio/webm', expiresAt: Date.now() + 60_000 }; } },
 ];
 for (const id of ['yt', 'radiobrowser'] as const) {
   getProvider(id)!.streamAttempts = attempt;
@@ -125,6 +126,10 @@ async function tapInCar(siblings: Entry[], title: string) {
   StreamResolver.invalidate(tab('Favoriten')[0].mediaId.split('|')[1]);
   await until(() => playerStore.get().error !== null);
   assert.equal(player.playing, false);
+  // Das Sicherheits-Token steht weder in den Fehlerdetails noch im Bericht.
+  const shown = [playerStore.get().error, ...playerStore.get().errorDetails, ...playbackErrorLines()].join('\n');
+  assert.match(shown, /PO-Token 12 Zeichen\).*&pot=…&n=2/);
+  assert.doesNotMatch(shown, /GEHEIM/);
   assert.match((player.queue[0] as { artist?: string }).artist ?? '', /Nicht abspielbar/);
   broken = false;
   player.remote.play({ performDefault: () => assert.fail('„Play“ nach einem Fehler heißt „Erneut versuchen“') });
