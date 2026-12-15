@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 import { PillButton } from './PillButton';
 
@@ -17,6 +18,7 @@ interface SheetProps {
 
 /** Bottom-Sheet aus Vorschau v8: schließt über ✕, Tippen daneben und die Zurück-Taste. */
 export function Sheet({ visible, title, onClose, closeButton = true, children }: SheetProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -58,6 +60,7 @@ interface ConfirmProps {
 
 /** „Sicher?“-Dialog aus Vorschau v8: Titel, Erklärung, „Abbrechen“ und Bestätigen. */
 export function ConfirmDialog({ visible, title, message, okLabel, onOk, onCancel }: ConfirmProps) {
+  const styles = useStyles();
   return (
     <Sheet visible={visible} title={title} onClose={onCancel} closeButton={false}>
       <Text style={styles.confirmText}>{message}</Text>
@@ -69,7 +72,7 @@ export function ConfirmDialog({ visible, title, message, okLabel, onOk, onCancel
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   root: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
   sheet: {
     maxHeight: '85%',
@@ -100,4 +103,4 @@ const styles = StyleSheet.create({
   confirmText: { color: colors.textMuted, fontSize: fonts.size.body, lineHeight: 20 },
   btnRow: { flexDirection: 'row', gap: spacing.md },
   btn: { flex: 1, minHeight: 44, justifyContent: 'center' },
-});
+}));

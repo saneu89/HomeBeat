@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
@@ -10,7 +10,8 @@ import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { longPressMenu } from '@/services/playlistStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { parseItemId, SOURCE_BADGE } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
@@ -23,6 +24,8 @@ const ORDERS: { label: string; order: 'source' | NameOrder }[] = [{ label: 'Beli
  * Titel aus Alben und Singles; Doppelte fasst die Quelle zusammen).
  */
 export default function ArtistSongsScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const createPager = useCallback(() => {
     const provider = getProvider(parseItemId(id).source);
@@ -101,10 +104,10 @@ export default function ArtistSongsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.md, marginBottom: spacing.sm },
   count: { color: colors.textMuted, fontSize: fonts.size.sm },
   footer: { marginVertical: spacing.xl },
-});
+}));

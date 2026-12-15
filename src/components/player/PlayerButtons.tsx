@@ -1,16 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useIsPlaying, usePlaybackState, PlaybackState } from '@rntp/player';
 import * as Haptics from 'expo-haptics';
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable } from 'react-native';
 
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { usePlayerState } from '@/services/playerStore';
-import { colors, radius, shadows } from '@/theme/theme';
+import { radius } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 /** Play/Pause mit leichtem haptischem Feedback; zeigt beim Laden/Puffern einen Kreisel. */
 export function PlayPauseButton({ size = 34 }: { size?: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const playing = useIsPlaying();
   const state = usePlaybackState();
   const loading = usePlayerState((s) => s.loading);
@@ -45,6 +48,8 @@ export function PlayPauseButton({ size = 34 }: { size?: number }) {
 }
 
 export function HeartButton({ item, size = 20 }: { item: UnifiedItem; size?: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const fav = useIsFavorite(item.id);
   return (
     <Pressable
@@ -59,7 +64,7 @@ export function HeartButton({ item, size = 20 }: { item: UnifiedItem; size?: num
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   play: {
     backgroundColor: colors.accent,
     borderRadius: radius.pill,
@@ -69,4 +74,4 @@ const styles = StyleSheet.create({
   },
   playPressed: { backgroundColor: colors.accentPressed },
   heart: { padding: 4 },
-});
+}));

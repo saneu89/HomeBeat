@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 export function SectionHeader({ title, right }: { title: string; right?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <View style={styles.titleRow}>
@@ -17,9 +19,9 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   bar: { ...sizes.sectionBar, backgroundColor: colors.accent, borderRadius: radius.pill },
   title: { color: colors.text, fontSize: fonts.size.lg, fontWeight: fonts.weight.bold },
-});
+}));

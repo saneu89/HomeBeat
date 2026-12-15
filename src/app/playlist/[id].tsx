@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { DragList } from '@/components/ui/DragList';
@@ -27,7 +27,8 @@ import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { retryImports } from '@/services/importMatcher';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { formatDuration, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -44,6 +45,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Eigene Playlist: abspielen, Reihenfolge ziehen, Songs entfernen, umbenennen, löschen (mit Rückfrage). */
 export default function PlaylistScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { id: idParam, name: nameParam } = useLocalSearchParams<{ id: string; name?: string }>();
   const id = Number(idParam);
   const version = usePlaylistsVersion();
@@ -230,7 +233,7 @@ export default function PlaylistScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   fill: { flex: 1 },
   header: { gap: spacing.lg, marginBottom: spacing.lg },
@@ -265,4 +268,4 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   save: { minHeight: 44, justifyContent: 'center' },
-});
+}));

@@ -4,12 +4,14 @@ import { ActionRow, Group, Row, SettingsPage } from '@/components/settings/Setti
 import { ConfirmDialog } from '@/components/ui/Sheet';
 import { pickBackup, restoreBackup, saveBackup, type Backup } from '@/services/BackupService';
 import { toast } from '@/services/toastStore';
+import { useThemeSettings } from '@/theme/ThemeContext';
 import { pluralize } from '@/utils/format';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Bibliothek: Playlists importieren, sichern, wiederherstellen (Phase 4). */
 export default function LibrarySettingsScreen() {
+  const { reload: reloadTheme } = useThemeSettings();
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState<Backup | null>(null);
 
@@ -33,6 +35,7 @@ export default function LibrarySettingsScreen() {
     setBackup(null);
     return run('Wiederherstellen fehlgeschlagen', async () => {
       const c = await restoreBackup(chosen);
+      reloadTheme(); // Die Akzentfarbe gehört zur Sicherung.
       toast.show(
         `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`].join(', ')}`,
         5000,

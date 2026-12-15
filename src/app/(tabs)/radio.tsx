@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 
 import { HeartButton } from '@/components/player/PlayerButtons';
 import { RadioFilterSheet, RadioSortSheet } from '@/components/RadioSheets';
@@ -14,7 +14,8 @@ import { getFavoriteStations, getRecentStationIds } from '@/database/libraryRepo
 import { stationPager, stationTotal, type StationFilter } from '@/providers/radiobrowser';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { activeFilters, DEFAULT_VIEW, loadRadioView, saveRadioView, type RadioView } from '@/services/radioView';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { stationSubtitle } from '@/utils/format';
 import { usePagedList } from '@/utils/usePagedList';
 
@@ -28,6 +29,7 @@ const STATION_IDS = {
 
 /** Erst die gespeicherte Ansicht lesen, damit die Liste nicht zweimal lädt. */
 export default function RadioScreen() {
+  const styles = useStyles();
   const [saved, setSaved] = useState<RadioView | null>(null);
   useEffect(() => {
     loadRadioView().then(setSaved, () => setSaved(DEFAULT_VIEW));
@@ -36,6 +38,8 @@ export default function RadioScreen() {
 }
 
 function StationList({ saved }: { saved: RadioView }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [text, setText] = useState('');
   const [name, setName] = useState('');
   const [view, setView] = useState(saved);
@@ -184,6 +188,8 @@ function ToolButton({
   accessibilityLabel: string;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -199,7 +205,7 @@ function ToolButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
   buttons: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
@@ -235,4 +241,4 @@ const styles = StyleSheet.create({
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
   live: { color: colors.accent, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   footer: { marginVertical: spacing.xl },
-});
+}));

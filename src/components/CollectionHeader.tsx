@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HeartButton } from '@/components/player/PlayerButtons';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 
 /** Kopf einer Detail- oder Listenseite: Titelbild, Name, Angaben, Knöpfe. */
 export function CollectionHeader({ title, artworkUrl, fallbackIcon, subtitle, facts, description, item, children }: Props) {
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={styles.container}>
@@ -63,7 +65,7 @@ export function CollectionHeader({ title, artworkUrl, fallbackIcon, subtitle, fa
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { gap: spacing.lg, marginBottom: spacing.sm },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   cover: {
@@ -82,4 +84,4 @@ const styles = StyleSheet.create({
   facts: { color: colors.textMuted, fontSize: fonts.size.caption },
   description: { color: colors.textMuted, fontSize: fonts.size.caption, lineHeight: 18 },
   more: { color: colors.accentTextSoft, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold, marginTop: spacing.xs },
-});
+}));

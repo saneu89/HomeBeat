@@ -1,11 +1,12 @@
 import Constants from 'expo-constants';
 import { Text } from 'react-native';
 
-import { ActionRow, Group, SettingsPage, settingsStyles } from '@/components/settings/SettingsKit';
+import { ActionRow, Group, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
 
 /** Einstellungen (Zahnrad oben rechts): Liste der Bereiche, jeder öffnet eine eigene Seite (Plan v9.0, A4). */
 export default function SettingsScreen() {
+  const settingsStyles = useSettingsStyles();
   const version = Constants.expoConfig?.version ?? '–';
   return (
     <SettingsPage

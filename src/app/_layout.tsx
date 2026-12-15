@@ -2,7 +2,7 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PlaylistSheets } from '@/components/PlaylistSheets';
@@ -16,24 +16,22 @@ import { matchImports } from '@/services/importMatcher';
 import { scanLocalMusic } from '@/services/localMusic';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
 import { showVersionHintIfNeeded } from '@/services/UpdateService';
-import { colors, spacing } from '@/theme/theme';
+import { spacing } from '@/theme/theme';
+import { AppThemeProvider, themedStyles, useTheme } from '@/theme/ThemeContext';
 
 SplashScreen.preventAutoHideAsync();
 
-const navigationTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.accent,
-    background: colors.background,
-    card: colors.background,
-    text: colors.text,
-    border: colors.border,
-    notification: colors.accent,
-  },
-};
-
 export default function RootLayout() {
+  return (
+    <AppThemeProvider>
+      <App />
+    </AppThemeProvider>
+  );
+}
+
+function App() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading');
   /** Fern-Konfiguration geladen (oder gescheitert) → „Was ist neu“ kennt auch die Mitteilung `news`. */
   const [configReady, setConfigReady] = useState(false);
@@ -59,6 +57,19 @@ export default function RootLayout() {
   }, []);
 
   useEffect(init, [init]);
+
+  const navigationTheme = {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      primary: colors.accent,
+      background: colors.background,
+      card: colors.background,
+      text: colors.text,
+      border: colors.border,
+      notification: colors.accent,
+    },
+  };
 
   return (
     <SafeAreaProvider>
@@ -89,6 +100,6 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   center: { flex: 1, justifyContent: 'center', padding: spacing.screen, backgroundColor: colors.background },
-});
+}));

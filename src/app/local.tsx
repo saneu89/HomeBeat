@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, Linking, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Linking, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
@@ -10,13 +10,15 @@ import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { requestLocalMusic, scanLocalMusic, useLocalMusic } from '@/services/localMusic';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { pluralize } from '@/utils/format';
 import { LOCAL_FIELDS, sortLocal, type LocalField } from '@/utils/lists';
 import { NAME_ORDERS, type NameOrder } from '@/utils/sortName';
 
 /** „Auf diesem Handy“: alle eigenen Musikdateien. Nach der Berechtigung wird erst hier gefragt. */
 export default function LocalMusicScreen() {
+  const styles = useStyles();
   const tracks = useLocalMusic();
   const [field, setField] = useState<LocalField>('title');
   const [order, setOrder] = useState<NameOrder>('name');
@@ -103,8 +105,8 @@ export default function LocalMusicScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.lg, marginBottom: spacing.sm, alignItems: 'flex-start' },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
-});
+}));

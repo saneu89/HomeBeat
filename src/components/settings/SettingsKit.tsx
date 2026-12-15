@@ -1,15 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/ui/Chip';
-import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** Bausteine aller Einstellungsseiten (Plan v9.0, A4): Seite mit Zurück-Knopf, Gruppen, Zeilen. */
 
 export function SettingsPage({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.container}>
@@ -36,6 +39,7 @@ export function SettingsPage({ title, children, footer }: { title: string; child
 
 /** Gruppe mit optionaler Überschrift; Zeilen sind durch Linien getrennt (die erste Linie verdeckt der Rand). */
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View>
       {title ? <Text style={styles.groupTitle}>{title}</Text> : null}
@@ -48,6 +52,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
 
 /** Freie Zeile: Überschrift, Wert rechts, Erklärung, beliebiger Inhalt darunter. */
 export function Row({ label, value, desc, children }: { label?: string; value?: string; desc?: string; children?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       {label || value ? (
@@ -63,6 +68,8 @@ export function Row({ label, value, desc, children }: { label?: string; value?: 
 }
 
 export function SwitchRow({ label, desc, value, onChange }: { label: string; desc?: string; value: boolean; onChange: (v: boolean) => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.row, styles.rowLine]}>
       <View style={styles.fill}>
@@ -91,6 +98,7 @@ export function ChoiceRow<T extends string | number>({
   value: T;
   onChange: (value: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
@@ -121,6 +129,8 @@ export function ActionRow({
   disabled?: boolean;
   danger?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={href ? () => router.push(href) : onPress}
@@ -138,7 +148,7 @@ export function ActionRow({
   );
 }
 
-export const settingsStyles = StyleSheet.create({
+export const useSettingsStyles = themedStyles(({ colors }) => ({
   desc: { color: colors.textMuted, fontSize: 11.5, lineHeight: 16 },
   text: { color: colors.text, fontSize: fonts.size.body, lineHeight: 20 },
   report: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 15 },
@@ -156,9 +166,9 @@ export const settingsStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   footer: { color: colors.textMuted, fontSize: fonts.size.sm, textAlign: 'center' },
-});
+}));
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   head: {
     flexDirection: 'row',
@@ -202,4 +212,4 @@ const styles = StyleSheet.create({
   rowDesc: { color: colors.textMuted, fontSize: 11.5, lineHeight: 16 },
   buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   danger: { color: colors.danger },
-});
+}));

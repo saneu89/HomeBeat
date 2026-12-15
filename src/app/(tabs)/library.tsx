@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
@@ -13,7 +13,8 @@ import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
 import { useFavoritesVersion } from '@/services/favoritesStore';
 import { localMusicAvailable, useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { formatBytes, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -26,6 +27,7 @@ type LoadState =
   | { kind: 'error'; message: string };
 
 export default function LibraryScreen() {
+  const styles = useStyles();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [order, setOrder] = useState<'newest' | NameOrder>('newest');
   const version = usePlaylistsVersion();
@@ -143,8 +145,8 @@ export default function LibraryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { gap: spacing.md },
   sub: { color: colors.textMuted, fontSize: fonts.size.caption },
   newButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xl },
-});
+}));

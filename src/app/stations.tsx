@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { HeartButton } from '@/components/player/PlayerButtons';
@@ -11,7 +11,8 @@ import { getFavoriteStations, setFavoriteStationOrder } from '@/database/library
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { useFavoritesVersion } from '@/services/favoritesStore';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize, stationSubtitle } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
@@ -23,6 +24,7 @@ const ORDERS: { label: string; order: 'own' | NameOrder }[] = [{ label: 'Eigene 
 
 /** Lieblingssender: antippen spielt, ♥ entfernt, in der eigenen Reihenfolge sortiert Ziehen am Griff. */
 export default function StationsScreen() {
+  const styles = useStyles();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [order, setOrder] = useState<'own' | NameOrder>('own');
   const version = useFavoritesVersion();
@@ -93,9 +95,9 @@ export default function StationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   header: { gap: spacing.lg, marginBottom: spacing.lg },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-});
+}));

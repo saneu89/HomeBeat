@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Text, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, fonts, radius, shadows } from '@/theme/theme';
+import { fonts, radius } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 interface Props {
   label: string;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function PillButton({ label, onPress, variant = 'default', disabled, style }: Props) {
+  const styles = useStyles();
   const primary = variant === 'primary';
   return (
     <Pressable
@@ -32,7 +34,7 @@ export function PillButton({ label, onPress, variant = 'default', disabled, styl
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   base: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -49,4 +51,4 @@ const styles = StyleSheet.create({
   label: { color: colors.text, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   labelPrimary: { color: colors.onAccent },
   labelDanger: { color: colors.danger },
-});
+}));

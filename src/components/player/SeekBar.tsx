@@ -1,13 +1,15 @@
 import { useProgress } from '@rntp/player';
 import { useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Text, View } from 'react-native';
 
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { formatDuration } from '@/utils/format';
 
 /** Fortschrittsleiste mit Ziehen/Tippen zum Springen. */
 export function SeekBar({ fallbackDuration, isLive }: { fallbackDuration?: number; isLive?: boolean }) {
+  const styles = useStyles();
   const { position, duration: nativeDuration, buffered } = useProgress(0.5);
   const duration = nativeDuration > 0 ? nativeDuration : (fallbackDuration ?? 0);
   const [width, setWidth] = useState(0);
@@ -64,7 +66,7 @@ function clamp(v: number) {
   return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   touch: { height: 24, justifyContent: 'center' },
   track: { height: 4, borderRadius: radius.pill, backgroundColor: colors.track, overflow: 'hidden' },
   buffered: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: colors.border },
@@ -72,4 +74,4 @@ const styles = StyleSheet.create({
   thumb: { position: 'absolute', width: 14, height: 14, borderRadius: radius.pill, backgroundColor: colors.text, top: 5 },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xxs },
   time: { color: colors.textMuted, fontSize: fonts.size.sm, fontVariant: ['tabular-nums'] },
-});
+}));

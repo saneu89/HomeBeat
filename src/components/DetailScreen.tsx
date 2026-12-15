@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MiniPlayer } from '@/components/player/MiniPlayer';
-import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** Unterseite außerhalb der Tabs (z. B. Künstlerseite): Kopf mit Zurück-Knopf, Inhalt, unten der Mini-Player. */
 export function DetailScreen({ title, children }: { title: string; children: ReactNode }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.container}>
@@ -33,7 +36,7 @@ export function DetailScreen({ title, children }: { title: string; children: Rea
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   head: {
     flexDirection: 'row',
@@ -57,4 +60,4 @@ const styles = StyleSheet.create({
   },
   iconButtonPressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
   body: { flex: 1 },
-});
+}));

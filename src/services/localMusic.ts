@@ -4,7 +4,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
 
 import LocalMusic, { type LocalFile } from '../../modules/local-music/index';
-import { bestMatch, foldText } from './matching';
+import { bestMatch, foldText, SAME_SONG_SCORE } from './matching';
 
 /**
  * Eigene Musikdateien („Auf diesem Handy“). Android führt sie samt Tags selbst in einer Datenbank, deshalb gibt es
@@ -20,8 +20,6 @@ export interface LocalTrack extends UnifiedItem {
 
 /** Kürzeres sind meist Sprachnachrichten und Töne. */
 const MIN_DURATION_MS = 30_000;
-/** Vorrang vor dem Stream nur bei (fast) gleichem Titel – sonst liefe statt des gewünschten Songs ein ähnlicher. */
-const SAME_SONG_SCORE = 0.87;
 
 export const localMusicAvailable = LocalMusic !== null;
 

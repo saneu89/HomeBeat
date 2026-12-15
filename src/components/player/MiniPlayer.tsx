@@ -1,12 +1,13 @@
 import { useProgress } from '@rntp/player';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, Text, View } from 'react-native';
 
 import { Artwork } from '@/components/ui/Artwork';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { currentEntry, usePlayerState } from '@/services/playerStore';
-import { colors, fonts, radius, shadows, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 import { HeartButton, PlayPauseButton } from './PlayerButtons';
 
@@ -14,6 +15,7 @@ const openPlayer = () => router.push('/player');
 
 /** Mini-Player über der Tab-Leiste: Cover, Titel, Herz, Play/Pause, Fortschrittslinie. Antippen oder nach oben ziehen öffnet den Vollbild-Player. */
 export function MiniPlayer() {
+  const styles = useStyles();
   const entry = usePlayerState((s) => currentEntry(s));
   const nowPlaying = usePlayerState((s) => s.nowPlaying);
   const error = usePlayerState((s) => s.error);
@@ -69,7 +71,7 @@ export function MiniPlayer() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   wrap: {
     marginHorizontal: 14,
     marginBottom: 10,
@@ -106,4 +108,4 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.transparent },
   progressFill: { height: 2, backgroundColor: colors.accent },
-});
+}));

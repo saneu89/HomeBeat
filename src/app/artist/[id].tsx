@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
@@ -16,7 +16,8 @@ import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { openDetail } from '@/services/details';
 import { longPressMenu } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { parseItemId, SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
@@ -27,6 +28,7 @@ type State = { kind: 'loading' } | { kind: 'ready'; artist: ArtistDetails } | { 
 
 /** Künstlerseite: Top-Songs, Alben, Singles & EPs – jeweils mit Weg zur vollständigen Liste. */
 export default function ArtistScreen() {
+  const styles = useStyles();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const [state, setState] = useState<State>({ kind: 'loading' });
 
@@ -65,6 +67,7 @@ export default function ArtistScreen() {
 }
 
 function ArtistBody({ artist }: { artist: ArtistDetails }) {
+  const styles = useStyles();
   const { item, topSongs } = artist;
   const params = { id: item.id, name: item.title };
   const empty = topSongs.length === 0 && artist.albums.length === 0 && artist.singles.length === 0;
@@ -163,6 +166,8 @@ interface BigButtonProps {
 }
 
 function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -183,7 +188,7 @@ function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonP
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   playRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxxl },
   big: { alignItems: 'center', gap: spacing.sm, minWidth: 120 },
   round: {
@@ -207,4 +212,4 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: fonts.size.xl, fontWeight: fonts.weight.heavy, textAlign: 'center' },
   list: { gap: spacing.md },
   more: { alignSelf: 'flex-start', marginTop: spacing.lg },
-});
+}));

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useDownload } from '@/services/DownloadService';
-import { colors, fonts, radius, sizes } from '@/theme/theme';
+import { fonts, radius, sizes } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 import { Artwork } from './Artwork';
 import { SourceBadge } from './SourceBadge';
@@ -34,6 +35,7 @@ export function TrackCard({
   accessibilityLabel,
   downloadId,
 }: Props) {
+  const styles = useStyles();
   const download = useDownload(downloadId);
   const offline = download?.status === 'done';
   const cover = (offline && download.artworkUri) || artworkUrl;
@@ -72,7 +74,7 @@ export function TrackCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   card: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -104,4 +106,4 @@ const styles = StyleSheet.create({
   sub: { color: colors.textMuted, fontSize: fonts.size.caption, flexShrink: 1 },
   check: { color: colors.success, fontSize: fonts.size.caption, fontWeight: fonts.weight.bold, marginRight: 4 },
   meta: { color: colors.textMuted, fontSize: fonts.size.caption },
-});
+}));

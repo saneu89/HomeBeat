@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { RecentSearch } from '@/database/searchRepo';
-import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 interface Props {
   items: RecentSearch[];
@@ -13,6 +14,8 @@ interface Props {
 
 /** „Letzte Suchen“ (Plan v9.0, A2): erscheint bei leerem Suchfeld, gleiches Aussehen wie die Vorschläge. */
 export function RecentSearches({ items, onSelect, onDelete, onClear }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.box}>
       <View style={styles.head}>
@@ -51,7 +54,7 @@ export function RecentSearches({ items, onSelect, onDelete, onClear }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   box: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -72,4 +75,4 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.cardPressed },
   title: { flex: 1, color: colors.textMuted, fontSize: fonts.size.md },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-});
+}));

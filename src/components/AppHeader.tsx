@@ -1,13 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, shadows, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** Kopfzeile: Logo + „HomeBeat“ links, Zahnrad (Einstellungen) rechts. */
 export function AppHeader() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
@@ -33,7 +36,7 @@ export function AppHeader() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -69,4 +72,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconButtonPressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
-});
+}));

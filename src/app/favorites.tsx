@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { HeartButton } from '@/components/player/PlayerButtons';
@@ -12,7 +12,8 @@ import { getFavoriteTracks } from '@/database/libraryRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { isContainer, openDetail } from '@/services/details';
 import { useFavoritesVersion } from '@/services/favoritesStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize } from '@/utils/format';
 import { sortFavorites, type FavoriteOrder } from '@/utils/lists';
@@ -30,6 +31,7 @@ type State = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { k
 
 /** Alle Favoriten: Songs spielen ab hier, Alben und Playlists öffnen ihre Detailseite. */
 export default function FavoritesScreen() {
+  const styles = useStyles();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [order, setOrder] = useState<FavoriteOrder>('added');
   const version = useFavoritesVersion();
@@ -85,8 +87,8 @@ export default function FavoritesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.lg, marginBottom: spacing.sm },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
-});
+}));

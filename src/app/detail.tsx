@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 
 import { CollectionHeader } from '@/components/CollectionHeader';
 import { DetailScreen } from '@/components/DetailScreen';
@@ -11,7 +11,8 @@ import { SongCard } from '@/components/ui/SongCard';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { loadDetail, openedItem, type Detail } from '@/services/details';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_ICON, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration, formatTotalDuration, pluralize } from '@/utils/format';
 
@@ -19,6 +20,7 @@ type State = { kind: 'loading' } | { kind: 'ready'; detail: Detail } | { kind: '
 
 /** Detailseite: Album, Playlist, Hörbuch, Podcast (Titelliste) oder Einzelaufnahme (Beschreibung, ggf. Zeitmarken). */
 export default function DetailPage() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = openedItem(id);
   return (
@@ -35,6 +37,7 @@ export default function DetailPage() {
 }
 
 function DetailBody({ item }: { item: UnifiedItem }) {
+  const styles = useStyles();
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   const load = useCallback(() => {
@@ -125,7 +128,7 @@ function DetailBody({ item }: { item: UnifiedItem }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   play: { minHeight: 44, justifyContent: 'center' },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption },
@@ -144,4 +147,4 @@ const styles = StyleSheet.create({
   chapterPressed: { backgroundColor: colors.cardPressed, borderColor: colors.accentBorder },
   time: { color: colors.accentTextSoft, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold, minWidth: 52 },
   chapterTitle: { flex: 1, color: colors.text, fontSize: fonts.size.body },
-});
+}));

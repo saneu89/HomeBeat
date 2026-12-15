@@ -1,10 +1,14 @@
 /**
  * Einzige Quelle für Farben, Schriften, Abstände, Rundungen und Schatten.
  * Werte stammen aus homebeat-ui-v8.html. Keine Farbwerte außerhalb dieser Datei.
+ *
+ * Farben und Schatten hängen von der Akzentfarbe ab und kommen deshalb nur über `useTheme()` bzw.
+ * `themedStyles()` (ThemeContext.tsx) in die Oberfläche; Abstände, Schriften usw. sind fest.
  */
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
-export const colors = {
+/** Farben, die nicht von der Akzentfarbe abhängen. */
+const BASE_COLORS = {
   background: '#0c0d12',
   card: '#161821',
   cardPressed: '#1e212d',
@@ -13,15 +17,6 @@ export const colors = {
   navBar: '#0a0b0f',
   iconTile: '#212432',
   track: '#2a2f3f',
-  headerTint: 'rgba(225, 29, 72, 0.07)',
-
-  accent: '#e11d48',
-  accentPressed: '#be123c',
-  accentSoft: 'rgba(225, 29, 72, 0.14)',
-  accentBorder: 'rgba(225, 29, 72, 0.35)',
-  accentGlow: 'rgba(225, 29, 72, 0.25)',
-  accentText: '#fb7185',
-  accentTextSoft: '#fda4af',
 
   text: '#f3f4f6',
   textMuted: '#9ca3af',
@@ -35,10 +30,6 @@ export const colors = {
   logoTile: '#ffffff',
 
   transparent: 'transparent',
-  toast: '#1c1218',
-  toastText: '#ffe4e6',
-  miniPlayer: '#1b1923',
-  playerGlow: 'rgba(225, 29, 72, 0.12)',
   backdrop: 'rgba(5, 6, 9, 0.8)',
   sheet: '#151822',
 } as const;
@@ -60,25 +51,66 @@ export const ACCENTS = Object.entries(ACCENT_BASES).map(([id, a]) => ({ id: id a
 const rgba = (hex: string, alpha: number) =>
   `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
 
-/**
- * Setzt die Akzentfarbe. Nur beim Start aufrufen (src/theme/applyAccent.ts), bevor Bildschirme ihre Styles anlegen –
- * die StyleSheets lesen `colors` einmalig; eine neue Wahl wirkt deshalb erst nach einem Neustart.
- */
-export function applyAccent(id: string | null): void {
-  const a = ACCENT_BASES[id as AccentId];
-  if (!a) return;
-  Object.assign(colors as Record<keyof typeof colors, string>, {
-    headerTint: rgba(a.base, 0.07),
-    accent: a.base,
-    accentPressed: a.pressed,
-    accentSoft: rgba(a.base, 0.14),
-    accentBorder: rgba(a.base, 0.35),
-    accentGlow: rgba(a.base, 0.25),
-    accentText: a.text,
-    accentTextSoft: a.textSoft,
-    playerGlow: rgba(a.base, 0.12),
-  });
+/** Deckende Mischung zweier Farben; `share` = Anteil der zweiten. */
+const mix = (from: string, to: string, share: number) =>
+  `#${[1, 3, 5]
+    .map((i) => {
+      const [x, y] = [from, to].map((hex) => parseInt(hex.slice(i, i + 2), 16));
+      return Math.round(x + (y - x) * share).toString(16).padStart(2, '0');
+    })
+    .join('')}`;
+
+function accentColors({ base, pressed, text, textSoft }: (typeof ACCENT_BASES)[AccentId]) {
+  return {
+    headerTint: rgba(base, 0.07),
+    accent: base,
+    accentPressed: pressed,
+    accentSoft: rgba(base, 0.14),
+    accentBorder: rgba(base, 0.35),
+    accentGlow: rgba(base, 0.25),
+    accentText: text,
+    accentTextSoft: textSoft,
+    playerGlow: rgba(base, 0.12),
+    // Leicht getönte Flächen: sonst blieben sie bei jeder Akzentfarbe rötlich.
+    miniPlayer: mix(BASE_COLORS.card, base, 0.025),
+    toast: mix(BASE_COLORS.background, base, 0.075),
+    toastText: mix(BASE_COLORS.onAccent, base, 0.11),
+  };
 }
+
+const shadowsFor = (accent: string) =>
+  ({
+    card: {
+      shadowColor: '#000000',
+      shadowOpacity: 0.45,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 8,
+    },
+    accentGlow: {
+      shadowColor: accent,
+      shadowOpacity: 0.35,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 4,
+    },
+    logo: {
+      shadowColor: accent,
+      shadowOpacity: 0.3,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 3,
+    },
+  }) satisfies Record<string, ViewStyle>;
+
+/** Unbekannte oder fehlende Auswahl → Rot. */
+export function createTheme(accentId?: string | null) {
+  const id: AccentId = accentId && Object.hasOwn(ACCENT_BASES, accentId) ? (accentId as AccentId) : 'rot';
+  const colors = { ...BASE_COLORS, ...accentColors(ACCENT_BASES[id]) };
+  return { accentId: id, colors, shadows: shadowsFor(colors.accent) };
+}
+
+export type Theme = ReturnType<typeof createTheme>;
 
 /** Entdecken-Kacheln: kräftig, aber dunkel genug für weiße Schrift. */
 export const tileColors = {
@@ -152,30 +184,3 @@ export const sizes = {
   sectionBar: { width: 3, height: 15 },
   tabIndicator: { width: 18, height: 3 },
 } as const;
-
-export const shadows: Record<'card' | 'accentGlow' | 'logo', ViewStyle> = {
-  card: {
-    shadowColor: '#000000',
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  accentGlow: {
-    shadowColor: colors.accent,
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
-  },
-  logo: {
-    shadowColor: colors.accent,
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-};
-
-export const theme = { colors, fonts, spacing, radius, sizes, shadows } as const;
-export type Theme = typeof theme;

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
 import { canDownload, percent } from '@/components/ui/DownloadButton';
 import { PillButton } from '@/components/ui/PillButton';
@@ -19,7 +19,8 @@ import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { canAddToPlaylist, playlistSheets, usePlaylistSheet } from '@/services/playlistStore';
 import { openArtistByName } from '@/services/SuggestionService';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize } from '@/utils/format';
 
@@ -38,6 +39,7 @@ export function PlaylistSheets() {
 }
 
 function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
+  const styles = useStyles();
   const favorite = useIsFavorite(item?.id);
   const download = useDownload(item?.id);
 
@@ -104,6 +106,8 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
 }
 
 function AddToPlaylistSheet({ item }: { item: UnifiedItem | null }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [playlists, setPlaylists] = useState<PlaylistSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -150,6 +154,7 @@ function AddToPlaylistSheet({ item }: { item: UnifiedItem | null }) {
 }
 
 function Row({ icon, label, sub, onPress, accent }: { icon: string; label: string; sub?: string; onPress: () => void; accent?: boolean }) {
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -166,6 +171,8 @@ function Row({ icon, label, sub, onPress, accent }: { icon: string; label: strin
 }
 
 function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; preselect?: UnifiedItem }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [name, setName] = useState('');
   const [placeholderName, setPlaceholderName] = useState('');
   const [icon, setIcon] = useState<string>(PLAYLIST_ICONS[0]);
@@ -282,7 +289,7 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   label: { color: colors.textMuted, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold, marginBottom: 5 },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
   error: { color: colors.danger, fontSize: fonts.size.caption },
@@ -329,4 +336,4 @@ const styles = StyleSheet.create({
   accentText: { color: colors.accentTextSoft, fontWeight: fonts.weight.semibold },
   rowIcon: { fontSize: 16 },
   save: { minHeight: 44, justifyContent: 'center' },
-});
+}));

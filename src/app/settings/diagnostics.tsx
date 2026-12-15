@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
-import { Group, Row, SettingsPage, settingsStyles } from '@/components/settings/SettingsKit';
+import { Group, Row, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
 import { testSources } from '@/services/DiagnosticsService';
 import { recentPlaybackErrors } from '@/services/errorLog';
 
 /** Diagnose: Quellen testen, letzte Abspielfehler, Bericht teilen. */
 export default function DiagnosticsScreen() {
+  const settingsStyles = useSettingsStyles();
   const [report, setReport] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const errors = recentPlaybackErrors();

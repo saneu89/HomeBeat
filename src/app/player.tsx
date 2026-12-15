@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { FlatList, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton, PlayPauseButton } from '@/components/player/PlayerButtons';
@@ -17,7 +17,8 @@ import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, usePlayerState, type QueueEntry, type SleepTimerChoice } from '@/services/playerStore';
-import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { formatDuration } from '@/utils/format';
 
 const SLEEP_OPTIONS: { value: SleepTimerChoice; label: string }[] = [
@@ -31,6 +32,8 @@ const SLEEP_OPTIONS: { value: SleepTimerChoice; label: string }[] = [
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 export default function PlayerScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const entry = usePlayerState((s) => currentEntry(s));
   const queue = usePlayerState((s) => s.queue);
@@ -222,6 +225,8 @@ export default function PlayerScreen() {
 }
 
 function QueueRow({ entry, queueIndex }: { entry: QueueEntry; queueIndex: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { item } = entry;
   return (
     <Pressable
@@ -252,7 +257,7 @@ function QueueRow({ entry, queueIndex }: { entry: QueueEntry; queueIndex: number
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   center: { justifyContent: 'center', padding: spacing.screen },
   content: { paddingHorizontal: spacing.screen },
@@ -321,4 +326,4 @@ const styles = StyleSheet.create({
   queueCoverImg: { width: '100%', height: '100%' },
   queueTexts: { flex: 1, minWidth: 0 },
   queueTitle: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
-});
+}));

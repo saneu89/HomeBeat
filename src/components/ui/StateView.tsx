@@ -1,6 +1,7 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 import { PillButton } from './PillButton';
 
@@ -11,6 +12,8 @@ type Props =
 
 /** Einheitlicher Lade-, Leer- und Fehlerzustand für Listen. */
 export function StateView(props: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   if (props.kind === 'loading') {
     return (
       <View style={styles.box} accessibilityLiveRegion="polite">
@@ -38,7 +41,7 @@ export function StateView(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   box: {
     alignItems: 'center',
     gap: spacing.sm,
@@ -53,4 +56,4 @@ const styles = StyleSheet.create({
   icon: { fontSize: 26 },
   title: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold, textAlign: 'center' },
   message: { color: colors.textMuted, fontSize: fonts.size.caption, textAlign: 'center', lineHeight: 17 },
-});
+}));

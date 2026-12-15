@@ -1,30 +1,17 @@
-import * as Updates from 'expo-updates';
-import { useState } from 'react';
-import { DevSettings, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { Group, Row, SettingsPage, settingsStyles } from '@/components/settings/SettingsKit';
-import { PillButton } from '@/components/ui/PillButton';
-import { setSetting } from '@/database/settingsRepo';
-import { readSettingSync } from '@/database/settingsSync';
+import { Group, Row, SettingsPage } from '@/components/settings/SettingsKit';
 import { toast } from '@/services/toastStore';
-import { ACCENT_KEY } from '@/theme/applyAccent';
-import { ACCENTS, colors, fonts, radius, spacing, type AccentId } from '@/theme/theme';
+import { ACCENTS, fonts, radius, spacing, type AccentId } from '@/theme/theme';
+import { themedStyles, useThemeSettings } from '@/theme/ThemeContext';
 
-/** Darstellung: vorerst nur die Akzentfarbe (Plan v9.0, A4); der volle Umfang kommt mit Paket D. */
+/** Darstellung: vorerst nur die Akzentfarbe (Plan v9.0, A4), wirkt sofort; der volle Umfang kommt mit Paket D. */
 export default function AppearanceScreen() {
-  const [active] = useState(() => (readSettingSync(ACCENT_KEY) as AccentId | null) ?? 'rot');
-  const [chosen, setChosen] = useState<AccentId>(active);
+  const styles = useStyles();
+  const { theme, setAccent } = useThemeSettings();
 
-  const choose = (id: AccentId) => {
-    setChosen(id);
-    setSetting(ACCENT_KEY, id).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
-  };
-
-  const restart = () => {
-    // In der Entwicklungsversion gibt es kein expo-updates – dort lädt der Dev-Server neu.
-    if (Updates.isEnabled) Updates.reloadAsync().catch(() => toast.show('Neustart fehlgeschlagen – bitte die App schließen und neu öffnen.', 4000));
-    else DevSettings.reload();
-  };
+  const choose = (id: AccentId) =>
+    setAccent(id).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
 
   return (
     <SettingsPage title="Darstellung">
@@ -32,7 +19,7 @@ export default function AppearanceScreen() {
         <Row desc="Farbe für Knöpfe, Hervorhebungen und den Player.">
           <View style={styles.swatches}>
             {ACCENTS.map((a) => {
-              const on = a.id === chosen;
+              const on = a.id === theme.accentId;
               return (
                 <Pressable
                   key={a.id}
@@ -48,22 +35,16 @@ export default function AppearanceScreen() {
             })}
           </View>
         </Row>
-        {chosen !== active ? (
-          <Row>
-            <Text style={settingsStyles.desc}>Die neue Farbe gilt nach einem Neustart der App. Eine laufende Wiedergabe kann dabei abbrechen.</Text>
-            <PillButton label="App jetzt neu starten" variant="primary" onPress={restart} />
-          </Row>
-        ) : null}
       </Group>
     </SettingsPage>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
   swatch: { alignItems: 'center', gap: spacing.xs, minWidth: 48, minHeight: 48 },
   dot: { width: 36, height: 36, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.transparent },
   dotOn: { borderColor: colors.text },
   label: { color: colors.textMuted, fontSize: fonts.size.xs },
   labelOn: { color: colors.text, fontWeight: fonts.weight.semibold },
-});
+}));

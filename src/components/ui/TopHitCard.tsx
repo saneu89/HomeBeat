@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { SourceBadge } from './SourceBadge';
@@ -10,6 +11,7 @@ const SIZE = 84;
 
 /** Großer Top-Treffer über der Trefferliste: Künstler (rundes Bild) oder Song. */
 export function TopHitCard({ item, badge, label, onPress }: { item: UnifiedItem; badge?: string; label: string; onPress: () => void }) {
+  const styles = useStyles();
   const artist = item.type === 'artist';
   return (
     <Pressable
@@ -40,7 +42,7 @@ export function TopHitCard({ item, badge, label, onPress }: { item: UnifiedItem;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -75,4 +77,4 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: fonts.size.xl, fontWeight: fonts.weight.heavy },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   sub: { flex: 1, color: colors.textMuted, fontSize: fonts.size.caption },
-});
+}));

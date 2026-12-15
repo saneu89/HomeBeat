@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 
-import { colors, spacing } from '@/theme/theme';
+import { spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/ThemeContext';
 import { moved } from '@/utils/lists';
 
 interface Props<T> {
@@ -175,6 +176,7 @@ interface HandleProps {
 }
 
 function Handle({ index, label, onStart, onMove, onEnd, onStep }: HandleProps) {
+  const { colors } = useTheme();
   const pan = useMemo(
     () =>
       PanResponder.create({

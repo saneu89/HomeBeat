@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 interface Props {
   label: string;
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function Chip({ label, active, onPress, accessibilityLabel }: Props) {
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -23,7 +25,7 @@ export function Chip({ label, active, onPress, accessibilityLabel }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   chip: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -35,4 +37,4 @@ const styles = StyleSheet.create({
   active: { backgroundColor: colors.accent, borderColor: colors.accent },
   label: { color: colors.textMuted, fontSize: fonts.size.caption },
   labelActive: { color: colors.onAccent, fontWeight: fonts.weight.semibold },
-});
+}));

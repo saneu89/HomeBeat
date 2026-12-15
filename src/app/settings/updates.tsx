@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { useState } from 'react';
 import { Linking, Text } from 'react-native';
 
-import { ActionRow, Group, Row, SettingsPage, settingsStyles } from '@/components/settings/SettingsKit';
+import { ActionRow, Group, Row, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
 import { compareVersions } from '@/config/remote';
 import { versionLines } from '@/services/DiagnosticsService';
@@ -11,6 +11,7 @@ import { checkForUpdateNow } from '@/services/UpdateService';
 
 /** Updates: installierte Version, aktives Update, Fern-Konfiguration, „Jetzt nach Updates suchen“, Änderungsverlauf. */
 export default function UpdatesScreen() {
+  const settingsStyles = useSettingsStyles();
   const version = Constants.expoConfig?.version ?? '–';
   const [info, setInfo] = useState(versionLines);
   const [message, setMessage] = useState<string | null>(null);

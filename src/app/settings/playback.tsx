@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
 
-import { Group, Row, SettingsPage, SwitchRow, settingsStyles } from '@/components/settings/SettingsKit';
+import { Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { loadPlaybackSettings, savePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 
@@ -9,6 +9,7 @@ import LocalMusic from '../../../modules/local-music/index';
 
 /** Wiedergabe & Sound. Weitere Optionen (Überblenden, Equalizer …) kommen mit Phase 6 – erst, wenn sie echt wirken. */
 export default function PlaybackSettingsScreen() {
+  const settingsStyles = useSettingsStyles();
   const [settings, setSettings] = useState<PlaybackSettings>(loadPlaybackSettings);
   const [changed, setChanged] = useState(false);
 

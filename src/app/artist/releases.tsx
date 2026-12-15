@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
@@ -11,7 +11,8 @@ import { getProvider } from '@/providers';
 import type { ArtistReleases, ReleaseKind } from '@/providers/MusicProvider';
 import { collectAlbumTracks } from '@/services/albums';
 import { openDetail } from '@/services/details';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { parseItemId } from '@/types/UnifiedItem';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 
@@ -28,6 +29,7 @@ const TITLE: Record<ReleaseKind, string> = { albums: 'Alle Alben', singles: 'All
 
 /** Vollständige Liste der Alben bzw. Singles & EPs eines Künstlers, sortierbar nach Jahr und Name. */
 export default function ArtistReleasesScreen() {
+  const styles = useStyles();
   const params = useLocalSearchParams<{ id: string; name?: string; kind: ReleaseKind }>();
   const { id, name } = params;
   const kind: ReleaseKind = params.kind === 'singles' ? 'singles' : 'albums';
@@ -112,10 +114,10 @@ export default function ArtistReleasesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { gap: spacing.md, marginBottom: spacing.sm },
   count: { color: colors.textMuted, fontSize: fonts.size.sm },
   warning: { color: colors.warning, fontSize: fonts.size.sm, lineHeight: 16 },
-});
+}));

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { PillButton } from '@/components/ui/PillButton';
 import { Sheet } from '@/components/ui/Sheet';
 import type { ChangelogEntry } from '@/config/changelog';
 import { markWhatsNewSeen, pendingWhatsNew, type WhatsNew } from '@/services/whatsNew';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 /** Einträge des Änderungsverlaufs; das erste Wort („Neu:“, „Besser:“, „Behoben:“) hervorgehoben. */
 export function ChangelogList({ entries }: { entries: readonly ChangelogEntry[] }) {
+  const styles = useStyles();
   return (
     <View style={styles.list}>
       {entries.map((e) => (
@@ -33,6 +35,7 @@ export function ChangelogList({ entries }: { entries: readonly ChangelogEntry[] 
 
 /** Fenster „Was ist neu in HomeBeat“: einmal nach einem Update (bzw. bei einer neuen Mitteilung). Liegt im RootLayout. */
 export function WhatsNewSheet({ ready }: { ready: boolean }) {
+  const styles = useStyles();
   const [data, setData] = useState<WhatsNew | null>(null);
 
   useEffect(() => {
@@ -53,7 +56,7 @@ export function WhatsNewSheet({ ready }: { ready: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { gap: spacing.xl },
   entry: { gap: spacing.sm },
   title: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.bold },
@@ -62,4 +65,4 @@ const styles = StyleSheet.create({
   kind: { color: colors.accentText, fontWeight: fonts.weight.semibold },
   news: { color: colors.text, fontSize: fonts.size.body, lineHeight: 20 },
   button: { minHeight: 48, justifyContent: 'center' },
-});
+}));

@@ -9,7 +9,8 @@ import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { isContainer } from '@/services/details';
 import { loadDiscoverTile, readyPersonalTiles } from '@/services/DiscoverService';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, radius, sizes, spacing, tileColors } from '@/theme/theme';
+import { fonts, radius, sizes, spacing, tileColors } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { countLabel, type UnifiedItem } from '@/types/UnifiedItem';
 
 type Row = { key: string; header: string } | { key: string; tiles: DiscoverTile[] };
@@ -28,6 +29,7 @@ const startOfDay = () => new Date().setHours(0, 0, 0, 0);
 
 /** Entdecken-Kacheln im Such-Tab. Die Liste rendert nur sichtbare Zeilen, so laden auch nur sichtbare Kacheln ihre Inhalte. */
 export function DiscoverGrid() {
+  const styles = useStyles();
   const [day, setDay] = useState(startOfDay);
   const [ready, setReady] = useState(NONE);
 
@@ -76,6 +78,8 @@ export function DiscoverGrid() {
 }
 
 function Tile({ tile }: { tile: DiscoverTile }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [content, setContent] = useState<UnifiedItem[] | 'loading' | 'error'>('loading');
   const [starting, setStarting] = useState(false);
 
@@ -149,7 +153,7 @@ function Tile({ tile }: { tile: DiscoverTile }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.lg },
   header: { marginTop: spacing.sm, marginBottom: -spacing.md },
   row: { flexDirection: 'row', gap: spacing.lg },
@@ -167,4 +171,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   info: { color: colors.onAccent, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
-});
+}));

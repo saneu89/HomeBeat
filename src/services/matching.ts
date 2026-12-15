@@ -111,6 +111,9 @@ export function matchScore(target: MatchTarget, candidate: UnifiedItem): number 
   return score;
 }
 
+/** Ab diesem Wert ist eine Datei auf dem Handy dieselbe Aufnahme und spielt statt des Streams – darunter liefe ein nur ähnlicher Song. */
+export const SAME_SONG_SCORE = 0.87;
+
 /** Bester Treffer mit Mindestwert, sonst undefined. */
 export function bestMatch(target: MatchTarget, candidates: UnifiedItem[], minScore = 0.6): UnifiedItem | undefined {
   let best: UnifiedItem | undefined;

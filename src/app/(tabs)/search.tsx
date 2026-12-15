@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { DiscoverGrid } from '@/components/DiscoverGrid';
 import { RecentSearches } from '@/components/RecentSearches';
@@ -20,7 +20,8 @@ import { privateSession } from '@/services/privacy';
 import type { RankedResults } from '@/services/searchRanking';
 import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
 import type { Suggestion } from '@/services/suggestions';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { SOURCE_BADGE, TYPE_ICON, TYPE_LABEL, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
@@ -47,6 +48,7 @@ const SUGGEST_MIN_CHARS = 2;
 const SUGGEST_DELAY_MS = 250;
 
 export default function SearchScreen() {
+  const styles = useStyles();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(0);
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
@@ -160,6 +162,10 @@ export default function SearchScreen() {
     [filter, open, search],
   );
 
+  /** Gibt es den Song auch als Datei, spielt die Datei → LOKAL. */
+  const badgeOf = (item: UnifiedItem) =>
+    SOURCE_BADGE[state.kind === 'ready' && state.ranked.localIds?.has(item.id) ? 'local' : item.source];
+
   return (
     <View style={styles.container}>
       <View style={styles.top}>
@@ -219,7 +225,7 @@ export default function SearchScreen() {
               <TopHitCard
                 item={state.ranked.topHit}
                 label={TYPE_LABEL[state.ranked.topHit.type]}
-                badge={SOURCE_BADGE[state.ranked.topHit.source]}
+                badge={badgeOf(state.ranked.topHit)}
                 onPress={() => open(state.ranked.topHit!, state.all)}
               />
             ) : undefined
@@ -231,7 +237,7 @@ export default function SearchScreen() {
             <TrackCard
               title={item.title}
               subtitle={[TYPE_LABEL[item.type], item.artist, item.album].filter(Boolean).join(' • ')}
-              badge={SOURCE_BADGE[item.source]}
+              badge={badgeOf(item)}
               artworkUrl={item.artworkUrl}
               fallbackIcon={TYPE_ICON[item.type]}
               onPress={() => open(item, state.all)}
@@ -273,7 +279,7 @@ export default function SearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { flex: 1, backgroundColor: colors.background },
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
@@ -282,4 +288,4 @@ const styles = StyleSheet.create({
   dropdown: { position: 'absolute', left: spacing.screen, right: spacing.screen },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, paddingBottom: spacing.xxxl, gap: spacing.md },
-});
+}));

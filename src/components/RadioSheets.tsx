@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
@@ -9,10 +9,13 @@ import { Sheet } from '@/components/ui/Sheet';
 import { RADIO_COUNTRIES, RADIO_GENRES, RADIO_LANGUAGES, RADIO_ORDERS, type StationOrder } from '@/config/radio';
 import { foldText } from '@/services/matching';
 import { DEFAULT_FILTER, type RadioFilter } from '@/services/radioView';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** „Filtern“ im Radio-Tab. Wird bei jedem Öffnen neu eingehängt, der Entwurf beginnt also beim aktuellen Filter. */
 export function RadioFilterSheet({ filter, onApply, onClose }: { filter: RadioFilter; onApply: (f: RadioFilter) => void; onClose: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [draft, setDraft] = useState(filter);
   const [picking, setPicking] = useState(false);
   const [countryText, setCountryText] = useState('');
@@ -91,6 +94,7 @@ export function RadioFilterSheet({ filter, onApply, onClose }: { filter: RadioFi
 }
 
 export function RadioSortSheet({ order, onSelect, onClose }: { order: StationOrder; onSelect: (o: StationOrder) => void; onClose: () => void }) {
+  const styles = useStyles();
   return (
     <Sheet visible title="Sender sortieren" onClose={onClose}>
       <View style={styles.rows}>
@@ -103,6 +107,7 @@ export function RadioSortSheet({ order, onSelect, onClose }: { order: StationOrd
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.group}>
       <Text style={styles.label}>{label}</Text>
@@ -112,6 +117,8 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function ChoiceRow({ label, selected, multi, onPress }: { label: string; selected: boolean; multi?: boolean; onPress: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const icon = multi ? (selected ? 'checkbox' : 'square-outline') : selected ? 'radio-button-on' : 'radio-button-off';
   return (
     <Pressable
@@ -126,7 +133,7 @@ function ChoiceRow({ label, selected, multi, onPress }: { label: string; selecte
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   group: { gap: spacing.sm },
   label: { color: colors.textMuted, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption },
@@ -148,4 +155,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, color: colors.text, fontSize: fonts.size.body },
   buttons: { flexDirection: 'row', gap: spacing.md },
   button: { flex: 1, minHeight: 44, justifyContent: 'center' },
-});
+}));

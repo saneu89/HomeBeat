@@ -1,11 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useToastMessage } from '@/services/toastStore';
-import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 /** Kurzer Hinweis oben auf dem Bildschirm (wie in Vorschau v8). */
 export function Toast() {
+  const styles = useStyles();
   const message = useToastMessage();
   const insets = useSafeAreaInsets();
   if (!message) return null;
@@ -18,7 +20,7 @@ export function Toast() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   wrap: { position: 'absolute', left: spacing.xl, right: spacing.xl, alignItems: 'center', zIndex: 100 },
   toast: {
     backgroundColor: colors.toast,
@@ -34,4 +36,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     ...shadows.card,
   },
-});
+}));

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { DownloadButton } from '@/components/ui/DownloadButton';
@@ -12,7 +12,8 @@ import { listDownloadItems } from '@/database/downloadRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { DownloadService, useDownloadBlock, useDownloadInfos, type DownloadInfo } from '@/services/DownloadService';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, spacing } from '@/theme/theme';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { formatBytes, pluralize } from '@/utils/format';
 import { useReload } from '@/utils/useReload';
@@ -37,6 +38,7 @@ function statusText(info: DownloadInfo | undefined): string | undefined {
 
 /** Offline-Downloads: fertige Songs, Warteschlange, Speicherplatz, „Alle Downloads löschen“. */
 export default function DownloadsScreen() {
+  const styles = useStyles();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [confirmAll, setConfirmAll] = useState(false);
   const infos = useDownloadInfos();
@@ -133,11 +135,11 @@ export default function DownloadsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },
   list: { paddingHorizontal: spacing.screen, paddingBottom: spacing.xxxl, gap: spacing.sm },
   header: { gap: spacing.lg, marginBottom: spacing.lg },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
   block: { color: colors.danger, fontSize: fonts.size.caption },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-});
+}));

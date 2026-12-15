@@ -2,13 +2,14 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Share, Text, View } from 'react-native';
 
-import { ActionRow, Group, Row, SettingsPage, SwitchRow, settingsStyles } from '@/components/settings/SettingsKit';
+import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
 import { versionLines } from '@/services/DiagnosticsService';
 import { playbackErrorLines } from '@/services/errorLog';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
 
 /** z. B. „samsung SM-A546B, Android 14“. */
@@ -20,6 +21,8 @@ function deviceText(): string {
 
 /** Über HomeBeat (Plan v9.0, A5). */
 export default function AboutScreen() {
+  const settingsStyles = useSettingsStyles();
+  const styles = useStyles();
   const version = Constants.expoConfig?.version ?? '–';
   // Bei der eingebauten Fassung ist das der Tag des APK-Builds, sonst der des Updates.
   const date = Updates.createdAt ? Updates.createdAt.toLocaleDateString('de-DE') : null;
@@ -102,7 +105,7 @@ export default function AboutScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
   logoTile: {
     width: 72,
@@ -116,4 +119,4 @@ const styles = StyleSheet.create({
   logo: { width: '100%', height: '100%' },
   name: { color: colors.text, fontSize: fonts.size.xxl, fontWeight: fonts.weight.heavy },
   accent: { color: colors.accent },
-});
+}));

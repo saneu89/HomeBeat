@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15',
+    date: '15.12.2026',
+    title: 'Update vom 15. Dezember',
+    items: [
+      'Behoben: Gesuchter Song oder Künstler steht wieder ganz oben',
+      'Behoben: Neue Farbe gilt sofort in der ganzen App',
+      'Besser: Songs auf deinem Handy erscheinen nicht mehr doppelt',
+    ],
+  },
+  {
     id: '0.4.0',
     date: '14.12.2026',
     title: 'Version 0.4.0',

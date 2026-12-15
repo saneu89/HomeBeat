@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { colors, fonts, radius, sizes, spacing } from '@/theme/theme';
+import { fonts, radius, sizes, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 import { MiniPlayer } from './player/MiniPlayer';
 
@@ -17,6 +18,8 @@ const ICONS: Record<string, { active: IconName; inactive: IconName }> = {
 
 /** Mini-Player und darunter die Navigation mit 4 Tabs (wie Vorschau v8). */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <MiniPlayer />
@@ -55,7 +58,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   container: { backgroundColor: colors.background },
   bar: {
     flexDirection: 'row',
@@ -69,4 +72,4 @@ const styles = StyleSheet.create({
   labelActive: { color: colors.accentText, fontWeight: fonts.weight.bold },
   indicator: { ...sizes.tabIndicator, borderRadius: radius.pill, marginTop: spacing.xxs, backgroundColor: colors.transparent },
   indicatorActive: { backgroundColor: colors.accent },
-});
+}));

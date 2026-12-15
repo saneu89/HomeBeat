@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useNavigation } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
@@ -14,7 +14,8 @@ import { matchImports } from '@/services/importMatcher';
 import { parseImportFiles, uniqueName } from '@/services/importParser';
 import { playlistSheets } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize } from '@/utils/format';
 
@@ -32,6 +33,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Playlists aus dem Spotify-Datenexport oder einer CSV-Datei übernehmen: Datei wählen, Playlists ankreuzen, speichern. */
 export default function ImportScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const navigation = useNavigation();
   const [state, setState] = useState<State>({ kind: 'pick' });
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
@@ -191,7 +194,7 @@ export default function ImportScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   body: { paddingHorizontal: spacing.screen, paddingVertical: spacing.xl, gap: spacing.lg },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption, lineHeight: 18, flexShrink: 1 },
@@ -215,4 +218,4 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
   nameInput: { paddingVertical: spacing.xs, paddingHorizontal: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
   footer: { padding: spacing.screen, borderTopWidth: 1, borderTopColor: colors.border },
-});
+}));

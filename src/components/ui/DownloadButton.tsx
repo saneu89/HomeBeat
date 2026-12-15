@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { DownloadService, useDownload, useDownloadSummary, type DownloadInfo } from '@/services/DownloadService';
 import { canAddToPlaylist } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
-import { colors, fonts } from '@/theme/theme';
+import { fonts } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { PillButton } from './PillButton';
@@ -21,6 +22,8 @@ export const canDownload = (item: UnifiedItem) => canAddToPlaylist(item) && item
 
 /** Kreis-Symbol eines Downloads: ↓ · in Warteschlange · Prozent im Kreis · ✓ grün · ⚠. */
 export function DownloadIcon({ info, size = 24 }: { info: DownloadInfo | undefined; size?: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   if (!info) return <Ionicons name="arrow-down-circle-outline" size={size} color={colors.textMuted} />;
   switch (info.status) {
     case 'done':
@@ -40,6 +43,7 @@ export function DownloadIcon({ info, size = 24 }: { info: DownloadInfo | undefin
 
 /** Download-Schalter eines Songs (Vollbild-Player). Erneutes Tippen bietet „Download entfernen“. */
 export function DownloadButton({ item, size = 26 }: { item: UnifiedItem; size?: number }) {
+  const styles = useStyles();
   const info = useDownload(item.id);
   const [confirm, setConfirm] = useState(false);
   if (!canDownload(item)) return null;
@@ -129,8 +133,8 @@ export function SaveOfflineButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   button: { padding: 2 },
   ring: { borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   ringText: { color: colors.text, fontWeight: fonts.weight.semibold },
-});
+}));

@@ -3,12 +3,14 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { highlight, type Suggestion } from '@/services/suggestions';
-import { colors, fonts, radius, shadows, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 const KIND_LABEL: Partial<Record<string, string>> = { artist: 'Künstler', track: 'Song', album: 'Album' };
 
 /** Eingegebenen Teil hervorheben (Master-Prompt v8.8). */
 function Highlighted({ text, query, style }: { text: string; query: string; style: object }) {
+  const styles = useStyles();
   return (
     <Text style={style} numberOfLines={1}>
       {highlight(text, query).map((p, i) => (
@@ -30,6 +32,8 @@ export function SuggestionDropdown({
   suggestions: Suggestion[];
   onSelect: (s: Suggestion) => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.box} accessibilityRole="list">
       {suggestions.map((s) => {
@@ -78,7 +82,7 @@ export function SuggestionDropdown({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, shadows }) => ({
   box: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -105,4 +109,4 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: colors.textMuted, fontSize: fonts.size.md },
   hit: { color: colors.text, fontWeight: fonts.weight.bold },
   sub: { color: colors.textMuted, fontSize: fonts.size.sm },
-});
+}));

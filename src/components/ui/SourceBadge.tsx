@@ -1,13 +1,15 @@
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/theme/theme';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles } from '@/theme/ThemeContext';
 
 /** Kleines Quellen-Kürzel (YT, SC, JAM, ARC, OFFLINE …) – nur zur Information. */
 export function SourceBadge({ label }: { label: string }) {
+  const styles = useStyles();
   return <Text style={styles.badge}>{label}</Text>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   badge: {
     fontSize: fonts.size.badge,
     fontWeight: fonts.weight.bold,
@@ -20,4 +22,4 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
     overflow: 'hidden',
   },
-});
+}));

@@ -1,9 +1,12 @@
-import { StyleSheet, TextInput, type TextInputProps } from 'react-native';
+import { TextInput, type TextInputProps } from 'react-native';
 
-import { colors, fonts, radius } from '@/theme/theme';
+import { fonts, radius } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 /** Einheitliches Suchfeld (Such-Tab, Radio-Tab). */
 export function SearchField(props: TextInputProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <TextInput
       style={styles.input}
@@ -17,7 +20,7 @@ export function SearchField(props: TextInputProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => ({
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -28,4 +31,4 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fonts.size.md,
   },
-});
+}));

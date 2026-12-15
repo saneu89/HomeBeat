@@ -1,6 +1,6 @@
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
-import { normalizeText, primaryArtist } from './matching';
+import { matchScore, normalizeText, primaryArtist, SAME_SONG_SCORE } from './matching';
 
 /**
  * Rangfolge der Suchtreffer (Master-Prompt v8.6, Abschnitt 2 „Rangfolge der Treffer“).
@@ -14,6 +14,9 @@ import { normalizeText, primaryArtist } from './matching';
  * Jede Stufe hat eine Grundpunktzahl; innerhalb der Stufe entscheiden Boni (offiziell,
  * Künstler passt, bei mehreren Quellen gefunden), Abzüge (Live/Remix/Cover … wenn nicht gesucht)
  * und die Reihenfolge der Quelle (≈ Beliebtheit).
+ *
+ * Musikdateien auf dem Handy (Quelle `local`) ordnen sich ein, bestimmen aber nichts mit: Absicht, gesuchter
+ * Künstler und Boni ergeben sich aus den anderen Quellen, solange die etwas Passendes haben.
  */
 
 export interface RankedResults {
@@ -21,6 +24,8 @@ export interface RankedResults {
   topHit?: UnifiedItem;
   intent: 'artist' | 'song';
   items: UnifiedItem[];
+  /** IDs der Songs, die es auch als Datei auf dem Handy gibt (`mergeDuplicates`) – abgespielt wird die Datei. */
+  localIds?: ReadonlySet<string>;
 }
 
 export interface RankOptions {
@@ -57,6 +62,7 @@ const PENALTY_VARIANT = 40;
 const PENALTY_PER_RANK = 0.5;
 const MAX_RANK_PENALTY = 15;
 
+const isLocal = (item: UnifiedItem) => item.source === 'local';
 const tokens = (s: string) => new Set(s.split(' ').filter(Boolean));
 const compact = (s: string) => s.replace(/\s+/g, '');
 const subset = (a: Set<string>, b: Set<string>) => [...a].every((t) => b.has(t));
@@ -107,17 +113,19 @@ function analyse(items: UnifiedItem[], queryArtist: string | undefined): Facts[]
     perSource.set(item.source, rank + 1);
     const names = item.type === 'artist' ? [normalizeText(item.title)] : artistNames(item.artist);
     const { core, extra } = splitTitle(item.title, queryArtist ? [...names, queryArtist] : names);
-    return { item, names, core, variants: variantsIn(extra), sourceRank: rank, sources: 1 };
+    // Die Reihenfolge der Dateien sagt nichts über Beliebtheit → voller Abzug.
+    const sourceRank = isLocal(item) ? MAX_RANK_PENALTY / PENALTY_PER_RANK : rank;
+    return { item, names, core, variants: variantsIn(extra), sourceRank, sources: 1 };
   });
   // Gleicher Song (Kern + erster Künstler) bei mehreren Quellen → Bonus.
   const bySong = new Map<string, Set<string>>();
   for (const f of facts) {
-    if (f.item.type !== 'track') continue;
+    if (f.item.type !== 'track' || isLocal(f.item)) continue;
     const key = `${f.core}|${f.names[0] ?? ''}`;
     bySong.set(key, (bySong.get(key) ?? new Set()).add(f.item.source));
   }
   for (const f of facts) {
-    if (f.item.type === 'track') f.sources = bySong.get(`${f.core}|${f.names[0] ?? ''}`)?.size ?? 1;
+    if (f.item.type === 'track' && !isLocal(f.item)) f.sources = bySong.get(`${f.core}|${f.names[0] ?? ''}`)?.size ?? 1;
   }
   return facts;
 }
@@ -170,7 +178,12 @@ export function rankResults(query: string, items: UnifiedItem[], options: RankOp
     query.replace(/[()[\]]/g, ' ').replace(new RegExp([...wanted].map((v) => VARIANTS[v].source).join('|') || '$^', 'gi'), ' '),
   );
   const qTokens = tokens(qCore);
-  const queryArtist = findQueryArtist(qCore, items);
+  const online = items.filter((i) => !isLocal(i));
+  let queryArtist = findQueryArtist(qCore, online);
+  // Künstler nur von den eigenen Dateien bekannt: gilt, wenn keine andere Quelle einen Song dieses Namens hat.
+  if (!queryArtist && !online.some((i) => i.type === 'track' && splitTitle(i.title, artistNames(i.artist)).core === qCore)) {
+    queryArtist = findQueryArtist(qCore, items);
+  }
   const fullArtist = !!queryArtist && compact(queryArtist) === compact(qCore);
   // Nur „Künstler + Titel“ zählt bei der Songsuche als gesuchter Künstler.
   const titleArtist = fullArtist ? undefined : queryArtist;
@@ -185,8 +198,10 @@ export function rankResults(query: string, items: UnifiedItem[], options: RankOp
     return rest.size === 0 || (!!titleArtist && subset(rest, tokens(titleArtist)));
   };
 
-  const songsByArtist = fullArtist ? facts.filter((f) => f.item.type === 'track' && byArtist(f, queryArtist!)).length : 0;
-  const titleHits = facts.filter((f) => sameTitle(f) && f.core === qCore).length;
+  const artistSongs = fullArtist ? facts.filter((f) => f.item.type === 'track' && byArtist(f, queryArtist!)) : [];
+  const titleHits = facts.filter((f) => !isLocal(f.item) && sameTitle(f) && f.core === qCore).length;
+  // Eigene Dateien des Künstlers zählen nur, wenn kein anderer Song so heißt.
+  const songsByArtist = titleHits === 0 ? artistSongs.length : artistSongs.filter((f) => !isLocal(f.item)).length;
   const intent: RankedResults['intent'] = fullArtist && songsByArtist >= Math.max(1, titleHits) ? 'artist' : 'song';
 
   const scored = new Map<UnifiedItem, number>();
@@ -250,15 +265,34 @@ const SAME_SONG_MAX_DIFF_SEC = 5;
  * „bei mehreren Quellen gefunden“ schon vergeben ist): gleicher Titel + gleicher erster Künstler
  * und – wenn beide bekannt – Dauer ±5 s. Die besser platzierte Fassung bleibt; die anderen findet
  * der StreamResolver beim Abspielen ohnehin über den Abgleich.
+ * Dateien auf dem Handy gehen immer im Treffer der anderen Quelle auf (`localIds`) – mit demselben Maßstab,
+ * nach dem der StreamResolver die Datei statt des Streams spielt (`findLocalFile`).
  */
-export function mergeDuplicates(ranked: RankedResults): RankedResults {
+export function mergeDuplicates(results: RankedResults): RankedResults {
+  const all = results.topHit ? [results.topHit, ...results.items] : results.items;
+  const files = all.filter(isLocal);
+  const localIds = new Set<string>();
+  /** Datei → bestplatzierter gleicher Song einer anderen Quelle. */
+  const online = new Map<UnifiedItem, UnifiedItem>();
+  for (const item of all) {
+    if (isLocal(item) || item.type !== 'track') continue;
+    for (const file of files) {
+      if (matchScore(item, file) < SAME_SONG_SCORE) continue;
+      localIds.add(item.id);
+      if (!online.has(file)) online.set(file, item);
+    }
+  }
+  const topHit = results.topHit && (online.get(results.topHit) ?? results.topHit);
+  const ranked = { ...results, topHit, localIds, items: results.items.filter((i) => i !== topHit && !online.has(i)) };
+
   const kept = new Map<string, UnifiedItem[]>();
   const isDuplicate = (item: UnifiedItem) => {
     if (item.type !== 'track') return false;
     const key = `${normalizeText(item.title)}|${primaryArtist(item.artist)}`;
     const same = kept.get(key) ?? [];
     const dup = same.some(
-      (k) => k.source !== item.source && (!k.durationSec || !item.durationSec || Math.abs(k.durationSec - item.durationSec) <= SAME_SONG_MAX_DIFF_SEC),
+      // Eine Datei, die oben nicht zugeordnet wurde, ist eine andere Aufnahme.
+      (k) => k.source !== item.source && !isLocal(k) && !isLocal(item) && (!k.durationSec || !item.durationSec || Math.abs(k.durationSec - item.durationSec) <= SAME_SONG_MAX_DIFF_SEC),
     );
     if (!dup) kept.set(key, [...same, item]);
     return dup;
