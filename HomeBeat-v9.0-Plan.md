@@ -1,13 +1,33 @@
-# HomeBeat – Plan v9.0 (Stand: 14.12.2026)
+# HomeBeat – Plan v9.0 (Stand: 15.12.2026)
 
-Ergänzt den Master-Prompt `claude/HomeBeat-Master-Prompt.md` (v8.10). Umsetzung in vier Paketen, damit jedes einzeln getestet und verteilt werden kann. Jedes Paket hat unten einen fertigen Block zum Einfügen in Claude Code.
+Ergänzt den Master-Prompt `claude/HomeBeat-Master-Prompt.md` (v8.10). Umsetzung in vier Paketen plus Fehlerbehebungen (F), damit jedes einzeln getestet und verteilt werden kann. Jedes Paket hat unten einen fertigen Block zum Einfügen in Claude Code.
 
 | Paket | Inhalt | Verteilung |
 |---|---|---|
+| F | Fehler aus dem Test vom 14.12.: lokale Songs als Top-Treffer, Akzentfarbe wirkt nur teilweise | per `eas update`, **vor** allen anderen Punkten |
 | A | CSV-Playlistname, letzte 20 Suchen, Einstellungen neu gegliedert (Updates, Diagnose, Über HomeBeat, Copyright), Pop-up „Was ist neu“ | per `eas update` |
 | B | Lieblingskünstler in der Bibliothek, neue Startseite | per `eas update` |
 | C | Liedtexte im Player, Geräte-Button (Bluetooth/Chromecast) | Liedtexte per Update, Chromecast braucht neue APK |
 | D | Aussehen der App: Farbthemen, große Farbpalette, freie Farbwahl, AMOLED-Schwarz, eigenes Hintergrundbild, Player-Stile, Schrift, Tab-Leiste u. v. m. | überwiegend per Update; Material You, App-Symbol und ggf. Bildauswahl brauchen eine neue APK |
+
+---
+
+## Fehlerbehebungen F (aus dem Test vom 14.12.) – zuerst erledigen
+
+**F1 Lokale Songs werden Top-Treffer (Fehler)**
+- Regel bleibt unverändert (siehe Master-Prompt v8.6): **Suche nach einem Künstler → der Künstler ist Top-Treffer. Suche nach einem Song → der gesuchte Song in der offiziellen Fassung ist Top-Treffer.** Lokale Dateien dürfen daran nichts ändern.
+- Vermutete Ursache (im Code prüfen): Die Quelle „Auf diesem Handy“ steht in `PROVIDERS` an erster Stelle und antwortet sofort. Beim ersten Zwischenstand gibt es nur lokale Treffer, einer davon wird Top-Treffer und bleibt wegen `pinnedTopId` („angezeigter Top-Treffer wird nicht mehr verdrängt“) dauerhaft oben.
+- Lösung:
+  - Einen Top-Treffer erst festhalten, wenn die Hauptquelle (YouTube Music) geantwortet hat oder ihr Zeitlimit abgelaufen ist. Bis dahin keine Top-Treffer-Karte bzw. eine Lade-Karte zeigen.
+  - Lokale Dateien nehmen an der normalen Rangfolge teil und werden mit dem gleichen Song aus anderen Quellen zusammengefasst (Abspielen dann bevorzugt lokal, Kürzel `LOKAL`). Ein lokaler Song wird nur Top-Treffer, wenn er nach denselben Regeln der beste Treffer ist – nie bei einer Künstlersuche.
+  - Rein lokale Treffer, die nicht zur Suche passen, erscheinen weiter unten bzw. im Bereich „Auf diesem Handy“ der Ergebnisse.
+- Tests: „ed sheeran“ mit lokalen Ed-Sheeran-Dateien → Künstler ist Top-Treffer; „perfect“ mit einer lokalen Datei „Perfect“ → offizieller Song oben, lokal zusammengefasst; Suche, bei der die lokale Quelle zuerst antwortet → Top-Treffer wechselt nicht auf den lokalen Song.
+
+**F2 Akzentfarbe wirkt nur teilweise (Fehler)**
+- Vermutete Ursache: Die Farbe wird beim App-Start einmal in `colors` geschrieben (`applyAccent.ts`), viele Bildschirme haben ihre Farben aber schon vorher in festen `StyleSheet`s übernommen. Dadurch ändern sich manche Stellen sofort, andere erst nach Neustart oder gar nicht.
+- Lösung: die Grundlage aus Paket D jetzt schon bauen – `theme.ts` als **Theme-Kontext** (Hook `useTheme()`), alle Bildschirme und Bausteine lesen Farben daraus, Stile abhängig vom Theme erzeugen. Danach wirkt jede Farbänderung sofort und überall, ohne Neustart.
+- Prüfen, dass keine Farbe mehr fest im Code steht (Suche nach `#…`/`rgba(` außerhalb von `theme.ts`), auch nicht in Benachrichtigung, Tab-Leiste, Statusleiste und Ladeanzeigen.
+- Test: Akzentfarbe wechseln → Tab-Leiste, Buttons, Schalter, Fortschrittsbalken, Mini- und Vollbild-Player, Herz und Download-Symbol ändern sich sofort.
 
 ---
 
@@ -113,7 +133,13 @@ Alle Einstellungen unter Einstellungen → **Darstellung**, sofort wirksam, mit 
 **D1 Farben und Themen**
 - **Fertige Farbthemen** mit einem Tipp: Klassisch (Rot, Standard), Ozean, Wald, Neon, Sonnenuntergang, Retro – je Akzent- und passende Hintergrundtöne.
 - **Große Farbpalette**: mindestens 24 Akzentfarben in Reihen nach Farbton.
-- **Freie Farbwahl** über ein Farbrad mit Helligkeitsregler und Eingabe als Hex-Wert. Die App prüft den Kontrast zu Text und Hintergrund und passt zu dunkle bzw. zu helle Farben automatisch an (Hinweis „angepasst für bessere Lesbarkeit“).
+- **Freie Farbwahl** über ein Farbrad mit Helligkeitsregler und Eingabe als Hex-Wert. Die App prüft den Kontrast (siehe unten) und warnt mit Vorschlag, statt still etwas Unlesbares zu übernehmen.
+- **Eigene Farben für alles Wichtige** (je mit Palette, Farbrad und Hex-Eingabe):
+  - **Akzentfarbe** (Buttons, Schalter, aktive Elemente)
+  - **Hintergrundfarbe** der App
+  - **Kartenfarbe** (Kacheln, Listen, Mini-Player) – standardmäßig automatisch passend zum Hintergrund, auf Wunsch eigene Farbe
+  - **Schriftfarbe** (Haupttext) und **Nebentextfarbe** (Künstler, Dauer, Hinweise) – standardmäßig automatisch passend zum Hintergrund
+  - Jede Farbe einzeln auf „Automatisch“ zurücksetzbar. Die Kontrastprüfung gilt für jede Kombination: Ist Schrift auf Hintergrund oder Karte zu schwer lesbar (unter WCAG 4,5 : 1), erscheint ein Warnhinweis mit Vorschlag „Lesbare Farbe übernehmen“ – nie stillschweigend unlesbar.
 - **Modus**: Dunkel (Standard), Hell, Wie das Handy, Automatisch nach Uhrzeit (dunkel ab einstellbarer Uhrzeit, Standard 20–7 Uhr).
 - **Echtes Schwarz (AMOLED)**: Schalter, macht den Hintergrund tiefschwarz. Text darunter für den Nutzer: „Schont den Akku bei Handys mit OLED-Display, weil schwarze Bildpunkte ganz ausgeschaltet sind.“
 - **Farben vom Handy übernehmen (Material You, ab Android 12)**: Akzent und Töne aus dem Hintergrundbild des Handys. ⚠ Braucht eine native Bibliothek und damit eine neue APK – zusammen mit den anderen ⚠-Punkten in einer APK bündeln. Bis dahin nicht anzeigen.
@@ -134,7 +160,7 @@ Alle Einstellungen unter Einstellungen → **Darstellung**, sofort wirksam, mit 
 - **Start-Tab**: mit welcher Seite die App öffnet (Start, Suche, Radio, Bibliothek, Zuletzt geöffnet).
 - **Tab-Leiste**: Beschriftung ein/aus (nur Symbole).
 - **Cover-Ecken**: eckig, abgerundet (Standard), rund – gilt für Cover in Listen, Kacheln und Player (außer Stil „Schallplatte“).
-- **Schriftart**: 2–3 Schriftarten zur Auswahl (z. B. Standard, eine rundere, eine schmalere), als mitgelieferte Schriftdateien über `expo-font`.
+- **Schriftart**: mindestens 4 Schriftarten zur Auswahl (z. B. Standard, eine rundere, eine schmalere, eine kräftige), als mitgelieferte Schriftdateien über `expo-font`, mit Vorschau des Namens in der jeweiligen Schrift. Gilt für die ganze App einschließlich Player und Liedtext.
 - **Schriftgröße**: normal, groß, sehr groß (zusätzlich zur Systemeinstellung des Handys).
 - **Kompakte Listen**: kleinere Zeilen, mehr Songs auf einen Blick.
 - **Kacheln** groß/klein.
@@ -148,6 +174,14 @@ Alle Einstellungen unter Einstellungen → **Darstellung**, sofort wirksam, mit 
 **Reihenfolge**: Zuerst alles ohne ⚠ per Update ausliefern. Die ⚠-Punkte (Material You, App-Symbol, ggf. Bildauswahl) zusammen mit Chromecast (Paket C) in **einer** neuen APK bündeln.
 
 ---
+
+## Nachtrag v9.0 – Fehlerbehebungen F (zuerst)
+
+> Bitte behebe die Fehler F1 und F2 aus HomeBeat-v9.0-Plan.md (Abschnitt „Fehlerbehebungen F“), ohne Funktionierendes kaputt zu machen:
+>
+> 1. **F1 Top-Treffer**: Lokale Songs dürfen den Top-Treffer nicht übernehmen. Künstlersuche → Künstler oben, Songsuche → gesuchter Song in offizieller Fassung oben. Prüfe die vermutete Ursache (lokale Quelle antwortet zuerst, `pinnedTopId` hält ihren Treffer fest). Top-Treffer erst festhalten, wenn YouTube Music geantwortet hat oder das Zeitlimit abgelaufen ist; lokale Dateien normal einordnen und mit gleichen Songs anderer Quellen zusammenfassen (lokal abspielen). Tests wie im Plan beschrieben.
+> 2. **F2 Akzentfarbe**: `theme.ts` als Theme-Kontext mit `useTheme()` umbauen, alle Bildschirme und Bausteine darauf umstellen, keine festen Farben mehr außerhalb von `theme.ts`. Eine Farbänderung muss sofort überall wirken, ohne Neustart. Das ist gleichzeitig die Grundlage für Paket D.
+> 3. Neue Punkte in `changelog.ts` („Behoben: …“), `CLAUDE.md` ergänzen, Tests, `npx tsc --noEmit`, committen. Sag mir, ob das per `eas update` an die Tester gehen kann.
 
 ## Nachtrag v9.0 – Paket A (zum Einfügen in Claude Code)
 
@@ -182,9 +216,9 @@ Alle Einstellungen unter Einstellungen → **Darstellung**, sofort wirksam, mit 
 > Bitte setze Paket D aus dem Plan v9.0 um (Aussehen der App), ohne Funktionierendes kaputt zu machen. Die genaue Beschreibung steht im Abschnitt „Paket D – Aussehen der App“.
 >
 > 1. **Grundlage**: `theme.ts` dynamisch machen (Theme-Kontext), alle Werte in SQLite und in der Sicherung, Seite Einstellungen → Darstellung mit Live-Vorschau und „Auf Standard zurücksetzen“.
-> 2. **Farben (D1)**: 6 fertige Themen, Palette mit mindestens 24 Akzentfarben, freie Farbwahl per Farbrad und Hex mit automatischer Kontrastprüfung, Modus Dunkel/Hell/Wie das Handy/Nach Uhrzeit, Schalter „Echtes Schwarz (AMOLED)“ mit dem Hinweis „Schont den Akku bei Handys mit OLED-Display, weil schwarze Bildpunkte ganz ausgeschaltet sind.“
+> 2. **Farben (D1)**: 6 fertige Themen, Palette mit mindestens 24 Akzentfarben, eigene Farben für Akzent, Hintergrund, Karten, Schrift und Nebentext (je Palette, Farbrad, Hex, „Automatisch“), Kontrastprüfung für jede Kombination mit Warnhinweis und Vorschlag, Modus Dunkel/Hell/Wie das Handy/Nach Uhrzeit, Schalter „Echtes Schwarz (AMOLED)“ mit dem Hinweis „Schont den Akku bei Handys mit OLED-Display, weil schwarze Bildpunkte ganz ausgeschaltet sind.“
 > 3. **Hintergrundbild (D2)**: aus der Galerie wählen, Ausschnitt, Regler Unschärfe und Abdunkeln, Ort (überall/Startseite/Player), entfernen. Prüfe, ob das ohne neue native Bibliothek geht.
 > 4. **Player (D3)**: Stil Großes Cover/Rundes Cover/Schallplatte (dreht nur bei Wiedergabe), Hintergrund Einfarbig/Farbe aus Cover/Verschwommenes Cover/Eigenes Bild, Liedtext-Schriftgröße und -Ausrichtung.
-> 5. **Bedienung (D4)**: Start-Tab, Tab-Beschriftung ein/aus, Cover-Ecken, 2–3 Schriftarten, Schriftgröße, kompakte Listen, Kacheln groß/klein, Animationen reduzieren (folgt der Android-Einstellung), Startseiten-Bereiche sortieren/ausblenden.
+> 5. **Bedienung (D4)**: Start-Tab, Tab-Beschriftung ein/aus, Cover-Ecken, mindestens 4 Schriftarten (Vorschau, gilt für die ganze App), Schriftgröße, kompakte Listen, Kacheln groß/klein, Animationen reduzieren (folgt der Android-Einstellung), Startseiten-Bereiche sortieren/ausblenden.
 > 6. **Neue APK nötig (⚠)**: Material You (D1), App-Symbol wählen (D5) und ggf. Bildauswahl (D2) – zuerst alles andere per Update ausliefern, die ⚠-Punkte erst bauen, wenn ich sage, dass die nächste APK fällig ist (zusammen mit Chromecast aus Paket C). Sag mir dann, welche Schritte nötig sind.
 > 7. Neue Punkte in `changelog.ts`, `CLAUDE.md` ergänzen, Tests (Theme-Wechsel, Kontrastprüfung, Sicherung enthält Design), `npx tsc --noEmit`, committen. Sag mir, was per `eas update` gehen kann.
