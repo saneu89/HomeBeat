@@ -15,6 +15,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-geraete',
+    date: '15.12.2026',
+    title: 'HomeBeat im Auto und auf Lautsprechern',
+    items: [
+      'Neu: HomeBeat in Android Auto, Anleitung in den Einstellungen',
+      'Neu: Musik auf Chromecast-Lautsprechern und Fernsehern abspielen',
+      'Neu: Wiedergabegerät direkt im Player wählen',
+      'Neu: Beim Verbinden mit Bluetooth automatisch weiterspielen',
+      'Besser: Nächste Songs laden auch bei ausgeschaltetem Bildschirm zuverlässiger',
+    ],
+  },
+  {
     id: '2026-12-15-startseite',
     date: '15.12.2026',
     title: 'Neue Startseite und Liedtexte',

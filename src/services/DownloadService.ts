@@ -69,7 +69,7 @@ let infos = new Map<string, DownloadInfo>();
 let block: DownloadBlock = null;
 let network: NetworkState | null = null;
 let version = 0;
-let started = false;
+let started: Promise<void> | undefined;
 const tasks = new Map<string, { ctrl: AbortController; finished: Promise<void> }>();
 const limiter = createRateLimiter();
 
@@ -252,23 +252,23 @@ async function syncWanted(): Promise<void> {
   pump();
 }
 
+async function startUp(): Promise<void> {
+  settings = await loadDownloadSettings();
+  network = await getNetworkStateAsync().catch(() => null);
+  addNetworkStateListener((state) => {
+    network = state;
+    pump();
+  });
+  playbackSettings.subscribe(pump);
+  onFavoritesChanged(() => {
+    if (settings.favorites) syncWanted().catch(() => undefined);
+  });
+  await syncWanted();
+}
+
 export const DownloadService = {
   /** Beim App-Start: Einstellungen und Warteschlange laden, Netz beobachten, unterbrochene Downloads fortsetzen. */
-  async init(): Promise<void> {
-    if (started) return;
-    started = true;
-    settings = await loadDownloadSettings();
-    network = await getNetworkStateAsync().catch(() => null);
-    addNetworkStateListener((state) => {
-      network = state;
-      pump();
-    });
-    playbackSettings.subscribe(pump);
-    onFavoritesChanged(() => {
-      if (settings.favorites) syncWanted().catch(() => undefined);
-    });
-    await syncWanted();
-  },
+  init: (): Promise<void> => (started ??= startUp()),
 
   async add(items: UnifiedItem[]): Promise<void> {
     const songs = items.filter((i) => !i.isLive && i.source !== 'local' && i.type !== 'station');

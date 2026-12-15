@@ -50,6 +50,12 @@ const PERMISSION =
 
 /** null = noch nie gelesen oder keine Berechtigung. */
 let tracks: LocalTrack[] | null = null;
+/** Wie `useLocalMusic` außerhalb der Oberfläche; liest die Dateien, falls noch nicht geschehen. */
+export async function getLocalMusic(): Promise<LocalTrack[]> {
+  if (!all) await scanLocalMusic();
+  return (await scan) ?? [];
+}
+
 /** Alle gelesenen Dateien, auch zu kurze und ausgeschlossene. */
 let all: LocalTrack[] | null = null;
 let scan: Promise<LocalTrack[] | null> = Promise.resolve(null);

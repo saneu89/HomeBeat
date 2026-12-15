@@ -9,6 +9,7 @@ import { currentEntry, usePlayerState } from '@/services/playerStore';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 
+import { DeviceButton } from './DeviceButton';
 import { HeartButton, PlayPauseButton } from './PlayerButtons';
 
 const openPlayer = () => router.push('/player');
@@ -61,6 +62,7 @@ export function MiniPlayer() {
         </View>
       </Pressable>
       <View style={styles.controls}>
+        <DeviceButton size={21} />
         <HeartButton item={item} size={19} />
         <PlayPauseButton size={sizes.playButton} />
       </View>

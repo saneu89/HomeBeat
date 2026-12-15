@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.homebeat.devices'
+version = '1.0.0'
+
+android {
+  namespace "app.homebeat.devices"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Nur für HeadlessJsTaskContext; Version kommt vom React-Native-Plugin.
+  implementation 'com.facebook.react:react-android'
+  // Gleiche Fassungen wie androidx.media3:media3-cast 1.11.0 (über @rntp/player).
+  implementation 'androidx.mediarouter:mediarouter:1.8.1'
+  implementation 'com.google.android.gms:play-services-cast-framework:22.3.1'
+}

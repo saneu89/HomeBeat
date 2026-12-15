@@ -1,6 +1,7 @@
 import TrackPlayer from '@rntp/player';
 
 import { AudioPlayerService } from './AudioPlayerService';
+import { AutoService } from './AutoService';
 
 /**
  * Wiedergabe-Sitzung von @rntp/player: läuft einmal beim Start, vor dem Router.
@@ -11,4 +12,5 @@ import { AudioPlayerService } from './AudioPlayerService';
  */
 TrackPlayer.registerPlaybackSession(() => {
   AudioPlayerService.setup();
+  AutoService.setup();
 });

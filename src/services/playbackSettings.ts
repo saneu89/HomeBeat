@@ -26,6 +26,8 @@ export interface PlaybackSettings {
   autoplay: boolean;
   /** Große Fläche im Vollbild-Player (Einstellungen → Darstellung). */
   playerView: 'cover' | 'lyrics';
+  /** Beim Verbinden mit einem Bluetooth-Gerät weiterspielen, solange HomeBeat noch läuft. */
+  bluetoothResume: boolean;
 }
 
 const KEY = 'playback';
@@ -40,6 +42,7 @@ const DEFAULTS: PlaybackSettings = {
   cacheMB: 512,
   autoplay: true,
   playerView: 'cover',
+  bluetoothResume: false,
 };
 
 export const OFFLINE_MESSAGE = 'Der Offline-Modus ist an.';

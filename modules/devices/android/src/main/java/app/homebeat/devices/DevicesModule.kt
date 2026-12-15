@@ -1,0 +1,123 @@
+package app.homebeat.devices
+
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import androidx.mediarouter.app.SystemOutputSwitcherDialogController
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+/** BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED, gibt es erst ab Android 13. */
+private const val LE_AUDIO_CHANGED = "android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED"
+/** Bis der Ton wirklich auf dem Gerät liegt; vorher spielte kurz der Handy-Lautsprecher. */
+private const val BLUETOOTH_SETTLE_MS = 1500L
+private const val WORK_TIMEOUT_MS = 120_000L
+
+class DevicesModule : Module() {
+  private val handler = Handler(Looper.getMainLooper())
+  private var cast: CastDevices? = null
+  private val wakeLock by lazy {
+    (requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homebeat:work")
+      .apply { setReferenceCounted(false) }
+  }
+
+  private val bluetooth = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) return
+      handler.removeCallbacks(announceBluetooth)
+      handler.postDelayed(announceBluetooth, BLUETOOTH_SETTLE_MS)
+    }
+  }
+  private val announceBluetooth = Runnable { sendEvent("onBluetoothConnected", emptyMap<String, Any?>()) }
+
+  private fun requireContext(): Context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("Devices")
+
+    Events("onCastChange", "onBluetoothConnected")
+
+    // Ohne sichtbare App hält React Native alle Timer an, außer es läuft ein Headless-Task. `HomeBeatWork` (background.ts)
+    // endet, sobald die Arbeit mit dieser Nummer fertig ist.
+    AsyncFunction("beginWork") { id: Int ->
+      val context = requireContext() as? ReactContext ?: return@AsyncFunction
+      wakeLock.acquire(WORK_TIMEOUT_MS)
+      val data = Arguments.createMap().apply { putInt("id", id) }
+      HeadlessJsTaskContext.getInstance(context).startTask(HeadlessJsTaskConfig("HomeBeatWork", data, WORK_TIMEOUT_MS, true))
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("endAllWork") {
+      if (wakeLock.isHeld) wakeLock.release()
+    }.runOnQueue(Queues.MAIN)
+
+    // Auswahl der Tonausgabe von Android (Handy, Kopfhörer, Bluetooth); false = gibt es auf diesem Handy nicht.
+    AsyncFunction("showOutputSwitcher") {
+      SystemOutputSwitcherDialogController.showDialog(appContext.currentActivity ?: requireContext())
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("searchCast") { on: Boolean ->
+      cast?.search(on)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("connectCast") { id: String ->
+      cast?.connect(id) ?: false
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("disconnectCast") {
+      cast?.disconnect()
+    }.runOnQueue(Queues.MAIN)
+
+    OnStartObserving("onCastChange") {
+      handler.post {
+        if (cast == null) cast = CastDevices(requireContext()) { sendEvent("onCastChange", it) }.also { it.start() }
+      }
+    }
+
+    OnStopObserving("onCastChange") {
+      handler.post(::stopCast)
+    }
+
+    OnStartObserving("onBluetoothConnected") {
+      val filter = IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED).apply { addAction(LE_AUDIO_CHANGED) }
+      // Meldungen des Systems; ab Android 12 kommen sie nur mit der Berechtigung „Geräte in der Nähe“ an.
+      ContextCompat.registerReceiver(requireContext(), bluetooth, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    OnStopObserving("onBluetoothConnected") {
+      stopBluetooth()
+    }
+
+    OnDestroy {
+      handler.post(::stopCast)
+      stopBluetooth()
+    }
+  }
+
+  private fun stopCast() {
+    cast?.stop()
+    cast = null
+  }
+
+  private fun stopBluetooth() {
+    handler.removeCallbacks(announceBluetooth)
+    try {
+      appContext.reactContext?.unregisterReceiver(bluetooth)
+    } catch (_: IllegalArgumentException) {
+      // war nicht angemeldet
+    }
+  }
+}

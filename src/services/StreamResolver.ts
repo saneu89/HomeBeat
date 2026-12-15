@@ -5,6 +5,7 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { isAttemptDisabled } from '@/config/remote';
 
+import { isCasting } from './castStore';
 import { findLocalFile } from './localMusic';
 import { bestMatch } from './matching';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
@@ -113,7 +114,8 @@ class StreamResolverImpl {
           return s;
         }, remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
-        if (!stream.isLocal) {
+        // Beim Streamen auf ein anderes Gerät nicht merken, sonst ginge danach der Stream vor die Datei auf dem Handy.
+        if (!stream.isLocal && !isCasting()) {
           this.cache.set(cacheKey, { result, until: Math.min(stream.expiresAt, Date.now() + CACHE_TTL_MS) });
         }
         return result;
@@ -132,9 +134,10 @@ class StreamResolverImpl {
     failures: string[],
     options: ResolveOptions,
   ): AsyncGenerator<Candidate> {
-    // 1. Lokale Datei (funktioniert auch im Flugmodus)
-    const file = item.localFileUri ? null : await getDownloadedFile(item.id);
-    const localUri = item.localFileUri ?? file?.fileUri;
+    // 1. Lokale Datei (funktioniert auch im Flugmodus) – außer auf Lautsprecher und TV, die nicht auf das Handy zugreifen können
+    const casting = isCasting();
+    const file = item.localFileUri || casting ? null : await getDownloadedFile(item.id);
+    const localUri = casting ? undefined : (item.localFileUri ?? file?.fileUri);
     if (localUri && !exclude.has('local')) {
       yield {
         key: 'local',
@@ -154,7 +157,7 @@ class StreamResolverImpl {
         },
       };
     }
-    if (!exclude.has('local:datei')) {
+    if (!casting && !exclude.has('local:datei')) {
       const own = await findLocalFile(item);
       if (own) {
         const { uri } = own;
@@ -168,7 +171,7 @@ class StreamResolverImpl {
         };
       }
     }
-    const heard = exclude.has('local:cache') ? null : await getCachedPlay(item.id);
+    const heard = casting || exclude.has('local:cache') ? null : await getCachedPlay(item.id);
     if (heard) {
       yield {
         key: 'local:cache',

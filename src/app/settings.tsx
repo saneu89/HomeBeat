@@ -4,6 +4,8 @@ import { Text } from 'react-native';
 import { ActionRow, Group, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
 
+import Devices from '../../modules/devices/index';
+
 /** Einstellungen (Zahnrad oben rechts): Liste der Bereiche, jeder öffnet eine eigene Seite (Plan v9.0, A4). */
 export default function SettingsScreen() {
   const settingsStyles = useSettingsStyles();
@@ -22,6 +24,7 @@ export default function SettingsScreen() {
         <ActionRow icon="download-outline" label="Downloads & Speicher" href="/settings/downloads" />
         <ActionRow icon="library-outline" label="Bibliothek" desc="Importieren, sichern, wiederherstellen" href="/settings/library" />
         <ActionRow icon="phone-portrait-outline" label="Lokale Musik" href="/settings/local" />
+        {Devices ? <ActionRow icon="car-outline" label="Auto & Geräte" desc="Android Auto, Bluetooth, Lautsprecher & TV" href="/settings/devices" /> : null}
         <ActionRow icon="lock-closed-outline" label="Privatsphäre" href="/settings/privacy" />
       </Group>
       <Group>

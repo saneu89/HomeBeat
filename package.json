@@ -1,6 +1,6 @@
 {
   "name": "homebeat",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -44,7 +44,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-matching.mts && node scripts/check-search-ranking.mts && node scripts/check-remote-config.mts && node scripts/check-suggestions.mts && node scripts/check-playlists.mts && node scripts/check-radio.mts && node scripts/check-library.mts && node scripts/check-sort-name.mts && node scripts/check-discover.mts && node scripts/check-import.mts && node scripts/check-local.mts && node scripts/check-downloads.mts && node scripts/check-privacy-updates.mts && node scripts/check-theme.mts && node scripts/check-settings.mts && node scripts/check-play-cache.mts && node scripts/check-lyrics.mts && node scripts/check-home.mts",
+    "test": "node scripts/check-matching.mts && node scripts/check-search-ranking.mts && node scripts/check-remote-config.mts && node scripts/check-suggestions.mts && node scripts/check-playlists.mts && node scripts/check-radio.mts && node scripts/check-library.mts && node scripts/check-sort-name.mts && node scripts/check-discover.mts && node scripts/check-import.mts && node scripts/check-local.mts && node scripts/check-downloads.mts && node scripts/check-privacy-updates.mts && node scripts/check-theme.mts && node scripts/check-settings.mts && node scripts/check-play-cache.mts && node scripts/check-lyrics.mts && node scripts/check-home.mts && node scripts/check-devices.mts",
     "icons": "node scripts/generate-icons.mjs",
     "postinstall": "node scripts/ensure-secrets.mjs && node scripts/generate-licenses.mjs",
     "licenses": "node scripts/generate-licenses.mjs",

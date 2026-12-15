@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, PanResponder, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DeviceButton } from '@/components/player/DeviceButton';
 import { HeartButton, PlayPauseButton } from '@/components/player/PlayerButtons';
 import { DownloadButton } from '@/components/ui/DownloadButton';
 import { LyricsCard, LyricsModal, LyricsText, useLyrics } from '@/components/player/Lyrics';
@@ -15,6 +16,7 @@ import { Artwork } from '@/components/ui/Artwork';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { useCast } from '@/services/castStore';
 import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
 import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, SLEEP_OPTIONS, usePlayerState, type QueueEntry } from '@/services/playerStore';
@@ -37,6 +39,7 @@ export default function PlayerScreen() {
   const sleepTimer = usePlayerState((s) => s.sleepTimer);
   const speed = usePlayerState((s) => s.playbackSpeed);
 
+  const cast = useCast();
   const { autoplay, playerView } = usePlaybackSettings();
   const lyrics = useLyrics(entry?.item);
   const [lyricsOpen, setLyricsOpen] = useState(false);
@@ -84,7 +87,9 @@ export default function PlayerScreen() {
             <Ionicons name="chevron-down" size={sizes.icon} color={colors.textMuted} />
           </Pressable>
           <Text style={styles.topTitle}>Läuft gerade</Text>
-          <View style={styles.iconButtonSpacer} />
+          <View style={styles.topRight}>
+            <DeviceButton size={24} />
+          </View>
         </View>
 
         {/* Über dem Liedtext blättert die Geste im Text, statt den Player zu schließen. */}
@@ -134,7 +139,7 @@ export default function PlayerScreen() {
       <View style={styles.sourceRow}>
         {info ? <SourceBadge label={info.badge} /> : null}
         <Text style={styles.sourceText} numberOfLines={1}>
-          {qualityText}
+          {[qualityText, cast.state === 'connected' && `auf ${cast.device}`].filter(Boolean).join(' · ')}
         </Text>
       </View>
       {info?.matched ? (
@@ -301,7 +306,7 @@ const useStyles = themedStyles(({ colors }) => ({
     justifyContent: 'center',
   },
   iconButtonPressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
-  iconButtonSpacer: { width: sizes.iconButton },
+  topRight: { width: sizes.iconButton, alignItems: 'center' },
   coverWrap: {
     alignItems: 'center',
     marginTop: spacing.md,

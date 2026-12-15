@@ -1,4 +1,5 @@
 import TrackPlayer, {
+  DEFAULT_CAST_RECEIVER_APP_ID,
   Event,
   PlaybackState,
   PlayerCommand,
@@ -8,10 +9,13 @@ import TrackPlayer, {
 import { getCachedPlay } from '@/database/playCacheRepo';
 import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
 import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/trackRepo';
+import Devices from '../../modules/devices/index';
 import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { shuffled } from '@/utils/shuffle';
 
+import { keepAwake } from './background';
+import { castStore } from './castStore';
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
 import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
@@ -45,6 +49,14 @@ const SAVE_POSITION_MS = 10_000;
 const STARTED_AFTER_SEC = 15;
 const FINISHED_BEFORE_END_SEC = 30;
 const SPEECH_TYPES: ReadonlySet<UnifiedItem['type']> = new Set(['audiobook', 'podcast_episode']);
+
+/**
+ * Im Auto angetippte Einträge (AutoService): Android Auto verlangt sofort eine Adresse, deshalb spielt der Player kurz
+ * eine stille Datei, bis der richtige Song aufgelöst ist. Ihre Ereignisse gehören nicht zur Warteschlange.
+ */
+export const CAR_PREFIX = 'car:';
+export const CAR_PLACEHOLDER = 'asset://homebeat_silence.wav';
+const isPlaceholder = () => !!TrackPlayer.getActiveMediaItem()?.mediaId?.startsWith(CAR_PREFIX);
 
 let uidCounter = 0;
 const newUid = () => `q${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
@@ -132,7 +144,7 @@ const onDevice = async (item: UnifiedItem) =>
 
 /** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache. */
 function onFinished(entry: QueueEntry) {
-  if (resolved.get(entry.uid)?.stream.isLocal === false) void PlayCache.keep(entry.item);
+  if (resolved.get(entry.uid)?.stream.isLocal === false) void keepAwake(PlayCache.keep(entry.item));
   if (SPEECH_TYPES.has(entry.item.type)) deletePosition(entry.item.id).catch(() => undefined);
 }
 
@@ -140,7 +152,7 @@ function onFinished(entry: QueueEntry) {
 function rememberPosition() {
   const s = playerStore.get();
   const entry = currentEntry(s);
-  if (!entry || !SPEECH_TYPES.has(entry.item.type) || entry.item.isLive || s.loading || s.error || privateSession.get()) return;
+  if (!entry || !SPEECH_TYPES.has(entry.item.type) || entry.item.isLive || s.loading || s.error || privateSession.get() || isPlaceholder()) return;
   const { position, duration } = TrackPlayer.getProgress();
   if (position < STARTED_AFTER_SEC || duration <= 0) return;
   const done = position > duration - FINISHED_BEFORE_END_SEC;
@@ -162,8 +174,16 @@ function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
   });
 }
 
+interface LoadOptions {
+  autoplay: boolean;
+  startAt?: number;
+  recovery?: boolean;
+}
+
 /** Lädt den aktuellen Eintrag neu in den nativen Player (optional ab einer Position). */
-async function loadCurrent(options: { autoplay: boolean; startAt?: number; recovery?: boolean }): Promise<void> {
+const loadCurrent = (options: LoadOptions) => keepAwake(load(options));
+
+async function load(options: LoadOptions): Promise<void> {
   const token = ++loadToken;
   const s = playerStore.get();
   const entry = currentEntry(s);
@@ -250,7 +270,9 @@ async function probeStream(result: ResolveResult): Promise<string> {
 }
 
 /** Löst den nächsten Titel vorab auf und hängt ihn an den nativen Player an (lückenloser Übergang). */
-async function prepareNext(token: number): Promise<void> {
+const prepareNext = (token: number) => keepAwake(prepare(token));
+
+async function prepare(token: number): Promise<void> {
   const s = playerStore.get();
   const next = s.index + 1 < s.queue.length ? s.queue[s.index + 1] : null;
   if (!next) {
@@ -333,7 +355,7 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
 /** Stream fiel während der Wiedergabe aus → nächster Weg/nächste Quelle, gleiche Stelle. */
 async function onPlaybackError(code: string, message: string) {
   const entry = currentEntry();
-  if (!entry) return;
+  if (!entry || isPlaceholder()) return;
   const a = attemptState(entry.uid);
   const failed = resolved.get(entry.uid);
   const probe = entry.item.isLive ? 'entfällt (Live)' : failed ? await probeStream(failed) : 'kein Stream bekannt';
@@ -351,6 +373,7 @@ async function onPlaybackError(code: string, message: string) {
 }
 
 function onEnded() {
+  if (isPlaceholder()) return;
   const s = playerStore.get();
   const cur = currentEntry(s);
   if (cur && !s.error) onFinished(cur);
@@ -358,6 +381,33 @@ function onEnded() {
     playerStore.set({ index: s.index + 1 });
     void loadCurrent({ autoplay: true });
   } else void extendQueue();
+}
+
+// ─── Lautsprecher & TV (Google Cast) ─────────────────
+
+/** Stand beim Beginn des Verbindens: Danach meldet der Player schon die Stelle des anderen Geräts. */
+let beforeCast: { uid: string; position: number; playing: boolean } | undefined;
+let castState = castStore.get().state;
+
+function onCastChange() {
+  const { state } = castStore.get();
+  if (state === castState) return;
+  const was = castState;
+  castState = state;
+  const s = playerStore.get();
+  const entry = currentEntry(s);
+  if (!entry) return;
+  if (state === 'connecting') {
+    beforeCast = { uid: entry.uid, position: TrackPlayer.getProgress().position, playing: TrackPlayer.isPlaying() };
+  } else if (state === 'connected') {
+    const before = beforeCast?.uid === entry.uid ? beforeCast : undefined;
+    // Dateien vom Handy kann das Gerät nicht abspielen → denselben Song aus dem Netz holen. Streams übergibt der Player selbst.
+    if (resolved.get(entry.uid)?.stream.isLocal) {
+      void loadCurrent({ autoplay: before?.playing ?? TrackPlayer.isPlaying(), recovery: true, startAt: entry.item.isLive ? undefined : before?.position });
+    } else if (!s.loading && !s.error) void prepareNext(++loadToken);
+  } else if (was === 'connected') {
+    TrackPlayer.pause(); // sonst spielte plötzlich das Handy laut weiter
+  }
 }
 
 // ─── Schlaf-Timer ────────────────────────────────────
@@ -387,7 +437,12 @@ export const AudioPlayerService = {
       contentType: 'music',
       handleAudioBecomingNoisy: true,
       audioMixing: mixWithOthers ? 'mix' : 'exclusive',
-      android: { wakeMode: 'network', taskRemovedBehavior: 'stop' },
+      android: {
+        wakeMode: 'network',
+        taskRemovedBehavior: 'stop',
+        // Beides braucht die Manifest-Einträge aus modules/devices (APK ab 0.5.0).
+        ...(Devices && { cast: DEFAULT_CAST_RECEIVER_APP_ID, autoStartJs: true }),
+      },
     });
     TrackPlayer.setCommands({
       capabilities: [PlayerCommand.PlayPause, PlayerCommand.Next, PlayerCommand.Previous, PlayerCommand.Seek, PlayerCommand.Stop],
@@ -399,20 +454,25 @@ export const AudioPlayerService = {
         cmd.performDefault();
       },
       next: (cmd) => {
+        if (isPlaceholder()) return;
         if (playerStore.get().error) return AudioPlayerService.next();
         const queue = TrackPlayer.getQueue();
         const active = TrackPlayer.getActiveMediaItemIndex() ?? 0;
         if (queue.length > active + 1) cmd.performDefault();
         else return AudioPlayerService.next();
       },
-      previous: () => AudioPlayerService.previous(),
+      previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
     TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
-    TrackPlayer.addEventListener(Event.PlaybackError, (e) => onPlaybackError(e.code, e.message));
+    TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();
     });
     TrackPlayer.addEventListener(Event.IsPlayingChanged, rememberPosition);
+    castStore.subscribe(onCastChange);
+    Devices?.addListener('onBluetoothConnected', () => {
+      if (playbackSettings.get().bluetoothResume) AudioPlayerService.resume();
+    });
     setInterval(rememberPosition, SAVE_POSITION_MS);
     let autoplay = playbackSettings.get().autoplay;
     let streaming = streamingKey();
@@ -437,6 +497,24 @@ export const AudioPlayerService = {
   },
 
   queueSession: () => session,
+
+  /** Im Auto wurde etwas angetippt: laufende Ladevorgänge verwerfen, vom Platzhalter nur den angetippten Eintrag behalten. */
+  beginCarSelection() {
+    ++loadToken;
+    ++session;
+    playerStore.set({ loading: true, error: null, errorDetails: [] });
+    const active = TrackPlayer.getActiveMediaItemIndex() ?? 0;
+    const loaded = TrackPlayer.getQueue().length;
+    if (loaded > active + 1) TrackPlayer.removeMediaItems(active + 1, loaded);
+    if (active > 0) TrackPlayer.removeMediaItems(0, active);
+  },
+
+  /** Angetipptes gibt es nicht mehr (Liste im Auto war veraltet). */
+  failCarSelection(message: string) {
+    playerStore.set({ loading: false });
+    TrackPlayer.pause();
+    TrackPlayer.updateMetadata(TrackPlayer.getActiveMediaItemIndex() ?? 0, { title: message, artist: 'HomeBeat' });
+  },
 
   /**
    * Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden.
@@ -511,6 +589,12 @@ export const AudioPlayerService = {
     attempts.delete(entry.uid);
     StreamResolver.invalidate(entry.item.id);
     await loadCurrent({ autoplay: true });
+  },
+
+  /** Weiterspielen, falls etwas geladen ist und pausiert. */
+  resume() {
+    const s = playerStore.get();
+    if (currentEntry(s) && !s.loading && !s.error && !TrackPlayer.isPlaying()) AudioPlayerService.togglePlayPause();
   },
 
   togglePlayPause() {

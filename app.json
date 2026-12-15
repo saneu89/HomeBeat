@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeat",
     "slug": "homebeat",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "homebeat",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "app.homebeat.music",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

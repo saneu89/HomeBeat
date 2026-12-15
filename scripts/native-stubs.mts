@@ -17,6 +17,8 @@ const stubs: Record<string, string> = {
   // `device.granted` = Berechtigung erteilt, `device.answer` = Antwort auf die Nachfrage.
   'react-native': js(`
     export const device = { granted: false, answer: 'granted' };
+    export const AppRegistry = { tasks: {}, registerHeadlessTask: (name, provider) => { AppRegistry.tasks[name] = provider(); } };
+    export const AppState = { addEventListener: (_, l) => { AppState.change = l; return { remove() {} }; } };
     export const Platform = { OS: 'android', Version: 34 };
     export const PermissionsAndroid = {
       PERMISSIONS: { READ_MEDIA_AUDIO: 'audio', READ_EXTERNAL_STORAGE: 'storage' },
@@ -26,16 +28,24 @@ const stubs: Record<string, string> = {
   // Musikdateien des nativen Moduls „LocalMusic“; `fail` lässt das Lesen scheitern.
   'expo': js(`
     export const music = { files: [], fail: false };
-    export const requireOptionalNativeModule = () => ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
+    /** Modul „Devices“: native.emit('onCastChange', …), native.work = angefangene Arbeiten. */
+    export const native = { on: {}, work: [], ended: 0, emit: (event, data) => native.on[event]?.(data) };
+    const devices = {
+      beginWork: async (id) => { native.work.push(id); },
+      endAllWork: async () => { native.ended++; },
+      addListener: (event, l) => { native.on[event] = l; },
+    };
+    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
   'expo-router': js('export const pushed = []; export const router = { push: (r) => pushed.push(r) };'),
   '@rntp/player': js(`
     const names = new Proxy({}, { get: (_, k) => k });
+    export const DEFAULT_CAST_RECEIVER_APP_ID = 'CC1AD845';
     export const Event = names, PlaybackState = names, PlayerCommand = names;
     export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1, position: 0, duration: 0, state: 'Ready', on: {} };
     /** Meldet ein Ereignis des Players, z. B. emit('MediaItemTransition', { item, reason: 'auto' }). */
-    export const emit = (event, data) => player.on[event]?.(data);
+    export const emit = (event, data) => (player.on[event] ?? []).map((l) => l(data));
     export default new Proxy({
       setMediaItems: (items) => { player.queue = items; player.active = 0; },
       addMediaItem: (item) => { player.queue.push(item); },
@@ -44,7 +54,13 @@ const stubs: Record<string, string> = {
       getActiveMediaItemIndex: () => player.active,
       getProgress: () => ({ position: player.position, duration: player.duration }),
       getPlaybackState: () => player.state,
-      addEventListener: (event, l) => { player.on[event] = l; },
+      addEventListener: (event, l) => { (player.on[event] ??= []).push(l); },
+      getActiveMediaItem: () => player.queue[player.active],
+      isPlaying: () => player.playing,
+      setupPlayer: (config) => { player.config = config; },
+      registerRemoteHandlers: (h) => { player.remote = h; },
+      setBrowseTree: (menu) => { player.menu = menu; },
+      updateMetadata: (i, m) => Object.assign(player.queue[i], m),
       seekTo: (s) => { player.seeks.push(s); },
       play: () => { player.playing = true; },
       pause: () => { player.playing = false; },
