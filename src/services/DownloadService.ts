@@ -7,6 +7,7 @@ import {
   getTrackItem,
   listDownloadRows,
   queueDownloads,
+  queueFavorites,
   queueKeptPlaylists,
   updateDownload,
   type DownloadRow,
@@ -17,6 +18,8 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 import { formatBytes } from '@/utils/format';
 
 import { createRateLimiter, extensionFor, fileBaseName, totalFromContentRange } from './downloadUtils';
+import { onFavoritesChanged } from './favoritesStore';
+import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { StreamResolver, StreamUnavailableError } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
 import type { StreamQuality } from './streams/types';
@@ -37,9 +40,11 @@ export interface DownloadSettings {
   /** GB, 0 = unbegrenzt */
   limitGB: 0 | 2 | 5 | 10 | 20;
   quality: Extract<StreamQuality, 'normal' | 'high' | 'best'>;
+  /** Songs unter den Favoriten automatisch offline speichern. */
+  favorites: boolean;
 }
 
-export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { wifiOnly: true, speedMBs: 0, parallel: 2, limitGB: 0, quality: 'high' };
+export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { wifiOnly: true, speedMBs: 0, parallel: 2, limitGB: 0, quality: 'high', favorites: false };
 export const DOWNLOAD_SETTINGS_KEY = 'downloads';
 
 export interface DownloadInfo {
@@ -51,7 +56,7 @@ export interface DownloadInfo {
 }
 
 /** Warum gerade nichts lädt. */
-export type DownloadBlock = 'wifi' | 'offline' | 'limit' | 'disk' | null;
+export type DownloadBlock = 'offlineMode' | 'wifi' | 'offline' | 'limit' | 'disk' | null;
 
 const MB = 1024 * 1024;
 const CHUNK = 512 * 1024;
@@ -115,6 +120,7 @@ const usedBytes = () => {
 };
 
 function currentBlock(): DownloadBlock {
+  if (playbackSettings.get().offlineMode) return 'offlineMode';
   if (network?.isConnected === false || network?.type === NetworkStateType.NONE) return 'offline';
   if (settings.wifiOnly && network && network.type !== NetworkStateType.WIFI && network.type !== NetworkStateType.ETHERNET) return 'wifi';
   if (settings.limitGB && usedBytes() + CHUNK > settings.limitGB * 1024 * MB) return 'limit';
@@ -276,6 +282,7 @@ async function download(item: UnifiedItem, row: DownloadRow | undefined, signal:
     bytes_total: offset,
     bitrate_kbps: stream.bitrateKbps ?? null,
     codec: stream.codec ?? null,
+    loudness_db: stream.loudnessDb ?? null,
     artwork_uri: artworkUri ?? null,
     error: null,
   });
@@ -294,6 +301,15 @@ function deleteFiles(id: string) {
   for (const entry of folder.list()) if (entry instanceof File && entry.name.startsWith(`${base}.`)) entry.delete();
 }
 
+/** Was automatisch offline sein soll, aber noch fehlt: Playlists mit „Offline speichern“, auf Wunsch die Favoriten. */
+async function syncWanted(): Promise<void> {
+  if (!started) return;
+  await queueKeptPlaylists();
+  if (settings.favorites) await queueFavorites();
+  await reload();
+  pump();
+}
+
 export const DownloadService = {
   /** Beim App-Start: Einstellungen und Warteschlange laden, Netz beobachten, unterbrochene Downloads fortsetzen. */
   async init(): Promise<void> {
@@ -305,9 +321,11 @@ export const DownloadService = {
       network = state;
       pump();
     });
-    await queueKeptPlaylists();
-    await reload();
-    pump();
+    playbackSettings.subscribe(pump);
+    onFavoritesChanged(() => {
+      if (settings.favorites) syncWanted().catch(() => undefined);
+    });
+    await syncWanted();
   },
 
   async add(items: UnifiedItem[]): Promise<void> {
@@ -362,19 +380,22 @@ export const DownloadService = {
   },
 
   /** Nach Änderungen an Playlists: Songs der Playlists mit „Offline speichern“ nachladen. */
-  async syncPlaylists(): Promise<void> {
-    if (!started) return;
-    await queueKeptPlaylists();
-    await reload();
-    pump();
+  syncPlaylists: syncWanted,
+
+  /** Nach dem Wiederherstellen einer Sicherung. */
+  async reloadSettings(): Promise<void> {
+    settings = await loadDownloadSettings();
+    await syncWanted();
   },
 
   async setSettings(next: DownloadSettings): Promise<void> {
+    const favoritesOn = next.favorites && !settings.favorites;
     settings = next;
     await setSetting(DOWNLOAD_SETTINGS_KEY, JSON.stringify(next));
     for (const t of tasks.values()) t.ctrl.abort(); // laufende mit neuer Anzahl/Qualität neu einteilen
     emit();
-    pump();
+    if (favoritesOn) await syncWanted();
+    else pump();
   },
 
   settings: () => settings,
@@ -387,6 +408,8 @@ export const DownloadService = {
   freeBytes: () => Paths.availableDiskSpace,
   describeBlock(b: DownloadBlock): string | null {
     switch (b) {
+      case 'offlineMode':
+        return `${OFFLINE_MESSAGE} Downloads gehen weiter, sobald du ihn ausschaltest.`;
       case 'wifi':
         return 'Wartet auf WLAN („Nur über WLAN“ ist an).';
       case 'offline':

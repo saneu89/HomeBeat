@@ -1,8 +1,11 @@
 // Ersatz für expo-sqlite in Node-Selbsttests: dieselben Async-Methoden über das eingebaute node:sqlite (In-Memory).
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
+let opened: DatabaseSync | undefined;
+
 export async function openDatabaseAsync() {
   const db = new DatabaseSync(':memory:');
+  opened = db;
   const args = (p: unknown[]) => (p.length === 1 && Array.isArray(p[0]) ? p[0] : p) as SQLInputValue[];
   const api = {
     execAsync: async (sql: string) => void db.exec(sql),
@@ -30,7 +33,9 @@ export async function openDatabaseAsync() {
   return api;
 }
 
-/** Synchrone Lesezugriffe beim Start (settingsSync.ts) finden in den Tests keine Datei → Standardwerte. */
-export function openDatabaseSync(): never {
-  throw new Error('In den Selbsttests gibt es keine synchrone Datenbank.');
+/** Synchrone Lesezugriffe (settingsSync.ts) sehen dieselbe Datenbank; vor dem ersten Öffnen gibt es sie noch nicht. */
+export function openDatabaseSync() {
+  const db = opened;
+  if (!db) throw new Error('Noch keine Datenbank geöffnet.');
+  return { getFirstSync: (sql: string, ...p: SQLInputValue[]) => db.prepare(sql).get(...p) ?? null, closeSync: () => undefined };
 }

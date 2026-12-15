@@ -3,6 +3,7 @@ import { parseItemId } from '@/types/UnifiedItem';
 import { shuffled } from '@/utils/shuffle';
 
 import { AudioPlayerService } from './AudioPlayerService';
+import { allowedPages } from './playbackSettings';
 import { toast } from './toastStore';
 
 /**
@@ -11,8 +12,9 @@ import { toast } from './toastStore';
  * Wählt der Nutzer inzwischen etwas anderes, endet das Nachladen.
  */
 export async function playArtistSongs(artistId: string, shuffle: boolean): Promise<void> {
-  const pages = getProvider(parseItemId(artistId).source)?.artistSongs?.(artistId);
-  if (!pages) throw new Error('Für diese Quelle gibt es keine Songliste des Künstlers.');
+  const source = getProvider(parseItemId(artistId).source)?.artistSongs?.(artistId);
+  if (!source) throw new Error('Für diese Quelle gibt es keine Songliste des Künstlers.');
+  const pages = allowedPages(source);
   let page = await pages.next();
   while (!page.done && page.value.length === 0) page = await pages.next();
   if (page.done) throw new Error('Keine Songs gefunden.');

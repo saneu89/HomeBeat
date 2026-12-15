@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -7,11 +6,13 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { Artwork } from '@/components/ui/Artwork';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import type { ArtistDetails, ReleaseKind } from '@/providers/MusicProvider';
 import { playArtistSongs } from '@/services/artistPlayback';
+import { allowedItems } from '@/services/playbackSettings';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { openDetail } from '@/services/details';
 import { longPressMenu } from '@/services/playlistStore';
@@ -68,7 +69,8 @@ export default function ArtistScreen() {
 
 function ArtistBody({ artist }: { artist: ArtistDetails }) {
   const styles = useStyles();
-  const { item, topSongs } = artist;
+  const { item } = artist;
+  const topSongs = allowedItems(artist.topSongs);
   const params = { id: item.id, name: item.title };
   const empty = topSongs.length === 0 && artist.albums.length === 0 && artist.singles.length === 0;
 
@@ -112,7 +114,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.hero}>
-        {item.artworkUrl ? <Image source={{ uri: item.artworkUrl }} style={styles.photo} contentFit="cover" /> : null}
+        <Artwork uri={item.artworkUrl} style={styles.photo} />
         <Text style={styles.name}>{item.title}</Text>
         {empty ? null : (
           <View style={styles.playRow}>

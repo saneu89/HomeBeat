@@ -39,6 +39,16 @@ export function useIsFavorite(itemId: string | undefined): boolean | undefined {
   return useSyncExternalStore(subscribe, () => (itemId ? known.get(itemId) : undefined));
 }
 
+/** Für Dienste: meldet jede Änderung an Favoriten und Lieblingssendern, nicht das bloße Nachladen eines Herz-Symbols. */
+export function onFavoritesChanged(listener: () => void) {
+  let seen = version;
+  return subscribe(() => {
+    if (seen === version) return;
+    seen = version;
+    listener();
+  });
+}
+
 /** Zählt jede Änderung an Favoriten und Lieblingssendern – Listen laden damit neu. */
 export const useFavoritesVersion = () => useSyncExternalStore(subscribe, () => version);
 

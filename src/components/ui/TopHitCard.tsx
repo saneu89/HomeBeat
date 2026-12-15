@@ -1,10 +1,10 @@
-import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
+import { Artwork } from './Artwork';
 import { SourceBadge } from './SourceBadge';
 
 const SIZE = 84;
@@ -20,11 +20,7 @@ export function TopHitCard({ item, badge, label, onPress }: { item: UnifiedItem;
       accessibilityLabel={`Top-Treffer: ${label} ${item.title}${item.artist ? ` von ${item.artist}` : ''}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={[styles.art, artist && styles.round]}>
-        {item.artworkUrl ? (
-          <Image source={{ uri: item.artworkUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <Text style={styles.emoji}>{artist ? '🎤' : '🎵'}</Text>
-        )}
+        <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} fallback={<Text style={styles.emoji}>{artist ? '🎤' : '🎵'}</Text>} />
       </View>
       <View style={styles.texts}>
         <Text style={styles.kicker}>Top-Treffer</Text>

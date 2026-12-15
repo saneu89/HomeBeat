@@ -7,6 +7,7 @@ import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
 
 import { searchLocalMusic } from './localMusic';
 import { normalizeQuery, normalizeText, primaryArtist } from './matching';
+import { allowedItems, playbackSettings } from './playbackSettings';
 import { buildSuggestions, type Suggestion } from './suggestions';
 
 /**
@@ -34,7 +35,9 @@ const settle = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
 export async function getSuggestions(query: string, signal: AbortSignal): Promise<Suggestion[]> {
   const key = normalizeQuery(query);
-  const cached = cache.get(key);
+  const { hideExplicit, offlineMode } = playbackSettings.get();
+  const cacheKey = `${key}|${hideExplicit}|${offlineMode}`;
+  const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
 
   const longestWord = key.split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? key;
@@ -46,10 +49,10 @@ export async function getSuggestions(query: string, signal: AbortSignal): Promis
   ]);
   signal.throwIfAborted();
   const result = buildSuggestions(key, {
-    items: [...libraryArtists([...library, ...local]), ...library, ...local, ...(yt?.items ?? []), ...deezer],
+    items: [...libraryArtists([...library, ...local]), ...library, ...local, ...allowedItems([...(yt?.items ?? []), ...deezer])],
     texts: yt?.texts ?? [],
   });
-  cache.set(key, { at: Date.now(), result });
+  cache.set(cacheKey, { at: Date.now(), result });
   return result;
 }
 

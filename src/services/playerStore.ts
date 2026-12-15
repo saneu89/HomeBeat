@@ -22,6 +22,14 @@ export interface NowPlayingInfo {
 
 export type SleepTimerChoice = 'off' | 15 | 30 | 60 | 'endOfTrack';
 
+export const SLEEP_OPTIONS: { value: SleepTimerChoice; label: string }[] = [
+  { value: 'off', label: 'Aus' },
+  { value: 15, label: '15 Min' },
+  { value: 30, label: '30 Min' },
+  { value: 60, label: '60 Min' },
+  { value: 'endOfTrack', label: 'Titelende' },
+];
+
 export interface PlayerState {
   queue: QueueEntry[];
   index: number;

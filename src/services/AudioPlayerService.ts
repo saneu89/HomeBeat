@@ -15,7 +15,8 @@ import { StreamResolver, StreamUnavailableError, type ResolveResult } from './St
 import { fetchWithTimeout } from './streams/fetchUtils';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError } from './errorLog';
-import { loadPlaybackSettings } from './playbackSettings';
+import { findLocalFile } from './localMusic';
+import { playbackSettings, volumeFor } from './playbackSettings';
 import { privateSession } from './privacy';
 import { toast } from './toastStore';
 
@@ -82,7 +83,8 @@ function toMediaItem(entry: QueueEntry, result: ResolveResult): MediaItem {
     title: item.title,
     artist: item.artist,
     albumTitle: item.album,
-    artworkUrl: DownloadService.artworkFor(item.id) ?? item.artworkUrl,
+    // Im Offline-Modus soll auch die Benachrichtigung kein Cover aus dem Netz holen.
+    artworkUrl: DownloadService.artworkFor(item.id) ?? (playbackSettings.get().offlineMode && item.artworkUrl?.startsWith('http') ? undefined : item.artworkUrl),
     duration: item.durationSec,
     isLive: item.isLive,
     mimeType: result.stream.mimeType,
@@ -107,6 +109,17 @@ async function resolveEntry(entry: QueueEntry, token: number): Promise<ResolveRe
   resolved.set(entry.uid, result);
   return result;
 }
+
+/** „Lautstärke angleichen“ für den laufenden Song. */
+function applyVolume() {
+  const entry = currentEntry();
+  const loudnessDb = entry ? resolved.get(entry.uid)?.stream.loudnessDb : undefined;
+  TrackPlayer.setVolume(volumeFor(loudnessDb, playbackSettings.get().loudness));
+}
+
+/** Im Offline-Modus abspielbar: Download oder Datei auf dem Handy. */
+const onDevice = async (item: UnifiedItem) =>
+  !!item.localFileUri || DownloadService.infoFor(item.id)?.status === 'done' || !!(await findLocalFile(item));
 
 function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
   playerStore.set({
@@ -138,6 +151,7 @@ async function loadCurrent(options: { autoplay: boolean; startAt?: number; recov
   try {
     const result = await resolveEntry(entry, token);
     if (!result) return;
+    applyVolume();
     TrackPlayer.setMediaItems([toMediaItem(entry, result)]);
     if (options.startAt && options.startAt > 1) TrackPlayer.seekTo(options.startAt);
     if (options.autoplay) TrackPlayer.play();
@@ -151,7 +165,11 @@ async function loadCurrent(options: { autoplay: boolean; startAt?: number; recov
     if (token !== loadToken) return;
     failStop(
       entry,
-      e instanceof StreamUnavailableError ? `„${entry.item.title}“ konnte über keine Quelle geladen werden.` : errorText(e),
+      !(e instanceof StreamUnavailableError)
+        ? errorText(e)
+        : playbackSettings.get().offlineMode
+          ? `„${entry.item.title}“ ist nicht auf dem Handy gespeichert, und der Offline-Modus ist an.`
+          : `„${entry.item.title}“ konnte über keine Quelle geladen werden.`,
     );
   }
 }
@@ -232,6 +250,7 @@ function onTransition(mediaId: string | undefined) {
   const entry = s.queue[idx];
   const result = resolved.get(entry.uid);
   if (result) publishNowPlaying(entry, result);
+  applyVolume();
   recordPlay(entry.item).catch(() => undefined);
 
   // Bereits gespielte Titel aus dem nativen Player entfernen (Fenster: aktuell + nächster)
@@ -277,6 +296,11 @@ function applySleepTimerAfterLoad() {
   }
 }
 
+const streamingKey = () => {
+  const { wifiQuality, mobileQuality, dataSaver, offlineMode } = playbackSettings.get();
+  return [wifiQuality, mobileQuality, dataSaver, offlineMode].join();
+};
+
 // ─── Öffentliche API ─────────────────────────────────
 
 export const AudioPlayerService = {
@@ -285,7 +309,7 @@ export const AudioPlayerService = {
     if (setupDone) return;
     setupDone = true;
     // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
-    const { mixWithOthers } = loadPlaybackSettings();
+    const { mixWithOthers } = playbackSettings.get();
     if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     TrackPlayer.setupPlayer({
       contentType: 'music',
@@ -316,6 +340,15 @@ export const AudioPlayerService = {
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();
     });
+    let streaming = streamingKey();
+    playbackSettings.subscribe(() => {
+      applyVolume();
+      if (streaming === streamingKey()) return;
+      streaming = streamingKey();
+      // Der nächste Titel ist schon vorgeladen → mit der neuen Qualität noch einmal holen.
+      const s = playerStore.get();
+      if (currentEntry(s) && !s.loading && !s.error) void prepareNext(++loadToken);
+    });
     TrackPlayer.addEventListener(Event.SleepTimerTriggered, () => {
       playerStore.set({ sleepTimer: 'off' });
     });
@@ -326,15 +359,21 @@ export const AudioPlayerService = {
   /** Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden. */
   async playItems(items: UnifiedItem[], start = 0, startAt?: number): Promise<void> {
     const startItem = items[start];
-    const playable = items.filter(
+    let playable = items.filter(
       (i) =>
         (i.type === 'track' || i.type === 'station' || i.type === 'audiobook' || i.type === 'podcast_episode' || i.type === 'mix') &&
         // Importierte Songs ohne Quelle nur, wenn sie selbst angetippt werden: Sonst hielte die Wiedergabe bei jedem an.
         (!i.unresolved || i === startItem),
     );
     if (playable.length === 0) return;
+    const mine = ++session;
+    if (playbackSettings.get().offlineMode) {
+      // Sonst hielte die Wiedergabe beim ersten nicht gespeicherten Song an; der angetippte bleibt und meldet es.
+      const available = await Promise.all(playable.map((i) => i === startItem || onDevice(i)));
+      if (mine !== session) return;
+      playable = playable.filter((_, n) => available[n]);
+    }
     const startIdx = Math.max(0, playable.findIndex((i) => i === startItem));
-    session++;
     attempts.clear();
     resolved.clear();
     playerStore.set({ queue: playable.map((item) => ({ uid: newUid(), item })), index: startIdx });

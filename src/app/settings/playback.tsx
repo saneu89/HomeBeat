@@ -1,44 +1,82 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
 
-import { Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
-import { loadPlaybackSettings, savePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
+import { ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
+import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { playbackSettings, usePlaybackSettings, type LoudnessLevel, type PlaybackSettings } from '@/services/playbackSettings';
+import { SLEEP_OPTIONS, usePlayerState } from '@/services/playerStore';
+import type { StreamQuality } from '@/services/streams/types';
 import { toast } from '@/services/toastStore';
 
 import LocalMusic from '../../../modules/local-music/index';
 
-/** Wiedergabe & Sound. Weitere Optionen (Überblenden, Equalizer …) kommen mit Phase 6 – erst, wenn sie echt wirken. */
+const QUALITIES: { label: string; value: StreamQuality }[] = [
+  { label: 'Auto', value: 'auto' },
+  { label: 'Niedrig', value: 'low' },
+  { label: 'Normal', value: 'normal' },
+  { label: 'Hoch', value: 'high' },
+  { label: 'Beste', value: 'best' },
+];
+const LOUDNESS: { label: string; value: LoudnessLevel }[] = [
+  { label: 'Aus', value: 'off' },
+  { label: 'Leise', value: 'quiet' },
+  { label: 'Normal', value: 'normal' },
+  { label: 'Laut', value: 'loud' },
+];
+
+/** Wiedergabe & Sound. Überblenden, Equalizer und Mono fehlen: Der Player kann sie nicht (CLAUDE.md, „Offene Punkte“). */
 export default function PlaybackSettingsScreen() {
-  const settingsStyles = useSettingsStyles();
-  const [settings, setSettings] = useState<PlaybackSettings>(loadPlaybackSettings);
-  const [changed, setChanged] = useState(false);
+  const settings = usePlaybackSettings();
+  const sleepTimer = usePlayerState((s) => s.sleepTimer);
+  const [mixChanged, setMixChanged] = useState(false);
 
   const set = (patch: Partial<PlaybackSettings>) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    setChanged(true);
-    savePlaybackSettings(next).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+    playbackSettings.set(patch).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
   };
 
   return (
     <SettingsPage title="Wiedergabe & Sound">
-      <Group>
+      <Group title="Qualität beim Hören">
+        <ChoiceRow label="Im WLAN" options={QUALITIES} value={settings.wifiQuality} onChange={(wifiQuality) => set({ wifiQuality })} />
+        {settings.dataSaver ? (
+          <Row label="Mobilfunk" value="Niedrig" desc="Der Datensparmodus legt die Qualität fest." />
+        ) : (
+          <ChoiceRow label="Mobilfunk" options={QUALITIES} value={settings.mobileQuality} onChange={(mobileQuality) => set({ mobileQuality })} />
+        )}
+        <SwitchRow
+          label="Datensparmodus"
+          desc="Über Mobilfunk immer niedrige Qualität, dazu überall kleinere Cover."
+          value={settings.dataSaver}
+          onChange={(dataSaver) => set({ dataSaver })}
+        />
+        <Row desc="„Auto“ nimmt im WLAN die beste und über Mobilfunk normale Qualität. Gilt ab dem nächsten Song. Die tatsächliche Qualität hängt von der Quelle ab." />
+      </Group>
+      <Group title="Klang">
+        <ChoiceRow label="Lautstärke angleichen" options={LOUDNESS} value={settings.loudness} onChange={(loudness) => set({ loudness })} />
+        <Row desc="Laute Songs werden leiser gespielt, damit du nicht ständig nachregeln musst. Klappt bei Songs von YouTube Music, andere Quellen nennen ihre Lautstärke nicht." />
+      </Group>
+      <Group title="Wiedergabe">
+        <ChoiceRow label="Sleep-Timer" options={SLEEP_OPTIONS} value={sleepTimer} onChange={AudioPlayerService.setSleepTimer} />
+        <SwitchRow
+          label="Anstößige Inhalte ausblenden"
+          desc="Songs mit der Kennzeichnung „E“ fehlen in Suche, Alben und Entdecken. Deine Playlists und Favoriten bleiben vollständig. Nicht jede Quelle kennzeichnet solche Songs."
+          value={settings.hideExplicit}
+          onChange={(hideExplicit) => set({ hideExplicit })}
+        />
         {/* Ohne das Modul (ältere APK) gäbe es keine Anruf-Erkennung – dann lieber gar nicht anbieten. */}
         {LocalMusic ? (
           <SwitchRow
             label="Weiterspielen, wenn andere Apps Ton abspielen"
             desc="Zum Beispiel beim Schauen von TikTok oder Instagram. Stell dort den Ton aus, sonst laufen beide gleichzeitig. Bei Anrufen pausiert die Musik trotzdem."
             value={settings.mixWithOthers}
-            onChange={(mixWithOthers) => set({ mixWithOthers })}
+            onChange={(mixWithOthers) => {
+              setMixChanged(true);
+              set({ mixWithOthers });
+            }}
           />
         ) : (
           <Row desc="Diese App-Version kann noch nicht neben anderen Apps weiterspielen." />
         )}
-        {changed ? (
-          <Row>
-            <Text style={settingsStyles.desc}>Wirkt ab dem nächsten Start der App.</Text>
-          </Row>
-        ) : null}
+        {mixChanged ? <Row desc="Wirkt ab dem nächsten Start der App." /> : null}
       </Group>
     </SettingsPage>
   );

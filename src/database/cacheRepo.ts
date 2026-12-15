@@ -19,6 +19,12 @@ export async function writeCache(key: string, value: unknown): Promise<void> {
   );
 }
 
+/** „Cache leeren“: Entdecken-Kacheln und Senderlisten werden beim nächsten Öffnen neu geladen. */
+export async function clearContentCache(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM content_cache');
+}
+
 /** Alte Einträge mit diesem Schlüsselanfang löschen. */
 export async function pruneCache(prefix: string, olderThan: number): Promise<void> {
   const db = await getDb();

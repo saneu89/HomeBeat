@@ -90,7 +90,7 @@ export default function LocalMusicScreen() {
             </View>
           }
           ListEmptyComponent={
-            <StateView kind="empty" icon="📱" title="Keine Musikdateien gefunden" message="Kopiere Musik auf dein Handy, zum Beispiel in den Ordner „Music“, und tippe auf „Neu einlesen“. Dateien unter 30 Sekunden werden nicht angezeigt." />
+            <StateView kind="empty" icon="📱" title="Keine Musikdateien gefunden" message="Kopiere Musik auf dein Handy, zum Beispiel in den Ordner „Music“, und tippe auf „Neu einlesen“. Sehr kurze Dateien und ausgeblendete Ordner fehlen hier (Einstellungen → Lokale Musik)." />
           }
           renderItem={({ item }) => (
             <SongCard

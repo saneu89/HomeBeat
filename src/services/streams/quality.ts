@@ -1,6 +1,7 @@
 import { NetworkStateType, getNetworkStateAsync } from 'expo-network';
 import { Platform } from 'react-native';
 
+import { playbackSettings } from '../playbackSettings';
 import type { FormatCandidate, StreamQuality } from './types';
 
 /** Zuordnung laut Abschnitt 6: Niedrig ≈ 64, Normal ≈ 128, Hoch ≈ 160 kbps, Beste = höchste Variante. */
@@ -10,16 +11,13 @@ export const QUALITY_TARGET_KBPS: Record<Exclude<StreamQuality, 'auto' | 'best'>
   high: 160,
 };
 
-/** „Auto“ = je nach Netz: WLAN/Ethernet → Beste, Mobilfunk/unbekannt → Normal. */
-export async function resolveAutoQuality(quality: StreamQuality): Promise<Exclude<StreamQuality, 'auto'>> {
-  if (quality !== 'auto') return quality;
-  try {
-    const state = await getNetworkStateAsync();
-    if (state.type === NetworkStateType.WIFI || state.type === NetworkStateType.ETHERNET) return 'best';
-    return 'normal';
-  } catch {
-    return 'normal';
-  }
+/** Streaming-Qualität laut Einstellungen und Netz; „Auto“: WLAN/Ethernet → Beste, Mobilfunk/unbekannt → Normal. */
+export async function streamingQuality(): Promise<Exclude<StreamQuality, 'auto'>> {
+  const { wifiQuality, mobileQuality, dataSaver } = playbackSettings.get();
+  const type = await getNetworkStateAsync().then((s) => s.type, () => undefined);
+  if (type === NetworkStateType.WIFI || type === NetworkStateType.ETHERNET) return wifiQuality === 'auto' ? 'best' : wifiQuality;
+  if (dataSaver) return 'low';
+  return mobileQuality === 'auto' ? 'normal' : mobileQuality;
 }
 
 /** iOS spielt kein Opus/WebM zuverlässig → dort nur AAC/M4A/MP3 zulassen. */

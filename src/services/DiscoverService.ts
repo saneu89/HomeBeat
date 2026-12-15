@@ -5,6 +5,7 @@ import { deezerPlaylistTracks } from '@/providers/deezer';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getPersonalItems } from './personalTiles';
+import { allowedItems } from './playbackSettings';
 
 /** Inhalte der Entdecken-Kacheln: Zwischenspeicher (SQLite) → Quellen der Reihe nach → notfalls veralteter Zwischenspeicher. */
 
@@ -82,7 +83,7 @@ export function loadDiscoverTile(tile: DiscoverTile): Promise<UnifiedItem[]> {
     p = load(tile).finally(() => inFlight.delete(tile.id));
     inFlight.set(tile.id, p);
   }
-  return p;
+  return p.then(allowedItems);
 }
 
 const PERSONAL = DISCOVER.filter((s) => s.personal).flatMap((s) => s.tiles);

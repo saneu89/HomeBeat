@@ -1,5 +1,7 @@
 import { Innertube, Log, Platform, type Types } from 'youtubei.js';
 
+import { OFFLINE_MESSAGE, playbackSettings } from '@/services/playbackSettings';
+
 /**
  * youtubei.js enthält keinen JS-Interpreter. Für die Entschlüsselung der Stream-URLs
  * (Signatur + n-Parameter) muss ein Auswerter gesetzt werden – siehe
@@ -20,6 +22,7 @@ let instance: Promise<Innertube> | null = null;
 
 /** Gemeinsame, verzögert erzeugte Innertube-Sitzung. Bei Fehlschlag wird beim nächsten Aufruf neu versucht. */
 export function getInnertube(): Promise<Innertube> {
+  if (playbackSettings.get().offlineMode) return Promise.reject(new Error(OFFLINE_MESSAGE));
   if (!instance) {
     instance = Innertube.create({
       lang: 'de',

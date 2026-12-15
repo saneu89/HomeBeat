@@ -6,9 +6,10 @@ import { isAttemptDisabled } from '@/config/remote';
 
 import { findLocalFile } from './localMusic';
 import { bestMatch } from './matching';
+import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
-import { resolveAutoQuality } from './streams/quality';
+import { streamingQuality } from './streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/types';
 
 /**
@@ -24,11 +25,12 @@ import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/typ
  */
 
 export interface ResolveOptions {
-  quality?: StreamQuality;
+  /** Ohne Angabe: Streaming-Qualität aus den Einstellungen. */
+  quality?: Exclude<StreamQuality, 'auto'>;
   /** Schlüssel bereits fehlgeschlagener Wege. */
   exclude?: ReadonlySet<string>;
   signal?: AbortSignal;
-  /** Offline-Modus: nur lokale Dateien. */
+  /** Nur lokale Dateien (gilt im Offline-Modus immer). */
   offlineOnly?: boolean;
 }
 
@@ -87,11 +89,12 @@ class StreamResolverImpl {
   }
 
   async resolve(item: UnifiedItem, options: ResolveOptions = {}): Promise<ResolveResult> {
-    const quality = await resolveAutoQuality(options.quality ?? 'auto');
+    const quality = options.quality ?? (await streamingQuality());
     const exclude = options.exclude ?? new Set<string>();
     const cacheKey = `${item.id}|${quality}`;
     const cached = this.cache.get(cacheKey);
-    if (cached && cached.until > Date.now() && !exclude.has(cached.result.attemptKey)) {
+    const offline = playbackSettings.get().offlineMode;
+    if (cached && !offline && cached.until > Date.now() && !exclude.has(cached.result.attemptKey)) {
       return { ...cached.result, failures: [] }; // Fehlschläge stehen schon im Protokoll des ersten Abrufs
     }
 
@@ -144,6 +147,7 @@ class StreamResolverImpl {
             isLocal: true,
             bitrateKbps: file?.bitrateKbps ?? item.bitrateKbps,
             codec: file?.codec ?? item.codec,
+            loudnessDb: file?.loudnessDb ?? undefined,
             expiresAt: Number.MAX_SAFE_INTEGER,
           }),
         },
@@ -163,7 +167,8 @@ class StreamResolverImpl {
         };
       }
     }
-    if (options.offlineOnly) return;
+    if (playbackSettings.get().offlineMode) failures.push(OFFLINE_MESSAGE);
+    if (options.offlineOnly || playbackSettings.get().offlineMode) return;
 
     // 2. Eigene Quelle des Eintrags
     const own = getProvider(item.source);

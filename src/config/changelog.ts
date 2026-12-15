@@ -15,6 +15,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-einstellungen',
+    date: '15.12.2026',
+    title: 'Neue Einstellungen',
+    items: [
+      'Neu: Klangqualität für WLAN und Mobilfunk einzeln wählen',
+      'Neu: Datensparmodus für unterwegs',
+      'Neu: Lautstärke von Songs angleichen',
+      'Neu: Offline-Modus spielt nur Musik auf deinem Handy',
+      'Neu: Favoriten auf Wunsch automatisch offline speichern',
+      'Neu: Songs mit anstößigen Texten ausblenden',
+      'Neu: Ordner und kurze Dateien bei eigener Musik ausblenden',
+      'Neu: Zwischengespeicherte Bilder in den Einstellungen löschen',
+      'Besser: Sleep-Timer auch in den Einstellungen',
+      'Behoben: Einstellungen aus einer Sicherung gelten sofort',
+    ],
+  },
+  {
     id: '2026-12-15',
     date: '15.12.2026',
     title: 'Update vom 15. Dezember',

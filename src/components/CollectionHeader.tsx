@@ -1,8 +1,8 @@
-import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HeartButton } from '@/components/player/PlayerButtons';
+import { Artwork } from '@/components/ui/Artwork';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
@@ -30,11 +30,7 @@ export function CollectionHeader({ title, artworkUrl, fallbackIcon, subtitle, fa
     <View style={styles.container}>
       <View style={styles.top}>
         <View style={styles.cover}>
-          {artworkUrl ? (
-            <Image source={{ uri: artworkUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-          ) : (
-            <Text style={styles.emoji}>{fallbackIcon}</Text>
-          )}
+          <Artwork uri={artworkUrl} style={StyleSheet.absoluteFill} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
         </View>
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={3}>

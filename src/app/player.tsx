@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
@@ -16,18 +15,10 @@ import { SourceBadge } from '@/components/ui/SourceBadge';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
-import { currentEntry, usePlayerState, type QueueEntry, type SleepTimerChoice } from '@/services/playerStore';
+import { currentEntry, SLEEP_OPTIONS, usePlayerState, type QueueEntry } from '@/services/playerStore';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { formatDuration } from '@/utils/format';
-
-const SLEEP_OPTIONS: { value: SleepTimerChoice; label: string }[] = [
-  { value: 'off', label: 'Aus' },
-  { value: 15, label: '15 Min' },
-  { value: 30, label: '30 Min' },
-  { value: 60, label: '60 Min' },
-  { value: 'endOfTrack', label: 'Titelende' },
-];
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -235,7 +226,7 @@ function QueueRow({ entry, queueIndex }: { entry: QueueEntry; queueIndex: number
       accessibilityLabel={`${item.title} von ${item.artist} abspielen`}
       style={({ pressed }) => [styles.queueRow, pressed && styles.queueRowPressed]}>
       <View style={styles.queueCover}>
-        {item.artworkUrl ? <Image source={{ uri: item.artworkUrl }} style={styles.queueCoverImg} contentFit="cover" /> : null}
+        <Artwork uri={item.artworkUrl} style={styles.queueCoverImg} />
       </View>
       <View style={styles.queueTexts}>
         <Text style={styles.queueTitle} numberOfLines={1}>

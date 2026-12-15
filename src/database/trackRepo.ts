@@ -96,11 +96,11 @@ export async function toggleFavorite(item: UnifiedItem): Promise<boolean> {
 /** Lokale Datei eines fertigen Downloads, falls vorhanden. */
 export async function getDownloadedFile(
   trackId: string,
-): Promise<{ fileUri: string; bitrateKbps: number | null; codec: string | null } | null> {
+): Promise<{ fileUri: string; bitrateKbps: number | null; codec: string | null; loudnessDb: number | null } | null> {
   const db = await getDb();
-  const row = await db.getFirstAsync<{ file_uri: string | null; bitrate_kbps: number | null; codec: string | null }>(
-    "SELECT file_uri, bitrate_kbps, codec FROM downloads WHERE track_id = ? AND status = 'done'",
+  const row = await db.getFirstAsync<{ file_uri: string | null; bitrate_kbps: number | null; codec: string | null; loudness_db: number | null }>(
+    "SELECT file_uri, bitrate_kbps, codec, loudness_db FROM downloads WHERE track_id = ? AND status = 'done'",
     trackId,
   );
-  return row?.file_uri ? { fileUri: row.file_uri, bitrateKbps: row.bitrate_kbps, codec: row.codec } : null;
+  return row?.file_uri ? { fileUri: row.file_uri, bitrateKbps: row.bitrate_kbps, codec: row.codec, loudnessDb: row.loudness_db } : null;
 }

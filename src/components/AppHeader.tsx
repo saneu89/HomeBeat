@@ -4,35 +4,44 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { usePlaybackSettings } from '@/services/playbackSettings';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
-/** Kopfzeile: Logo + „HomeBeat“ links, Zahnrad (Einstellungen) rechts. */
+/** Kopfzeile: Logo + „HomeBeat“ links, Zahnrad (Einstellungen) rechts; darunter ein Hinweis, solange der Offline-Modus an ist. */
 export function AppHeader() {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const { offlineMode } = usePlaybackSettings();
   return (
-    <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-      <View style={styles.brand}>
-        <View style={styles.logoTile} accessibilityLabel="HomeBeat Logo">
-          <Image source={require('@/assets/images/logo-header.png')} style={styles.logo} contentFit="contain" />
+    <>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
+        <View style={styles.brand}>
+          <View style={styles.logoTile} accessibilityLabel="HomeBeat Logo">
+            <Image source={require('@/assets/images/logo-header.png')} style={styles.logo} contentFit="contain" />
+          </View>
+          <Text style={styles.title}>
+            Home<Text style={styles.titleAccent}>Beat</Text>
+          </Text>
         </View>
-        <Text style={styles.title}>
-          Home<Text style={styles.titleAccent}>Beat</Text>
-        </Text>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          accessibilityRole="button"
+          accessibilityLabel="Einstellungen öffnen"
+          hitSlop={8}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}>
+          {({ pressed }) => (
+            <Ionicons name="settings-outline" size={sizes.icon} color={pressed ? colors.accentTextSoft : colors.textMuted} />
+          )}
+        </Pressable>
       </View>
-      <Pressable
-        onPress={() => router.push('/settings')}
-        accessibilityRole="button"
-        accessibilityLabel="Einstellungen öffnen"
-        hitSlop={8}
-        style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}>
-        {({ pressed }) => (
-          <Ionicons name="settings-outline" size={sizes.icon} color={pressed ? colors.accentTextSoft : colors.textMuted} />
-        )}
-      </Pressable>
-    </View>
+      {offlineMode ? (
+        <Pressable onPress={() => router.push('/settings/downloads')} accessibilityRole="button" style={styles.offline}>
+          <Text style={styles.offlineText}>Offline-Modus an: nur Musik auf diesem Handy</Text>
+        </Pressable>
+      ) : null}
+    </>
   );
 }
 
@@ -71,5 +80,7 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  offline: { backgroundColor: colors.accentSoft, paddingVertical: spacing.md, paddingHorizontal: spacing.screen },
+  offlineText: { color: colors.accentTextSoft, fontSize: fonts.size.caption, textAlign: 'center' },
   iconButtonPressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
 }));

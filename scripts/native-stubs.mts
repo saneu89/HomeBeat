@@ -33,7 +33,7 @@ const stubs: Record<string, string> = {
   '@rntp/player': js(`
     const names = new Proxy({}, { get: (_, k) => k });
     export const Event = names, PlaybackState = names, PlayerCommand = names;
-    export const player = { queue: [], active: 0, seeks: [], playing: false };
+    export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1 };
     export default new Proxy({
       setMediaItems: (items) => { player.queue = items; player.active = 0; },
       addMediaItem: (item) => { player.queue.push(item); },
@@ -44,6 +44,7 @@ const stubs: Record<string, string> = {
       seekTo: (s) => { player.seeks.push(s); },
       play: () => { player.playing = true; },
       pause: () => { player.playing = false; },
+      setVolume: (v) => { player.volume = v; },
     }, { get: (t, k) => t[k] ?? (() => undefined) });`),
 };
 

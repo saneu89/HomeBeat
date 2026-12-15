@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { highlight, type Suggestion } from '@/services/suggestions';
+import { Artwork } from '@/components/ui/Artwork';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
@@ -63,11 +63,12 @@ export function SuggestionDropdown({
             accessibilityLabel={`${item.title}, ${sub}`}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View style={[styles.iconBox, round && styles.round]}>
-              {item.artworkUrl ? (
-                <Image source={{ uri: item.artworkUrl }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.artworkUrl} />
-              ) : (
-                <Ionicons name={round ? 'person' : item.type === 'album' ? 'disc' : 'musical-note'} size={16} color={colors.textMuted} />
-              )}
+              <Artwork
+                uri={item.artworkUrl}
+                style={StyleSheet.absoluteFill}
+                recyclingKey={item.artworkUrl}
+                fallback={<Ionicons name={round ? 'person' : item.type === 'album' ? 'disc' : 'musical-note'} size={16} color={colors.textMuted} />}
+              />
             </View>
             <View style={styles.texts}>
               <Highlighted text={item.title} query={query} style={styles.title} />

@@ -1,9 +1,12 @@
-/** fetch mit Zeitlimit; ein äußeres AbortSignal bricht ebenfalls ab. */
+import { OFFLINE_MESSAGE, playbackSettings } from '../playbackSettings';
+
+/** fetch mit Zeitlimit; ein äußeres AbortSignal bricht ebenfalls ab. Im Offline-Modus geht nichts ins Netz. */
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit & { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<Response> {
   const { timeoutMs = 8000, signal, ...rest } = init;
+  if (playbackSettings.get().offlineMode) throw new Error(OFFLINE_MESSAGE);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();

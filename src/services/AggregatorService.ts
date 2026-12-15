@@ -1,6 +1,9 @@
+import { searchDownloads } from '@/database/downloadRepo';
 import { isProviderActive, PROVIDERS } from '@/providers';
+import type { MusicProvider } from '@/providers/MusicProvider';
 import type { ItemType, UnifiedItem } from '@/types/UnifiedItem';
 
+import { allowedItems, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
 import { mergeDuplicates, rankResults, type RankedResults } from './searchRanking';
 
@@ -17,6 +20,13 @@ const SEARCH_TIMEOUT_MS = 10_000;
 const PER_SOURCE_LIMIT = 20;
 const MAIN_SOURCE = 'yt';
 
+type SearchSource = Pick<MusicProvider, 'id' | 'name' | 'supportedTypes' | 'search'>;
+const DOWNLOADS: SearchSource = { id: 'local', name: 'Offline-Downloads', supportedTypes: ['track', 'mix', 'podcast_episode'], search: searchDownloads };
+
+/** Im Offline-Modus nur, was auf dem Handy liegt. */
+const sources = (): SearchSource[] =>
+  playbackSettings.get().offlineMode ? [DOWNLOADS, ...PROVIDERS.filter((p) => p.id === 'local' && p.isAvailable())] : PROVIDERS.filter(isProviderActive);
+
 export interface AggregateState {
   ranked: RankedResults;
   /** Quellen, die noch nicht geantwortet haben. */
@@ -30,7 +40,7 @@ export async function searchAll(
   options: { types?: ItemType[]; signal: AbortSignal; onUpdate: (state: AggregateState) => void },
 ): Promise<AggregateState> {
   const { types, signal, onUpdate } = options;
-  const providers = PROVIDERS.filter((p) => isProviderActive(p) && (!types || p.supportedTypes.some((t) => types.includes(t))));
+  const providers = sources().filter((p) => (!types || p.supportedTypes.some((t) => types.includes(t))));
   // In Quellen-Reihenfolge zusammensetzen, nicht in Antwort-Reihenfolge – sonst springt die Liste je nach Netz.
   const results: UnifiedItem[][] = providers.map(() => []);
   const errors: string[] = [];
@@ -39,7 +49,7 @@ export async function searchAll(
   let state: AggregateState = { ranked: { intent: 'song', items: [] }, pending, errors };
 
   const update = () => {
-    const items = results.flat().filter((i) => !types || types.includes(i.type));
+    const items = allowedItems(results.flat()).filter((i) => !types || types.includes(i.type));
     const shown = state.ranked.topHit;
     // Eine Datei vom Handy wird nie festgehalten: Eine spätere Quelle kann den gesuchten Song oder Künstler noch liefern.
     const ranked = mergeDuplicates(rankResults(query, items, { pinnedTopId: shown?.source === 'local' ? undefined : shown?.id }));

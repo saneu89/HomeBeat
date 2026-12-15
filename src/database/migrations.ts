@@ -122,6 +122,10 @@ export const MIGRATIONS: readonly string[] = [
     searched_at INTEGER NOT NULL
   );
   `,
+  // 6 – Lautheit laut Quelle, damit „Lautstärke angleichen“ auch bei Downloads wirkt.
+  `
+  ALTER TABLE downloads ADD COLUMN loudness_db REAL;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

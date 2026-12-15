@@ -9,6 +9,7 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getProvider } from '@/providers';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { allowedPages } from '@/services/playbackSettings';
 import { longPressMenu } from '@/services/playlistStore';
 import { fonts, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
@@ -30,7 +31,7 @@ export default function ArtistSongsScreen() {
   const createPager = useCallback(() => {
     const provider = getProvider(parseItemId(id).source);
     if (!provider?.artistSongs) throw new Error('Für diese Quelle gibt es keine Songliste des Künstlers.');
-    return provider.artistSongs(id);
+    return allowedPages(provider.artistSongs(id));
   }, [id]);
   const { items: loaded, status, error, pull, restart, loadAll } = usePagedList(createPager);
   const [order, setOrder] = useState<'source' | NameOrder>('source');

@@ -2,9 +2,12 @@ import { transaction } from '@/database/db';
 import { exportLibrary, importLibrary, type LibraryData, type RestoreCounts } from '@/database/backupRepo';
 import { SOURCE_BADGE, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 
+import { DownloadService } from './DownloadService';
 import { resetFavoritesCache } from './favoritesStore';
 import { pickFiles, saveTextFile } from './files';
 import { matchImports } from './importMatcher';
+import { scanLocalMusic } from './localMusic';
+import { playbackSettings } from './playbackSettings';
 import { playlistSheets } from './playlistStore';
 
 /**
@@ -94,6 +97,10 @@ export async function pickBackup(): Promise<Backup | null> {
 
 export async function restoreBackup(backup: Backup): Promise<RestoreCounts> {
   const counts = await transaction(() => importLibrary(backup));
+  // Auch die Einstellungen gelten sofort.
+  playbackSettings.reload();
+  await DownloadService.reloadSettings();
+  await scanLocalMusic();
   resetFavoritesCache();
   playlistSheets.changed();
   void matchImports();

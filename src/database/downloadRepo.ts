@@ -1,3 +1,4 @@
+import { foldText } from '@/services/matching';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb, transaction } from './db';
@@ -16,6 +17,7 @@ export interface DownloadRow {
   bytes_done: number;
   bitrate_kbps: number | null;
   codec: string | null;
+  loudness_db: number | null;
   error: string | null;
 }
 
@@ -29,6 +31,19 @@ export async function listDownloadItems(): Promise<UnifiedItem[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<TrackRow>('SELECT t.* FROM downloads d JOIN tracks t ON t.id = d.track_id ORDER BY d.created_at DESC');
   return rows.map(rowToItem);
+}
+
+/** Fertige Downloads, in deren Titel, Künstler oder Album jedes Suchwort vorkommt (Suche im Offline-Modus). */
+export async function searchDownloads(query: string): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow>(
+    "SELECT t.* FROM downloads d JOIN tracks t ON t.id = d.track_id WHERE d.status = 'done' ORDER BY d.created_at DESC",
+  );
+  const words = foldText(query).split(' ');
+  return rows.map(rowToItem).filter((i) => {
+    const text = foldText(`${i.title} ${i.artist} ${i.album ?? ''}`);
+    return words.every((w) => text.includes(w));
+  });
 }
 
 export async function getTrackItem(id: string): Promise<UnifiedItem | null> {
@@ -64,7 +79,20 @@ export async function queueKeptPlaylists(): Promise<void> {
     `INSERT OR IGNORE INTO downloads (track_id, status, created_at, updated_at)
      SELECT pi.track_id, 'queued', ? + MIN(pi.position), ? FROM playlist_items pi
      JOIN playlists p ON p.id = pi.playlist_id JOIN tracks t ON t.id = pi.track_id
-     WHERE p.keep_offline = 1 AND t.is_live = 0 GROUP BY pi.track_id`,
+     WHERE p.keep_offline = 1 AND t.is_live = 0 AND t.source != 'local' GROUP BY pi.track_id`,
+    now,
+    now,
+  );
+}
+
+/** „Favoriten automatisch offline speichern“: alle Songs unter den Favoriten einreihen, die noch fehlen. */
+export async function queueFavorites(): Promise<void> {
+  const db = await getDb();
+  const now = Date.now();
+  await db.runAsync(
+    `INSERT OR IGNORE INTO downloads (track_id, status, created_at, updated_at)
+     SELECT f.track_id, 'queued', ?, ? FROM favorites f JOIN tracks t ON t.id = f.track_id
+     WHERE t.type IN ('track', 'mix', 'podcast_episode') AND t.is_live = 0 AND t.source != 'local' AND t.unresolved = 0`,
     now,
     now,
   );
