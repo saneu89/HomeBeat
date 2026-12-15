@@ -27,6 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Neu: Farben vom Handy übernehmen',
       'Neu: App-Symbol in Dunkel oder Bunt',
       'Neu: Diagnose-Bericht mit einem Tipp kopieren',
+      'Neu: Freie Musik von Jamendo in der Suche',
       'Besser: Verständliche Meldungen, zum Beispiel ohne Internet',
       'Besser: Schneller bei sehr großer Musiksammlung',
     ],
