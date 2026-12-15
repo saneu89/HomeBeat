@@ -46,8 +46,10 @@ export async function clearRecentSearches(): Promise<void> {
   await db.runAsync('DELETE FROM recent_searches');
 }
 
-/** „Verlauf löschen“: gehörte und übersprungene Songs – Grundlage von „Für dich“ und „Zuletzt gehört“. */
+/** „Verlauf löschen“: gehörte und übersprungene Songs, „Kürzlich gehört“ und „Weiterhören“. */
 export async function clearHistory(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM history');
+  await db.runAsync('DELETE FROM play_contexts');
+  await db.runAsync('DELETE FROM play_positions');
 }

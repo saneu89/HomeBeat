@@ -1,5 +1,6 @@
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
+import { addFollowedArtist, artistItem, listFollowedArtists } from './artistRepo';
 import { getDb } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
 import { appendToPlaylist } from './playlistRepo';
@@ -12,6 +13,8 @@ export interface LibraryData {
   playlists: { name: string; icon: string; createdAt: number; songs: string[] }[];
   favorites: { id: string; addedAt: number }[];
   stations: { id: string; addedAt: number; streamUrl?: string }[];
+  /** Lieblingskünstler; fehlt in Sicherungen vor Paket B. */
+  artists: { id: string; name: string; artworkUrl?: string; addedAt: number }[];
   settings: Record<string, string>;
 }
 
@@ -20,10 +23,11 @@ export interface RestoreCounts {
   songs: number;
   favorites: number;
   stations: number;
+  artists: number;
 }
 
 /** Einstellungen des Nutzers. Zwischenspeicher wie die Fern-Konfiguration gehören nicht in die Sicherung. */
-const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'localMusic'];
+const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'localMusic', 'home'];
 
 export async function exportLibrary(): Promise<LibraryData> {
   const db = await getDb();
@@ -51,6 +55,7 @@ export async function exportLibrary(): Promise<LibraryData> {
       songs: entries.filter((e) => e.playlist_id === p.id).map((e) => e.track_id),
     })),
     favorites,
+    artists: (await listFollowedArtists()).map(({ item, addedAt }) => ({ id: item.id, name: item.title, artworkUrl: item.artworkUrl, addedAt })),
     stations: stations.map((s) => ({ ...s, streamUrl: s.streamUrl ?? undefined })),
     settings,
   };
@@ -63,7 +68,7 @@ export async function exportLibrary(): Promise<LibraryData> {
  */
 export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
   const db = await getDb();
-  const counts: RestoreCounts = { playlists: 0, songs: 0, favorites: 0, stations: 0 };
+  const counts: RestoreCounts = { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0 };
   const items = new Map(data.items.map((i) => [i.id, i]));
   for (const p of data.playlists) {
     const same = await db.getFirstAsync<{ id: number }>('SELECT id FROM playlists WHERE name = ? AND created_at = ?', p.name, p.createdAt);
@@ -90,6 +95,7 @@ export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
       )
     ).changes;
   }
+  for (const a of data.artists) if (await addFollowedArtist(artistItem(a.id, a.name, a.artworkUrl), a.addedAt)) counts.artists++;
   for (const key of SETTINGS) if (data.settings[key] !== undefined) await setSetting(key, data.settings[key]);
   return counts;
 }

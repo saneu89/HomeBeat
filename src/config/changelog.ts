@@ -15,6 +15,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-startseite',
+    date: '15.12.2026',
+    title: 'Neue Startseite und Liedtexte',
+    items: [
+      'Neu: Startseite mit deiner Musik und passenden Empfehlungen',
+      'Neu: Künstlern folgen und ihre neuen Alben sehen',
+      'Neu: Bald erscheinende Alben mit Datum',
+      'Neu: Liedtexte laufen im Player mit',
+      'Neu: Nach dem letzten Song geht es mit ähnlichen weiter',
+      'Neu: Hörbücher und Podcasts an derselben Stelle weiterhören',
+      'Neu: Fertige Mixe nach Genre und Lieblingskünstlern',
+      'Neu: Lieblingskünstler aus Spotify übernehmen',
+      'Neu: Empfehlungen in den Einstellungen zurücksetzen',
+    ],
+  },
+  {
     id: '2026-12-15-einstellungen',
     date: '15.12.2026',
     title: 'Neue Einstellungen',

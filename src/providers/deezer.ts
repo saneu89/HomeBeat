@@ -1,3 +1,4 @@
+import { createRateLimiter } from '@/services/downloadUtils';
 import { normalizeText } from '@/services/matching';
 import { fetchJson } from '@/services/streams/fetchUtils';
 import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
@@ -10,7 +11,7 @@ import { makeItemId, type UnifiedItem } from '@/types/UnifiedItem';
 const API = 'https://api.deezer.com';
 
 interface DzArtist { id: number; name: string; picture_medium?: string; picture_xl?: string }
-interface DzAlbum { id: number; title: string; cover_medium?: string; cover_xl?: string; artist?: { name: string }; release_date?: string }
+interface DzAlbum { id: number; title: string; cover_medium?: string; cover_xl?: string; artist?: { name: string }; release_date?: string; record_type?: string; genre_id?: number }
 interface DzTrack { id: number; title: string; duration?: number; explicit_lyrics?: boolean; isrc?: string; artist?: { name: string }; album?: DzAlbum }
 
 const base = { source: 'deezer' as const, isLive: false, isExplicit: false };
@@ -37,7 +38,11 @@ const mapAlbum = (a: DzAlbum, artist: string): UnifiedItem => ({
   artworkUrl: a.cover_xl ?? a.cover_medium,
 });
 
+/** Deezer erlaubt 50 Abfragen in 5 s; die Startseite braucht auf einmal mehr. */
+const limiter = createRateLimiter();
+
 async function list<T>(path: string): Promise<T[]> {
+  await limiter(1, 9);
   // Fehler meldet Deezer mit HTTP 200 und einem error-Objekt.
   const res = await fetchJson<{ data?: T[]; error?: { message?: string } }>(`${API}/${path}`);
   if (res.error) throw new Error(`Deezer: ${res.error.message ?? 'unbekannter Fehler'}`);
@@ -52,14 +57,48 @@ export async function deezerAlbumTracks(album: UnifiedItem): Promise<UnifiedItem
   return (await list<DzTrack>(`album/${id}/tracks?limit=500`)).map((t) => ({ ...mapTrack(t), album: album.title, artworkUrl: album.artworkUrl }));
 }
 
-/** Alben und Singles eines Künstlers mit genauem Erscheinungstag (JJJJ-MM-TT); leer, wenn kein Künstler genau so heißt. */
-export async function deezerReleases(artist: string): Promise<{ item: UnifiedItem; date: string }[]> {
-  const hit = (await list<DzArtist>(`search/artist?q=${encodeURIComponent(artist)}&limit=5`)).find((a) => normalizeText(a.name) === normalizeText(artist));
-  if (!hit) return [];
-  return (await list<DzAlbum>(`artist/${hit.id}/albums?limit=500`))
-    .filter((a) => a.release_date)
-    .map((a) => ({ item: { ...mapAlbum(a, hit.name), year: Number(a.release_date!.slice(0, 4)) || undefined }, date: a.release_date! }));
+export interface DeezerArtist {
+  id: number;
+  name: string;
+  artworkUrl?: string;
 }
+const mapArtist = (a: DzArtist): DeezerArtist => ({ id: a.id, name: a.name, artworkUrl: a.picture_xl ?? a.picture_medium });
+
+/** Künstler mit genau diesem Namen. */
+export async function deezerArtist(name: string): Promise<DeezerArtist | undefined> {
+  const hit = (await list<DzArtist>(`search/artist?q=${encodeURIComponent(name)}&limit=5`)).find((a) => normalizeText(a.name) === normalizeText(name));
+  return hit && mapArtist(hit);
+}
+
+export const deezerRelated = async (id: number) => (await list<DzArtist>(`artist/${id}/related?limit=20`)).map(mapArtist);
+export const deezerTopTracks = async (id: number, limit: number) => (await list<DzTrack>(`artist/${id}/top?limit=${limit}`)).map(mapTrack);
+
+export interface DeezerRelease {
+  item: UnifiedItem;
+  /** Erscheinungstag, JJJJ-MM-TT. */
+  date: string;
+  kind: 'Album' | 'Single' | 'EP';
+  genreId?: number;
+}
+
+/** Alben, Singles und EPs eines Künstlers mit genauem Erscheinungstag. */
+export async function deezerReleases(artist: DeezerArtist): Promise<DeezerRelease[]> {
+  return (await list<DzAlbum>(`artist/${artist.id}/albums?limit=500`)).flatMap((a) =>
+    a.release_date
+      ? [
+          {
+            item: { ...mapAlbum(a, artist.name), year: Number(a.release_date.slice(0, 4)) || undefined },
+            date: a.release_date,
+            kind: a.record_type === 'single' ? ('Single' as const) : a.record_type === 'ep' ? ('EP' as const) : ('Album' as const),
+            genreId: a.genre_id && a.genre_id > 0 ? a.genre_id : undefined,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Namen der Genres, z. B. 132 → „Pop“. */
+export const deezerGenres = async () => new Map((await list<{ id: number; name: string }>('genre')).map((g) => [g.id, g.name]));
 
 export async function deezerSuggest(query: string, signal?: AbortSignal): Promise<UnifiedItem[]> {
   const q = encodeURIComponent(query);

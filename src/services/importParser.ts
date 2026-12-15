@@ -19,6 +19,8 @@ export interface ImportedPlaylist {
 export interface ImportResult {
   playlists: ImportedPlaylist[];
   favorites: UnifiedItem[];
+  /** Künstler, denen bei Spotify gefolgt wird. */
+  artists: UnifiedItem[];
 }
 
 /** Schutz vor Riesendateien: mehr entpackter Text passt auf schwachen Handys nicht in den Speicher. */
@@ -71,6 +73,12 @@ function parseSpotify(data: unknown, out: ImportResult): void {
     }
   }
   if (Array.isArray(data.tracks)) out.favorites.push(...unique(data.tracks.map(spotifySong)));
+  if (Array.isArray(data.artists)) {
+    const names = data.artists.map((a) => (isObject(a) ? first(a, ['name', 'artistName']) : '')).filter(Boolean);
+    out.artists.push(
+      ...unique(names.map((name) => ({ id: makeItemId('import', `artist:${foldText(name)}`), type: 'artist', title: name, artist: '', source: 'import', isLive: false, isExplicit: false }))),
+    );
+  }
 }
 
 // ─── CSV ─────────────────────────────────────────────
@@ -216,9 +224,9 @@ function parseFile(name: string, bytes: Uint8Array, out: ImportResult): void {
 
 /** Liest alle gewählten Dateien; wirft mit verständlichem Text, wenn nichts Brauchbares darin steht. */
 export function parseImportFiles(files: { name: string; bytes: Uint8Array }[]): ImportResult {
-  const out: ImportResult = { playlists: [], favorites: [] };
+  const out: ImportResult = { playlists: [], favorites: [], artists: [] };
   for (const f of files) parseFile(f.name, f.bytes, out);
-  const result = { playlists: out.playlists.filter((p) => p.songs.length > 0), favorites: unique(out.favorites) };
-  if (result.playlists.length === 0 && result.favorites.length === 0) throw new Error('In der Datei wurden keine Songs gefunden.');
+  const result = { playlists: out.playlists.filter((p) => p.songs.length > 0), favorites: unique(out.favorites), artists: unique(out.artists) };
+  if (result.playlists.length === 0 && result.favorites.length + result.artists.length === 0) throw new Error('In der Datei wurden keine Songs gefunden.');
   return result;
 }

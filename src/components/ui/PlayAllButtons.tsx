@@ -9,8 +9,8 @@ import { shuffled } from '@/utils/shuffle';
 
 import { PillButton } from './PillButton';
 
-/** „Alle abspielen“ und „Zufallswiedergabe“. `getItems` darf erst noch nachladen (z. B. alle Seiten einer Liste). */
-export function PlayAllButtons({ getItems, disabled }: { getItems: () => Promise<UnifiedItem[]>; disabled?: boolean }) {
+/** „Alle abspielen“ und „Zufallswiedergabe“. `getItems` darf erst noch nachladen (z. B. alle Seiten einer Liste); `context` = Album, Playlist … für „Kürzlich gehört“. */
+export function PlayAllButtons({ getItems, disabled, context }: { getItems: () => Promise<UnifiedItem[]>; disabled?: boolean; context?: UnifiedItem }) {
   const [busy, setBusy] = useState(false);
 
   const run = async (shuffle: boolean) => {
@@ -22,7 +22,7 @@ export function PlayAllButtons({ getItems, disabled }: { getItems: () => Promise
         toast.show('Keine Songs gefunden.');
         return;
       }
-      await AudioPlayerService.playItems(shuffle ? shuffled(items) : items);
+      await AudioPlayerService.playItems(shuffle ? shuffled(items) : items, 0, undefined, context);
     } catch (e) {
       toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
     } finally {

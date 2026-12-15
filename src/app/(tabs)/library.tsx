@@ -90,6 +90,13 @@ export default function LibraryScreen() {
             onPress={() => router.push('/favorites')}
           />
           <TrackCard
+            fallbackIcon="🎤"
+            title={`Lieblingskünstler (${counts.artists})`}
+            subtitle="Künstler, denen du folgst"
+            meta="›"
+            onPress={() => router.push('/artists')}
+          />
+          <TrackCard
             fallbackIcon="📻"
             title={`Lieblingssender (${counts.stations})`}
             subtitle="Deine gemerkten Radiosender"

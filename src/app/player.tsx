@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { FlatList, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, PanResponder, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeartButton, PlayPauseButton } from '@/components/player/PlayerButtons';
 import { DownloadButton } from '@/components/ui/DownloadButton';
+import { LyricsCard, LyricsModal, LyricsText, useLyrics } from '@/components/player/Lyrics';
 import { SeekBar } from '@/components/player/SeekBar';
 import { Chip } from '@/components/ui/Chip';
 import { PillButton } from '@/components/ui/PillButton';
@@ -14,6 +15,7 @@ import { Artwork } from '@/components/ui/Artwork';
 import { SourceBadge } from '@/components/ui/SourceBadge';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
 import { canAddToPlaylist, playlistSheets } from '@/services/playlistStore';
 import { currentEntry, SLEEP_OPTIONS, usePlayerState, type QueueEntry } from '@/services/playerStore';
 import { fonts, radius, sizes, spacing } from '@/theme/theme';
@@ -35,6 +37,11 @@ export default function PlayerScreen() {
   const sleepTimer = usePlayerState((s) => s.sleepTimer);
   const speed = usePlayerState((s) => s.playbackSpeed);
 
+  const { autoplay, playerView } = usePlaybackSettings();
+  const lyrics = useLyrics(entry?.item);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const closeLyrics = useCallback(() => setLyricsOpen(false), []);
+
   const swipeDown = useMemo(
     () =>
       PanResponder.create({
@@ -55,6 +62,7 @@ export default function PlayerScreen() {
   }
 
   const { item } = entry;
+  const lyricsBig = playerView === 'lyrics';
   const info = nowPlaying?.uid === entry.uid ? nowPlaying : null;
   const qualityText = info
     ? [info.via === 'Datei' ? 'Offline' : info.via, info.bitrateKbps ? `${info.bitrateKbps} kbps` : null, info.codec?.toUpperCase()]
@@ -65,8 +73,8 @@ export default function PlayerScreen() {
 
   const header = (
     <View>
-      <View {...swipeDown.panHandlers}>
-        <View style={styles.topBar}>
+      <View>
+        <View style={styles.topBar} {...swipeDown.panHandlers}>
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
@@ -79,17 +87,24 @@ export default function PlayerScreen() {
           <View style={styles.iconButtonSpacer} />
         </View>
 
-        <View style={styles.coverWrap}>
-          <Artwork
-            uri={item.artworkUrl}
-            style={styles.cover}
-            transition={150}
-            fallback={
-              <View style={[styles.cover, styles.coverFallback]}>
-                <Text style={styles.coverEmoji}>🎵</Text>
-              </View>
-            }
-          />
+        {/* Über dem Liedtext blättert die Geste im Text, statt den Player zu schließen. */}
+        <View style={styles.coverWrap} {...(lyrics && lyricsBig ? undefined : swipeDown.panHandlers)}>
+          {lyrics && lyricsBig ? (
+            <View style={styles.lyricsBig}>
+              <LyricsText key={item.id} lyrics={lyrics} />
+            </View>
+          ) : (
+            <Artwork
+              uri={item.artworkUrl}
+              style={styles.cover}
+              transition={150}
+              fallback={
+                <View style={[styles.cover, styles.coverFallback]}>
+                  <Text style={styles.coverEmoji}>🎵</Text>
+                </View>
+              }
+            />
+          )}
         </View>
       </View>
 
@@ -169,6 +184,9 @@ export default function PlayerScreen() {
         </Pressable>
       </View>
 
+      {lyrics && !lyricsBig ? <LyricsCard lyrics={lyrics} onOpen={() => setLyricsOpen(true)} /> : null}
+      {lyrics ? <LyricsModal key={item.id} item={item} lyrics={lyrics} visible={lyricsOpen} onClose={closeLyrics} /> : null}
+
       <Text style={styles.label}>Sleep-Timer</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         {SLEEP_OPTIONS.map((o) => (
@@ -195,6 +213,19 @@ export default function PlayerScreen() {
       <View style={styles.queueHead}>
         <SectionHeader title="Warteschlange" right={<Text style={styles.muted}>{upcoming.length} als Nächstes</Text>} />
       </View>
+      <View style={styles.autoplay}>
+        <View style={styles.queueTexts}>
+          <Text style={styles.queueTitle}>Autoplay</Text>
+          <Text style={styles.muted}>Danach mit ähnlichen Songs weiterspielen</Text>
+        </View>
+        <Switch
+          value={autoplay}
+          onValueChange={(on) => void playbackSettings.set({ autoplay: on }).catch(() => undefined)}
+          trackColor={{ true: colors.accent, false: colors.border }}
+          thumbColor={colors.text}
+          accessibilityLabel="Autoplay"
+        />
+      </View>
       {upcoming.length === 0 ? <Text style={styles.muted}>Danach ist die Warteschlange leer.</Text> : null}
     </View>
   );
@@ -207,7 +238,12 @@ export default function PlayerScreen() {
         ListHeaderComponent={header}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxxl }]}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item: q, index: i }) => <QueueRow entry={q} queueIndex={index + 1 + i} />}
+        renderItem={({ item: q, index: i }) => (
+          <>
+            {q.auto && !upcoming[i - 1]?.auto ? <Text style={styles.label}>Als Nächstes: ähnliche Songs</Text> : null}
+            <QueueRow entry={q} queueIndex={index + 1 + i} />
+          </>
+        )}
         initialNumToRender={10}
         windowSize={7}
       />
@@ -276,6 +312,8 @@ const useStyles = themedStyles(({ colors }) => ({
     shadowOffset: { width: 0, height: 10 },
   },
   cover: { width: '100%', aspectRatio: 1, borderRadius: radius.xl + 5, backgroundColor: colors.iconTile },
+  lyricsBig: { width: '100%', aspectRatio: 1, borderRadius: radius.xl + 5, backgroundColor: colors.card, overflow: 'hidden' },
+  autoplay: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginBottom: spacing.md },
   coverFallback: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
   coverEmoji: { fontSize: 72 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },

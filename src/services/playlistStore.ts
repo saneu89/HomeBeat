@@ -24,7 +24,7 @@ const subscribe = (l: () => void) => {
 };
 
 export const playlistSheets = {
-  /** Lang-Drück-Menü eines Songs. */
+  /** Lang-Drück-Menü eines Songs oder Künstlers. */
   openMenu(item: UnifiedItem) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
     sheet = { kind: 'menu', item };
@@ -57,5 +57,5 @@ export const usePlaylistsVersion = () => useSyncExternalStore(subscribe, () => v
 export const canAddToPlaylist = (item: UnifiedItem) =>
   !item.isLive && (item.type === 'track' || item.type === 'mix' || item.type === 'podcast_episode');
 
-/** Für `onLongPress` in Listen: öffnet das Menü eines Songs, sonst nichts. */
-export const longPressMenu = (item: UnifiedItem) => (canAddToPlaylist(item) ? () => playlistSheets.openMenu(item) : undefined);
+/** Für `onLongPress` in Listen: öffnet das Menü eines Songs oder Künstlers, sonst nichts. */
+export const longPressMenu = (item: UnifiedItem) => (canAddToPlaylist(item) || item.type === 'artist' ? () => playlistSheets.openMenu(item) : undefined);

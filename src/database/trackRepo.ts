@@ -1,6 +1,7 @@
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb } from './db';
+import { saveContext } from './recentRepo';
 
 /** Speichert/aktualisiert die Metadaten eines Eintrags (Voraussetzung für Favoriten, Verlauf, Playlists). */
 export async function upsertTrack(item: UnifiedItem): Promise<void> {
@@ -30,18 +31,21 @@ export async function upsertTrack(item: UnifiedItem): Promise<void> {
   );
 }
 
-/** Abspielzähler erhöhen (Verlauf mit Abspielzähler). */
-export async function recordPlay(item: UnifiedItem): Promise<void> {
+/** Abspielzähler erhöhen (Verlauf mit Abspielzähler); `context` = Album, Playlist usw., aus dem gespielt wird. */
+export async function recordPlay(item: UnifiedItem, context?: UnifiedItem): Promise<void> {
   await upsertTrack(item);
+  if (context) await saveContext(context);
   const db = await getDb();
   const now = Date.now();
   await db.runAsync(
-    `INSERT INTO history (track_id, play_count, skip_count, first_played_at, last_played_at)
-     VALUES (?, 1, 0, ?, ?)
-     ON CONFLICT(track_id) DO UPDATE SET play_count = play_count + 1, last_played_at = excluded.last_played_at`,
+    `INSERT INTO history (track_id, play_count, skip_count, first_played_at, last_played_at, context_id)
+     VALUES (?, 1, 0, ?, ?, ?)
+     ON CONFLICT(track_id) DO UPDATE SET
+       play_count = play_count + 1, last_played_at = excluded.last_played_at, context_id = excluded.context_id`,
     item.id,
     now,
     now,
+    context?.id ?? null,
   );
 }
 

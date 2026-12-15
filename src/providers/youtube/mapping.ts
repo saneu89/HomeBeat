@@ -15,7 +15,7 @@ export function bestArtwork(thumbs: Thumb[] | undefined): string | undefined {
   return best.url;
 }
 
-function isExplicit(item: ListItem): boolean {
+function isExplicit(item: Pick<ListItem, 'badges'> | Pick<YTNodes.PlaylistPanelVideo, 'badges'>): boolean {
   return (item.badges ?? []).some(
     (b) => (b as unknown as { icon_type?: string }).icon_type === 'MUSIC_EXPLICIT_BADGE',
   );
@@ -70,6 +70,22 @@ export function mapItem(item: ListItem): UnifiedItem | null {
     };
   }
   return null;
+}
+
+/** Eintrag der Warteschlange, die YouTube Music zu einem Song vorschlägt (Radio). */
+export function mapPanelVideo(video: YTNodes.PlaylistPanelVideo): UnifiedItem {
+  return {
+    id: makeItemId('yt', video.video_id),
+    type: 'track',
+    title: video.title.toString(),
+    artist: joinNames(video.artists) || video.author,
+    album: video.album?.name,
+    durationSec: video.duration.seconds || undefined,
+    artworkUrl: bestArtwork(video.thumbnail),
+    source: 'yt',
+    isLive: false,
+    isExplicit: isExplicit(video),
+  };
 }
 
 /**

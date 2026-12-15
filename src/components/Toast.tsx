@@ -1,7 +1,7 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useToastMessage } from '@/services/toastStore';
+import { toast, useToastMessage } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 
@@ -12,10 +12,23 @@ export function Toast() {
   const insets = useSafeAreaInsets();
   if (!message) return null;
   return (
-    <View pointerEvents="none" style={[styles.wrap, { top: insets.top + 56 }]} accessibilityLiveRegion="polite">
-      <Text key={message.id} style={styles.toast} numberOfLines={2}>
-        {message.text}
-      </Text>
+    <View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + 56 }]} accessibilityLiveRegion="polite">
+      <View key={message.id} pointerEvents={message.action ? 'auto' : 'none'} style={styles.toast}>
+        <Text style={styles.text} numberOfLines={2}>
+          {message.text}
+        </Text>
+        {message.action ? (
+          <Pressable
+            onPress={() => {
+              toast.hide();
+              message.action?.onPress();
+            }}
+            accessibilityRole="button"
+            hitSlop={12}>
+            <Text style={styles.action}>{message.action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -23,17 +36,17 @@ export function Toast() {
 const useStyles = themedStyles(({ colors, shadows }) => ({
   wrap: { position: 'absolute', left: spacing.xl, right: spacing.xl, alignItems: 'center', zIndex: 100 },
   toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
     backgroundColor: colors.toast,
     borderWidth: 1,
     borderColor: colors.accent,
-    color: colors.toastText,
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
-    fontSize: fonts.size.caption,
-    fontWeight: fonts.weight.semibold,
-    overflow: 'hidden',
-    textAlign: 'center',
     ...shadows.card,
   },
+  text: { color: colors.toastText, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold, textAlign: 'center', flexShrink: 1 },
+  action: { color: colors.accentText, fontSize: fonts.size.caption, fontWeight: fonts.weight.heavy },
 }));

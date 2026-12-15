@@ -33,7 +33,7 @@ const stubs: Record<string, string> = {
   '@rntp/player': js(`
     const names = new Proxy({}, { get: (_, k) => k });
     export const Event = names, PlaybackState = names, PlayerCommand = names;
-    export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1, position: 0, on: {} };
+    export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1, position: 0, duration: 0, state: 'Ready', on: {} };
     /** Meldet ein Ereignis des Players, z. B. emit('MediaItemTransition', { item, reason: 'auto' }). */
     export const emit = (event, data) => player.on[event]?.(data);
     export default new Proxy({
@@ -42,7 +42,8 @@ const stubs: Record<string, string> = {
       removeMediaItems: (from, to) => { player.queue.splice(from, to - from); },
       getQueue: () => [...player.queue],
       getActiveMediaItemIndex: () => player.active,
-      getProgress: () => ({ position: player.position, duration: 0 }),
+      getProgress: () => ({ position: player.position, duration: player.duration }),
+      getPlaybackState: () => player.state,
       addEventListener: (event, l) => { player.on[event] = l; },
       seekTo: (s) => { player.seeks.push(s); },
       play: () => { player.playing = true; },

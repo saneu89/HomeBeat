@@ -57,6 +57,8 @@ export interface MusicProvider {
   getDescription?(item: UnifiedItem): Promise<string>;
   /** Titel eines Albums bzw. einer Single. */
   getAlbumTracks?(album: UnifiedItem): Promise<UnifiedItem[]>;
+  /** Ähnliche Songs zu einem eigenen Song (Radio-Mix), ohne ihn selbst. */
+  getRadio?(song: UnifiedItem): Promise<UnifiedItem[]>;
   /** Songs einer Entdecken-Kachel (nur Einträge mit `provider` = eigene ID). */
   getDiscoverTracks?(source: DiscoverSource, limit: number): Promise<UnifiedItem[]>;
 }

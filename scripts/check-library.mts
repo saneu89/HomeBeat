@@ -16,6 +16,7 @@ const { isContainer, loadDetail, openDetail, openedItem } = await import('../src
 const { getProvider } = await import('../src/providers/index.ts');
 const { AudioPlayerService } = await import('../src/services/AudioPlayerService.ts');
 const { playArtistSongs } = await import('../src/services/artistPlayback.ts');
+const ARTIST = { id: 'yt:artist:x', type: 'artist', title: 'X', artist: '', source: 'yt', isLive: false, isExplicit: false } as const;
 const { playerStore } = await import('../src/services/playerStore.ts');
 const { player } = (await import('@rntp/player')) as unknown as { player: { queue: { mediaId: string }[]; seeks: number[] } };
 const { pushed } = (await import('expo-router')) as unknown as { pushed: unknown[] };
@@ -161,7 +162,7 @@ const pageOf = (p: number, size = 20) => Array.from({ length: size }, (_, i) => 
     yield pageOf(2);
     yield pageOf(3);
   };
-  await playArtistSongs('yt:artist:x', true);
+  await playArtistSongs(ARTIST, true);
   await tick();
   assert.equal(queue().length, 20, 'startet mit der ersten Seite, ohne auf den Rest zu warten');
   assert.notDeepEqual(queue(), titles(pageOf(1)));
@@ -173,7 +174,7 @@ const pageOf = (p: number, size = 20) => Array.from({ length: size }, (_, i) => 
   assert.deepEqual([...queue()].sort(), titles([...pageOf(1), ...pageOf(2), ...pageOf(3)]).sort(), 'alle Songs, jeder einmal');
   assert.ok(queue().slice(2, 22).some((t) => /^S[23]/.test(t)), 'nachgeladene Songs sind eingemischt, nicht angehängt');
 
-  await playArtistSongs('yt:artist:x', false);
+  await playArtistSongs(ARTIST, false);
   await tick();
   assert.deepEqual(queue(), titles([...pageOf(1), ...pageOf(2), ...pageOf(3)]), 'Abspielen behält die Reihenfolge');
 }
@@ -185,7 +186,7 @@ const pageOf = (p: number, size = 20) => Array.from({ length: size }, (_, i) => 
     await gate;
     yield pageOf(2);
   };
-  await playArtistSongs('yt:artist:x', true);
+  await playArtistSongs(ARTIST, true);
   await AudioPlayerService.playItems([song(999)]);
   release();
   await tick();
@@ -195,11 +196,11 @@ const pageOf = (p: number, size = 20) => Array.from({ length: size }, (_, i) => 
     yield pageOf(1, 1);
     throw new Error('offline');
   };
-  await playArtistSongs('yt:artist:x', true);
+  await playArtistSongs(ARTIST, true);
   await tick();
   assert.equal(queue().length, 1, 'Fehler beim Nachladen stoppt die Wiedergabe nicht');
   yt.artistSongs = async function* () {};
-  await assert.rejects(playArtistSongs('yt:artist:x', true), /Keine Songs/);
+  await assert.rejects(playArtistSongs(ARTIST, true), /Keine Songs/);
 }
 {
   // Nach einem Fehler darf das Nachladen keinen nächsten Titel bereitlegen.

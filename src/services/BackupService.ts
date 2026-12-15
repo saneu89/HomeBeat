@@ -4,6 +4,7 @@ import { SOURCE_BADGE, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem'
 
 import { DownloadService } from './DownloadService';
 import { resetFavoritesCache } from './favoritesStore';
+import { followStore } from './followStore';
 import { pickFiles, saveTextFile } from './files';
 import { matchImports } from './importMatcher';
 import { scanLocalMusic } from './localMusic';
@@ -11,8 +12,8 @@ import { playbackSettings } from './playbackSettings';
 import { playlistSheets } from './playlistStore';
 
 /**
- * Sicherung der Bibliothek als eine JSON-Datei: Playlists, Favoriten, Lieblingssender (mit Reihenfolge und
- * Stream-Adresse) und Einstellungen, ohne Audiodateien. Wiederherstellen ergänzt nur und löscht nichts.
+ * Sicherung der Bibliothek als eine JSON-Datei: Playlists, Favoriten, Lieblingskünstler, Lieblingssender (mit
+ * Reihenfolge und Stream-Adresse) und Einstellungen, ohne Audiodateien. Wiederherstellen ergänzt nur und löscht nichts.
  */
 
 const BACKUP_VERSION = 1;
@@ -85,6 +86,11 @@ export function parseBackup(content: string): Backup {
     })),
     favorites: entries(data.favorites),
     stations: entries(data.stations),
+    artists: objects(data.artists).flatMap((o) => {
+      const [id, name] = [text(o.id), text(o.name)];
+      const known = id && Object.hasOwn(SOURCE_BADGE, id.slice(0, id.indexOf(':')));
+      return known && name ? [{ id, name, artworkUrl: webUrl(o.artworkUrl), addedAt: num(o.addedAt) ?? 0 }] : [];
+    }),
     settings: Object.fromEntries(Object.entries(isObject(data.settings) ? data.settings : {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
   };
 }
@@ -101,6 +107,7 @@ export async function restoreBackup(backup: Backup): Promise<RestoreCounts> {
   playbackSettings.reload();
   await DownloadService.reloadSettings();
   await scanLocalMusic();
+  await followStore.reload();
   resetFavoritesCache();
   playlistSheets.changed();
   void matchImports();

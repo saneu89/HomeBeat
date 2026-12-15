@@ -15,6 +15,8 @@ interface Props {
   artworkUrl?: string;
   /** Emoji als Symbol, wenn kein Cover vorhanden ist. */
   fallbackIcon?: string;
+  /** Rundes Bild (Künstler). */
+  round?: boolean;
   meta?: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
@@ -29,6 +31,7 @@ export function TrackCard({
   badge,
   artworkUrl,
   fallbackIcon = '🎵',
+  round,
   meta,
   onPress,
   onLongPress,
@@ -47,7 +50,7 @@ export function TrackCard({
       accessibilityLabel={accessibilityLabel ?? [title, subtitle].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.info}>
-        <View style={styles.icon}>
+        <View style={[styles.icon, round && styles.round]}>
           <Artwork uri={cover} style={styles.artwork} recyclingKey={cover} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
         </View>
         <View style={styles.texts}>
@@ -98,6 +101,7 @@ const useStyles = themedStyles(({ colors }) => ({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  round: { borderRadius: radius.pill },
   artwork: { width: '100%', height: '100%' },
   emoji: { fontSize: 17 },
   texts: { flex: 1, minWidth: 0 },

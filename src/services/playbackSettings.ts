@@ -22,6 +22,10 @@ export interface PlaybackSettings {
   offlineMode: boolean;
   /** So viel Platz (MB) dürfen zwischengespeicherte gehörte Songs belegen. */
   cacheMB: 256 | 512 | 1024 | 2048;
+  /** Nach dem letzten Song der Warteschlange mit ähnlichen weitermachen. */
+  autoplay: boolean;
+  /** Große Fläche im Vollbild-Player (Einstellungen → Darstellung). */
+  playerView: 'cover' | 'lyrics';
 }
 
 const KEY = 'playback';
@@ -34,6 +38,8 @@ const DEFAULTS: PlaybackSettings = {
   hideExplicit: false,
   offlineMode: false,
   cacheMB: 512,
+  autoplay: true,
+  playerView: 'cover',
 };
 
 export const OFFLINE_MESSAGE = 'Der Offline-Modus ist an.';

@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { highlight, type Suggestion } from '@/services/suggestions';
+import { longPressMenu } from '@/services/playlistStore';
 import { Artwork } from '@/components/ui/Artwork';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
@@ -59,6 +60,7 @@ export function SuggestionDropdown({
           <Pressable
             key={item.id}
             onPress={() => onSelect(s)}
+            onLongPress={longPressMenu(item)}
             accessibilityRole="button"
             accessibilityLabel={`${item.title}, ${sub}`}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>

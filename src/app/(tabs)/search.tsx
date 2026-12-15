@@ -227,6 +227,7 @@ export default function SearchScreen() {
                 label={TYPE_LABEL[state.ranked.topHit.type]}
                 badge={badgeOf(state.ranked.topHit)}
                 onPress={() => open(state.ranked.topHit!, state.all)}
+                onLongPress={longPressMenu(state.ranked.topHit)}
               />
             ) : undefined
           }
@@ -239,6 +240,7 @@ export default function SearchScreen() {
               subtitle={[TYPE_LABEL[item.type], item.artist, item.album].filter(Boolean).join(' • ')}
               badge={badgeOf(item)}
               artworkUrl={item.artworkUrl}
+              round={item.type === 'artist'}
               fallbackIcon={TYPE_ICON[item.type]}
               onPress={() => open(item, state.all)}
               onLongPress={longPressMenu(item)}

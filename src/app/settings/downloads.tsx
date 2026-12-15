@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
 import { DownloadService, useDownloadSettings, type DownloadSettings } from '@/services/DownloadService';
 import { clearContentCache } from '@/database/cacheRepo';
+import { clearLyrics } from '@/database/lyricsRepo';
 import { PlayCache } from '@/services/PlayCache';
 import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
@@ -46,7 +47,7 @@ export default function DownloadSettingsScreen() {
 
   const clearCache = async () => {
     try {
-      await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache(), clearContentCache(), PlayCache.clear()]);
+      await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache(), clearContentCache(), PlayCache.clear(), clearLyrics()]);
       toast.show('Cache geleert');
     } catch (e) {
       toast.show(`Cache leeren fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
@@ -109,7 +110,7 @@ export default function DownloadSettingsScreen() {
         <ActionRow label="Offline-Downloads verwalten" href="/downloads" />
       </Group>
       <Group title="Cache">
-        <Row label="Belegt" value={formatBytes(cache)} desc="Gehörte Songs, Cover, Entdecken-Kacheln und Senderlisten." />
+        <Row label="Belegt" value={formatBytes(cache)} desc="Gehörte Songs, Cover, Liedtexte, Entdecken-Kacheln und Senderlisten." />
         <ChoiceRow label="Cache-Größe für gehörte Songs" options={CACHE_SIZES} value={cacheMB} onChange={(v) => setPlayback({ cacheMB: v })} />
         <Row desc="Songs, die du zu Ende hörst, speichert HomeBeat im WLAN automatisch und spielt sie beim nächsten Mal ohne Internet. Jeder Song wird dafür einmal zusätzlich geladen. Ist der Platz voll, fallen die am längsten nicht gehörten weg." />
         <ActionRow label="Cache leeren" desc="Downloads und deine Bibliothek bleiben. Cover werden beim nächsten Mal neu geladen." onPress={clearCache} />

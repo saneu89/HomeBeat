@@ -15,6 +15,7 @@ import { playArtistSongs } from '@/services/artistPlayback';
 import { allowedItems } from '@/services/playbackSettings';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { openDetail } from '@/services/details';
+import { toggleFollow, useIsFollowed } from '@/services/followStore';
 import { longPressMenu } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
@@ -71,6 +72,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
   const styles = useStyles();
   const { item } = artist;
   const topSongs = allowedItems(artist.topSongs);
+  const followed = useIsFollowed(item);
   const params = { id: item.id, name: item.title };
   const empty = topSongs.length === 0 && artist.albums.length === 0 && artist.singles.length === 0;
 
@@ -79,7 +81,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
   const start = async (mode: 'shuffle' | 'play') => {
     setStarting(mode);
     try {
-      await playArtistSongs(item.id, mode === 'shuffle');
+      await playArtistSongs(item, mode === 'shuffle');
     } catch (e) {
       toast.show(`Songs konnten nicht geladen werden: ${e instanceof Error ? e.message : String(e)}`, 4000);
     } finally {
@@ -116,12 +118,16 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
       <View style={styles.hero}>
         <Artwork uri={item.artworkUrl} style={styles.photo} />
         <Text style={styles.name}>{item.title}</Text>
-        {empty ? null : (
-          <View style={styles.playRow}>
-            <BigButton icon="shuffle" label="Zufallswiedergabe" primary busy={starting === 'shuffle'} disabled={!!starting} onPress={() => start('shuffle')} />
-            <BigButton icon="play" label="Abspielen" busy={starting === 'play'} disabled={!!starting} onPress={() => start('play')} />
-          </View>
-        )}
+        <View style={styles.playRow}>
+          {empty ? null : <BigButton icon="shuffle" label="Zufallswiedergabe" primary busy={starting === 'shuffle'} disabled={!!starting} onPress={() => start('shuffle')} />}
+          <BigButton
+            icon={followed ? 'person' : 'person-add-outline'}
+            label={followed ? 'Folge ich' : 'Folgen'}
+            primary={followed}
+            onPress={() => toggleFollow(item)}
+          />
+          {empty ? null : <BigButton icon="play" label="Abspielen" busy={starting === 'play'} disabled={!!starting} onPress={() => start('play')} />}
+        </View>
       </View>
 
       {empty ? <StateView kind="empty" icon="🎤" title="Keine Songs gefunden" message="Zu diesem Künstler liefert die Quelle keine Titel." /> : null}
@@ -137,7 +143,7 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
                 subtitle={t.album}
                 badge={SOURCE_BADGE[t.source]}
                 artworkUrl={t.artworkUrl}
-                onPress={() => AudioPlayerService.playItems(topSongs, i)}
+                onPress={() => AudioPlayerService.playItems(topSongs, i, undefined, item)}
                 onLongPress={longPressMenu(t)}
                 downloadId={t.id}
                 meta={formatDuration(t.durationSec)}
@@ -159,11 +165,11 @@ function ArtistBody({ artist }: { artist: ArtistDetails }) {
 }
 
 interface BigButtonProps {
-  icon: 'shuffle' | 'play';
+  icon: 'shuffle' | 'play' | 'person' | 'person-add-outline';
   label: string;
   primary?: boolean;
-  busy: boolean;
-  disabled: boolean;
+  busy?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }
 
@@ -183,7 +189,7 @@ function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonP
           <View style={[styles.round, primary && styles.roundPrimary, pressed && (primary ? styles.roundPrimaryPressed : styles.roundPressed)]}>
             {busy ? <ActivityIndicator color={colors.onAccent} /> : <Ionicons name={icon} size={28} color={colors.onAccent} />}
           </View>
-          <Text style={styles.bigLabel}>{label}</Text>
+          <Text style={styles.bigLabel} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
         </>
       )}
     </Pressable>
@@ -191,8 +197,8 @@ function BigButton({ icon, label, primary, busy, disabled, onPress }: BigButtonP
 }
 
 const useStyles = themedStyles(({ colors, shadows }) => ({
-  playRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xxxl },
-  big: { alignItems: 'center', gap: spacing.sm, minWidth: 120 },
+  playRow: { flexDirection: 'row', alignSelf: 'stretch', justifyContent: 'center', gap: spacing.xs },
+  big: { alignItems: 'center', gap: spacing.sm, flex: 1, maxWidth: 120 },
   round: {
     width: 60,
     height: 60,

@@ -162,11 +162,11 @@ assert.ok(!saved.text.includes('nicht sichern'));
 picker.files = [{ uri: 'content://x/msf%3A12', bytes: strToU8(saved.text) }];
 
 // Auf demselben Handy: nichts doppelt
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0 });
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0 });
 // Neues Handy: alles weg, dann wiederherstellen
 for (const p of await listPlaylists()) await deletePlaylist(p.id);
 for (const t of ['favorites', 'favorite_stations', 'history', 'tracks', 'settings']) await db.runAsync(`DELETE FROM ${t}`);
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2 });
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2, artists: 0 });
 assert.deepEqual(
   {
     playlists: await Promise.all((await listPlaylists()).map(async (p) => [p.name, p.icon, (await getPlaylistEntries(p.id)).map((e) => e.item.id)])),

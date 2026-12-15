@@ -55,6 +55,12 @@ export default function PlaybackSettingsScreen() {
         <Row desc="Laute Songs werden leiser gespielt, damit du nicht ständig nachregeln musst. Klappt bei Songs von YouTube Music, andere Quellen nennen ihre Lautstärke nicht." />
       </Group>
       <Group title="Wiedergabe">
+        <SwitchRow
+          label="Autoplay"
+          desc="Ist die Warteschlange zu Ende, geht es mit ähnlichen Songs weiter."
+          value={settings.autoplay}
+          onChange={(autoplay) => set({ autoplay })}
+        />
         <ChoiceRow label="Sleep-Timer" options={SLEEP_OPTIONS} value={sleepTimer} onChange={AudioPlayerService.setSleepTimer} />
         <SwitchRow
           label="Anstößige Inhalte ausblenden"

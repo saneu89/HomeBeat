@@ -16,8 +16,9 @@ import {
 } from '@/database/playlistRepo';
 import { DownloadService, useDownload } from '@/services/DownloadService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
+import { toggleFollow, useIsFollowed } from '@/services/followStore';
 import { canAddToPlaylist, playlistSheets, usePlaylistSheet } from '@/services/playlistStore';
-import { openArtistByName } from '@/services/SuggestionService';
+import { openArtist, openArtistByName } from '@/services/SuggestionService';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
@@ -29,9 +30,11 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Einmal im RootLayout: Lang-Drück-Menü, „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
 export function PlaylistSheets() {
   const sheet = usePlaylistSheet();
+  const menu = sheet?.kind === 'menu' ? sheet.item : null;
   return (
     <>
-      <TrackMenuSheet item={sheet?.kind === 'menu' ? sheet.item : null} />
+      <TrackMenuSheet item={menu?.type === 'artist' ? null : menu} />
+      <ArtistMenuSheet item={menu?.type === 'artist' ? menu : null} />
       <AddToPlaylistSheet item={sheet?.kind === 'add' ? sheet.item : null} />
       <CreatePlaylistSheet visible={sheet?.kind === 'create'} preselect={sheet?.kind === 'create' ? sheet.preselect : undefined} />
     </>
@@ -69,7 +72,7 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
     }
   };
 
-  const openArtist = async (name: string) => {
+  const toArtist = async (name: string) => {
     playlistSheets.close();
     if (!(await openArtistByName(name))) toast.show(`Keine Künstlerseite zu „${name}“ gefunden.`);
   };
@@ -97,10 +100,27 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
             />
           ) : null}
           {item.type === 'track' && item.artist ? (
-            <Row icon="🎤" label="Zum Künstler" sub={item.artist} onPress={() => openArtist(item.artist)} />
+            <Row icon="🎤" label="Zum Künstler" sub={item.artist} onPress={() => toArtist(item.artist)} />
           ) : null}
         </View>
       ) : null}
+    </Sheet>
+  );
+}
+
+function ArtistMenuSheet({ item }: { item: UnifiedItem | null }) {
+  const styles = useStyles();
+  const followed = useIsFollowed(item);
+  const run = (action: (artist: UnifiedItem) => unknown) => () => {
+    playlistSheets.close();
+    if (item) void action(item);
+  };
+  return (
+    <Sheet visible={!!item} title={item?.title ?? ''} onClose={playlistSheets.close}>
+      <View style={styles.list}>
+        <Row icon={followed ? '✓' : '➕'} label={followed ? 'Nicht mehr folgen' : 'Folgen'} onPress={run(toggleFollow)} />
+        <Row icon="🎤" label="Zur Künstlerseite" onPress={run(openArtist)} />
+      </View>
     </Sheet>
   );
 }

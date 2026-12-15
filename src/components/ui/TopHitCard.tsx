@@ -10,12 +10,25 @@ import { SourceBadge } from './SourceBadge';
 const SIZE = 84;
 
 /** Großer Top-Treffer über der Trefferliste: Künstler (rundes Bild) oder Song. */
-export function TopHitCard({ item, badge, label, onPress }: { item: UnifiedItem; badge?: string; label: string; onPress: () => void }) {
+export function TopHitCard({
+  item,
+  badge,
+  label,
+  onPress,
+  onLongPress,
+}: {
+  item: UnifiedItem;
+  badge?: string;
+  label: string;
+  onPress: () => void;
+  onLongPress?: () => void;
+}) {
   const styles = useStyles();
   const artist = item.type === 'artist';
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={`Top-Treffer: ${label} ${item.title}${item.artist ? ` von ${item.artist}` : ''}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>

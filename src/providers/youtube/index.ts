@@ -5,7 +5,7 @@ import { youtubeDirectAttempts } from './streams';
 import { getYtAlbumTracks, getYtArtist, getYtArtistReleases, ytArtistSongs } from './artist';
 import { getYtDiscoverTracks } from './discover';
 import { getInnertube } from './innertube';
-import { mapArtistCard, mapItem, type ListItem } from './mapping';
+import { mapArtistCard, mapItem, mapPanelVideo, type ListItem } from './mapping';
 import { makeItemId, parseItemId, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 
 import type { MusicProvider, SearchOptions } from '../MusicProvider';
@@ -44,6 +44,17 @@ export const youtubeMusicProvider: MusicProvider = {
   artistSongs: (artistId) => ytArtistSongs(channelOf(artistId)),
   getAlbumTracks: (album) => getYtAlbumTracks(album),
   getDiscoverTracks: getYtDiscoverTracks,
+
+  async getRadio(song) {
+    const { nativeId } = parseItemId(song.id);
+    const yt = await getInnertube();
+    const panel = await yt.music.getUpNext(nativeId, true);
+    return panel.contents.flatMap((n) => {
+      // Gibt es einen Song als Aufnahme und als Video, steckt der Eintrag in einem Umschlag.
+      const video = n.is(YTNodes.PlaylistPanelVideoWrapper) ? n.primary : n;
+      return video?.is(YTNodes.PlaylistPanelVideo) && video.video_id && video.video_id !== nativeId ? [mapPanelVideo(video)] : [];
+    });
+  },
 
   async suggest(query, signal) {
     const yt = await getInnertube();

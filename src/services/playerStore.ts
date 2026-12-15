@@ -6,6 +6,10 @@ export interface QueueEntry {
   /** Eindeutig pro Eintrag in der Warteschlange (derselbe Song kann mehrfach vorkommen). */
   uid: string;
   item: UnifiedItem;
+  /** Album, Playlist, Künstler, Hörbuch oder Podcast, aus dem gespielt wird. */
+  context?: UnifiedItem;
+  /** Von Autoplay angehängt („ähnliche Songs“). */
+  auto?: boolean;
 }
 
 export interface NowPlayingInfo {

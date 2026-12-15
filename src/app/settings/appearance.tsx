@@ -1,17 +1,26 @@
 import { Pressable, Text, View } from 'react-native';
 
-import { Group, Row, SettingsPage } from '@/components/settings/SettingsKit';
+import { ActionRow, ChoiceRow, Group, Row, SettingsPage } from '@/components/settings/SettingsKit';
+import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 import { ACCENTS, fonts, radius, spacing, type AccentId } from '@/theme/theme';
 import { themedStyles, useThemeSettings } from '@/theme/ThemeContext';
 
-/** Darstellung: vorerst nur die Akzentfarbe (Plan v9.0, A4), wirkt sofort; der volle Umfang kommt mit Paket D. */
+const VIEWS: { label: string; value: PlaybackSettings['playerView'] }[] = [
+  { label: 'Cover', value: 'cover' },
+  { label: 'Liedtext', value: 'lyrics' },
+];
+
+/** Darstellung: Akzentfarbe, Startseite und Player; der volle Umfang kommt mit Paket D. */
 export default function AppearanceScreen() {
   const styles = useStyles();
   const { theme, setAccent } = useThemeSettings();
 
-  const choose = (id: AccentId) =>
-    setAccent(id).catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000));
+  const { playerView } = usePlaybackSettings();
+
+  const failed = (e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
+  const choose = (id: AccentId) => setAccent(id).catch(failed);
+  const setPlayerView = (view: PlaybackSettings['playerView']) => playbackSettings.set({ playerView: view }).catch(failed);
 
   return (
     <SettingsPage title="Darstellung">
@@ -35,6 +44,13 @@ export default function AppearanceScreen() {
             })}
           </View>
         </Row>
+      </Group>
+      <Group title="Startseite">
+        <ActionRow label="Startseite anpassen" desc="Abschnitte ein- oder ausblenden und sortieren" href="/settings/home" />
+      </Group>
+      <Group title="Player">
+        <ChoiceRow label="Im Player anzeigen" options={VIEWS} value={playerView} onChange={setPlayerView} />
+        <Row desc="Mit „Liedtext“ läuft der Text anstelle des großen Covers. Gibt es zu einem Song keinen, bleibt das Cover." />
       </Group>
     </SettingsPage>
   );

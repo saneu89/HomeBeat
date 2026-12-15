@@ -139,6 +139,30 @@ export const MIGRATIONS: readonly string[] = [
     last_used    INTEGER NOT NULL
   );
   `,
+  // 8 – Paket B und Phase 7: Lieblingskünstler, woraus gespielt wurde (Album, Playlist, Künstler …), Stelle in Hörbüchern
+  // und Podcasts. history.reset_plays = beim Zurücksetzen der Empfehlungen schon gezählte Wiedergaben.
+  `
+  CREATE TABLE followed_artists (
+    id          TEXT PRIMARY KEY NOT NULL,
+    name        TEXT NOT NULL,
+    artwork_url TEXT,
+    added_at    INTEGER NOT NULL
+  );
+  CREATE TABLE play_contexts (
+    id        TEXT PRIMARY KEY NOT NULL,
+    item      TEXT NOT NULL,                 -- UnifiedItem als JSON
+    played_at INTEGER NOT NULL
+  );
+  CREATE TABLE play_positions (
+    track_id     TEXT PRIMARY KEY NOT NULL REFERENCES tracks (id),
+    position_sec REAL NOT NULL,
+    duration_sec REAL NOT NULL,
+    context      TEXT,                       -- UnifiedItem als JSON
+    updated_at   INTEGER NOT NULL
+  );
+  ALTER TABLE history ADD COLUMN context_id TEXT;
+  ALTER TABLE history ADD COLUMN reset_plays INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

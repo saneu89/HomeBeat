@@ -6,10 +6,12 @@ import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { DetailScreen } from '@/components/DetailScreen';
 import { PillButton } from '@/components/ui/PillButton';
 import { StateView } from '@/components/ui/StateView';
+import { addFollowedArtist } from '@/database/artistRepo';
 import { addFavorites } from '@/database/importRepo';
 import { createPlaylist, listPlaylists } from '@/database/playlistRepo';
 import { resetFavoritesCache } from '@/services/favoritesStore';
 import { pickFiles } from '@/services/files';
+import { followStore } from '@/services/followStore';
 import { matchImports } from '@/services/importMatcher';
 import { parseImportFiles, uniqueName } from '@/services/importParser';
 import { playlistSheets } from '@/services/playlistStore';
@@ -19,13 +21,16 @@ import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 import { pluralize } from '@/utils/format';
 
-/** Eine Zeile der Auswahlliste; `favorites` = die gespeicherten Songs von Spotify. */
+/** Eine Zeile der Auswahlliste; `kind` favorites = gespeicherte Songs, artists = gefolgte Künstler von Spotify (`songs` sind dann Künstler). */
 interface Choice {
   key: string;
   name: string;
   songs: UnifiedItem[];
-  favorites: boolean;
+  kind: 'playlist' | 'favorites' | 'artists';
 }
+
+const ICON = { playlist: '🎶', favorites: '❤', artists: '🎤' } as const;
+const countOf = (c: Choice) => (c.kind === 'artists' ? `${c.songs.length} Künstler` : pluralize(c.songs.length, 'Song', 'Songs'));
 
 type State = { kind: 'pick'; error?: string } | { kind: 'busy'; message: string } | { kind: 'choose'; choices: Choice[] };
 
@@ -52,9 +57,10 @@ export default function ImportScreen() {
       const choices: Choice[] = result.playlists.map((p, i) => {
         const name = uniqueName(p.name, taken);
         taken.push(name);
-        return { key: `p${i}`, name, songs: p.songs, favorites: false };
+        return { key: `p${i}`, name, songs: p.songs, kind: 'playlist' };
       });
-      if (result.favorites.length > 0) choices.unshift({ key: 'favoriten', name: 'Favoriten', songs: result.favorites, favorites: true });
+      if (result.favorites.length > 0) choices.unshift({ key: 'favoriten', name: 'Favoriten', songs: result.favorites, kind: 'favorites' });
+      if (result.artists.length > 0) choices.unshift({ key: 'kuenstler', name: 'Lieblingskünstler', songs: result.artists, kind: 'artists' });
       setNames({});
       setChecked(new Set(choices.map((c) => c.key)));
       setState({ kind: 'choose', choices });
@@ -78,7 +84,8 @@ export default function ImportScreen() {
       // Von hinten: Die Bibliothek zeigt neue Playlists zuerst, so bleibt die Reihenfolge der Datei.
       for (const [i, c] of [...chosen].reverse().entries()) {
         setState({ kind: 'busy', message: `Wird übernommen … ${i + 1} von ${chosen.length}` });
-        if (c.favorites) await addFavorites(c.songs);
+        if (c.kind === 'favorites') await addFavorites(c.songs);
+        else if (c.kind === 'artists') for (const a of c.songs) await addFollowedArtist(a);
         else await createPlaylist(finalName.get(c.key) ?? c.name, '🎶', c.songs);
       }
       toast.show(`📥 ${pluralize(chosen.length, 'Liste', 'Listen')} übernommen. Cover und Aufnahmen werden nach und nach ergänzt.`, 5000);
@@ -88,6 +95,7 @@ export default function ImportScreen() {
       setState({ kind: 'pick', error: `Nicht alles konnte übernommen werden: ${errorText(e)}` });
     } finally {
       resetFavoritesCache();
+      await followStore.reload();
       playlistSheets.changed();
       void matchImports();
     }
@@ -127,11 +135,11 @@ export default function ImportScreen() {
                 onPress={() => toggle(c.key)}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
-                accessibilityLabel={`${c.name}, ${pluralize(c.songs.length, 'Song', 'Songs')}`}
+                accessibilityLabel={`${c.name}, ${countOf(c)}`}
                 style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
-                <Text style={styles.icon}>{c.favorites ? '❤' : '🎶'}</Text>
+                <Text style={styles.icon}>{ICON[c.kind]}</Text>
                 <View style={styles.texts}>
-                  {c.favorites ? (
+                  {c.kind !== 'playlist' ? (
                     <Text style={styles.name} numberOfLines={1}>
                       {c.name}
                     </Text>
@@ -148,7 +156,7 @@ export default function ImportScreen() {
                     />
                   )}
                   <Text style={styles.hint} numberOfLines={1}>
-                    {pluralize(c.songs.length, 'Song', 'Songs')}
+                    {countOf(c)}
                   </Text>
                 </View>
                 <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.accent : colors.textMuted} />
@@ -179,7 +187,7 @@ export default function ImportScreen() {
             {state.error ? <StateView kind="error" title="Import nicht möglich" message={state.error} /> : null}
             <Text style={styles.hint}>
               Fordere bei Spotify unter Konto → Datenschutz → „Deine Daten herunterladen“ die Kontodaten an. Sobald die E-Mail da ist,
-              lade die ZIP-Datei herunter und wähle sie hier aus. Alle Playlists und gespeicherten Songs werden übernommen.
+              lade die ZIP-Datei herunter und wähle sie hier aus. Playlists, gespeicherte Songs und Künstler, denen du folgst, lassen sich übernehmen.
             </Text>
             <PillButton label="Spotify-Datenexport (ZIP) auswählen" variant="primary" onPress={pick} style={styles.button} />
             <Text style={styles.hint}>

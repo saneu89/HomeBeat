@@ -38,6 +38,7 @@ export function rowToItem(row: TrackRow): UnifiedItem {
 export interface LibraryCounts {
   favorites: number;
   stations: number;
+  artists: number;
   downloads: number;
   downloadBytes: number;
   playlists: number;
@@ -45,10 +46,11 @@ export interface LibraryCounts {
 
 export async function getLibraryCounts(): Promise<LibraryCounts> {
   const db = await getDb();
-  const row = await db.getFirstAsync<{ favorites: number; stations: number; downloads: number; download_bytes: number | null; playlists: number }>(
+  const row = await db.getFirstAsync<{ favorites: number; stations: number; artists: number; downloads: number; download_bytes: number | null; playlists: number }>(
     `SELECT
        (SELECT COUNT(*) FROM favorites) AS favorites,
        (SELECT COUNT(*) FROM favorite_stations) AS stations,
+       (SELECT COUNT(*) FROM followed_artists) AS artists,
        (SELECT COUNT(*) FROM downloads WHERE status = 'done') AS downloads,
        (SELECT SUM(bytes_done) FROM downloads WHERE status = 'done') AS download_bytes,
        (SELECT COUNT(*) FROM playlists) AS playlists`,
@@ -56,6 +58,7 @@ export async function getLibraryCounts(): Promise<LibraryCounts> {
   return {
     favorites: row?.favorites ?? 0,
     stations: row?.stations ?? 0,
+    artists: row?.artists ?? 0,
     downloads: row?.downloads ?? 0,
     downloadBytes: row?.download_bytes ?? 0,
     playlists: row?.playlists ?? 0,
@@ -84,13 +87,27 @@ export interface PlayedSong {
 export async function getPlayedSongs(): Promise<PlayedSong[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<TrackRow & { plays: number; last_played_at: number }>(
-    `SELECT t.*, h.play_count - h.skip_count AS plays, h.last_played_at FROM history h JOIN tracks t ON t.id = h.track_id
-     WHERE t.type = 'track' AND h.play_count > h.skip_count ORDER BY plays DESC, h.last_played_at DESC`,
+    `SELECT * FROM (SELECT t.*, h.play_count - h.skip_count - h.reset_plays AS plays, h.last_played_at
+       FROM history h JOIN tracks t ON t.id = h.track_id WHERE t.type = 'track')
+     WHERE plays > 0 ORDER BY plays DESC, last_played_at DESC`,
   );
   return rows.map((r) => ({ item: rowToItem(r), plays: r.plays, lastPlayedAt: r.last_played_at }));
 }
 
-/** „Zuletzt gehört“ aus dem Verlauf. */
+/** „Empfehlungen zurücksetzen“: Bisher Gehörtes zählt nicht mehr, der Verlauf selbst bleibt. */
+export async function resetRecommendationPlays(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE history SET reset_plays = play_count - skip_count');
+}
+
+/** Songs aller eigenen Playlists, jeder einmal. */
+export async function getPlaylistSongs(): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow>('SELECT * FROM tracks WHERE id IN (SELECT track_id FROM playlist_items)');
+  return rows.map(rowToItem);
+}
+
+/** Zuletzt gehörte Einträge aus dem Verlauf. */
 export async function getRecentlyPlayed(limit = 10): Promise<UnifiedItem[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<TrackRow>(

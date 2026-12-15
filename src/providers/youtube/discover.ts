@@ -81,20 +81,11 @@ async function searchPlaylistTracks(query: string, limit: number): Promise<Unifi
   return hit?.id ? playlistTracks(hit.id, limit) : [];
 }
 
-async function newReleaseTracks(limit: number): Promise<UnifiedItem[]> {
-  const page = await browse('FEmusic_new_releases');
-  // RDCLAK… = redaktionelle Playlist; daneben steht ein persönlicher Mix (RDTMAK…), der ohne Konto nichts bringt.
-  const list = page.contents_memo?.getType(YTNodes.MusicTwoRowItem)?.find((i) => i.id?.startsWith('VLRDCLAK'));
-  return list?.id ? playlistTracks(list.id, limit) : [];
-}
-
 export async function getYtDiscoverTracks(source: DiscoverSource, limit: number): Promise<UnifiedItem[]> {
   if (source.provider !== 'yt') return [];
   switch (source.kind) {
     case 'playlist':
       return playlistTracks(source.id, limit);
-    case 'newReleases':
-      return newReleaseTracks(limit);
     case 'genre':
       return genreTracks(source.name);
     case 'mood':

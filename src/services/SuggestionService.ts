@@ -9,6 +9,7 @@ import { searchLocalMusic } from './localMusic';
 import { normalizeQuery, normalizeText, primaryArtist } from './matching';
 import { allowedItems, playbackSettings } from './playbackSettings';
 import { buildSuggestions, type Suggestion } from './suggestions';
+import { toast } from './toastStore';
 
 /**
  * SuggestionService (Master-Prompt v8.8): Vorschläge aus der eigenen Bibliothek, den Dateien auf dem Handy, YouTube Music
@@ -54,6 +55,17 @@ export async function getSuggestions(query: string, signal: AbortSignal): Promis
   });
   cache.set(cacheKey, { at: Date.now(), result });
   return result;
+}
+
+/** Künstlerseite öffnen, gleich aus welcher Quelle der Eintrag stammt; false = keine gefunden. */
+export async function openArtist(artist: UnifiedItem): Promise<boolean> {
+  if (!artist.id.startsWith('yt:')) {
+    const found = await openArtistByName(artist.title);
+    if (!found) toast.show(`Keine Künstlerseite zu „${artist.title}“ gefunden.`);
+    return found;
+  }
+  router.push({ pathname: '/artist/[id]', params: { id: artist.id, name: artist.title } });
+  return true;
 }
 
 /**

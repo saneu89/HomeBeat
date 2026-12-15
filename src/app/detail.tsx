@@ -10,7 +10,7 @@ import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { SongCard } from '@/components/ui/SongCard';
 import { StateView } from '@/components/ui/StateView';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { loadDetail, openedItem, type Detail } from '@/services/details';
+import { isContainer, loadDetail, openedItem, type Detail } from '@/services/details';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { TYPE_ICON, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
@@ -51,6 +51,7 @@ function DetailBody({ item }: { item: UnifiedItem }) {
 
   const detail = state.kind === 'ready' ? state.detail : null;
   const tracks = detail?.tracks ?? [];
+  const context = isContainer(item) ? item : undefined; // ein DJ-Set ist selbst der Titel
   // Ab 500 Titeln holen die Quellen nicht weiter (siehe PLAYLIST_LIMIT, Deezer).
   const count = item.type === 'podcast' ? pluralize(tracks.length, 'Folge', 'Folgen') : `${tracks.length}${tracks.length >= 500 ? '+' : ''} Titel`;
 
@@ -64,9 +65,9 @@ function DetailBody({ item }: { item: UnifiedItem }) {
       description={detail?.description}
       item={item}>
       {detail?.single ? (
-        <PillButton label="▶ Abspielen" variant="primary" onPress={() => AudioPlayerService.playItems(tracks)} style={styles.play} />
+        <PillButton label="▶ Abspielen" variant="primary" onPress={() => AudioPlayerService.playItems(tracks, 0, undefined, context)} style={styles.play} />
       ) : tracks.length > 0 ? (
-        <PlayAllButtons getItems={async () => tracks} />
+        <PlayAllButtons getItems={async () => tracks} context={context} />
       ) : null}
       <SaveOfflineButton items={tracks} />
     </CollectionHeader>
@@ -123,7 +124,7 @@ function DetailBody({ item }: { item: UnifiedItem }) {
       windowSize={7}
       ListHeaderComponent={header}
       ListEmptyComponent={<StateView kind="empty" icon={TYPE_ICON[item.type]} title="Keine abspielbaren Titel" />}
-      renderItem={({ item: track, index }) => <SongCard item={track} onPress={() => AudioPlayerService.playItems(tracks, index)} />}
+      renderItem={({ item: track, index }) => <SongCard item={track} onPress={() => AudioPlayerService.playItems(tracks, index, undefined, context)} />}
     />
   );
 }

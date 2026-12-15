@@ -37,7 +37,7 @@ export default function LibrarySettingsScreen() {
       const c = await restoreBackup(chosen);
       reloadTheme(); // Die Akzentfarbe gehört zur Sicherung.
       toast.show(
-        `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`].join(', ')}`,
+        `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`, `${c.artists} Lieblingskünstler`].join(', ')}`,
         5000,
       );
     });
@@ -52,7 +52,7 @@ export default function LibrarySettingsScreen() {
       <Group title="Sichern">
         <Row
           desc={
-            'Deine Playlists, Favoriten und Lieblingssender liegen nur auf diesem Handy. Sichere sie als Datei, damit sie bei einem ' +
+            'Deine Playlists, Favoriten, Lieblingskünstler und Lieblingssender liegen nur auf diesem Handy. Sichere sie als Datei, damit sie bei einem ' +
             'neuen Handy nicht verloren gehen. Wähle dafür einen Ordner, z. B. „Dokumente“.'
           }
         />
@@ -68,7 +68,7 @@ export default function LibrarySettingsScreen() {
         title="Sicherung wiederherstellen?"
         message={
           backup
-            ? `Sicherung${date && !Number.isNaN(date.getTime()) ? ` vom ${date.toLocaleDateString('de-DE')}` : ''}: ${pluralize(backup.playlists.length, 'Playlist', 'Playlists')}, ${pluralize(backup.favorites.length, 'Favorit', 'Favoriten')}, ${backup.stations.length} Lieblingssender. Sie werden ergänzt, was schon auf dem Handy ist, bleibt erhalten.`
+            ? `Sicherung${date && !Number.isNaN(date.getTime()) ? ` vom ${date.toLocaleDateString('de-DE')}` : ''}: ${pluralize(backup.playlists.length, 'Playlist', 'Playlists')}, ${pluralize(backup.favorites.length, 'Favorit', 'Favoriten')}, ${backup.stations.length} Lieblingssender, ${backup.artists.length} Lieblingskünstler. Sie werden ergänzt, was schon auf dem Handy ist, bleibt erhalten.`
             : ''
         }
         okLabel="Wiederherstellen"

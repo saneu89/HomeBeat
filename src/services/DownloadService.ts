@@ -19,6 +19,7 @@ import { formatBytes } from '@/utils/format';
 
 import { createRateLimiter, fileBaseName } from './downloadUtils';
 import { onFavoritesChanged } from './favoritesStore';
+import { loadLyrics } from './LyricsService';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { StreamUnavailableError } from './StreamResolver';
 import { CHUNK, streamToFile } from './streams/streamFile';
@@ -226,6 +227,7 @@ async function download(item: UnifiedItem, row: DownloadRow | undefined, signal:
     artwork_uri: artworkUri ?? null,
     error: null,
   });
+  loadLyrics(item).catch(() => undefined); // ohne Text bleibt der Download trotzdem fertig
   setInfo(item.id, { status: 'done', done: bytes, total: bytes, artworkUri });
 }
 

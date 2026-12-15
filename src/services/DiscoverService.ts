@@ -1,5 +1,5 @@
 import { DISCOVER, type DiscoverSource, type DiscoverTile } from '@/config/discover';
-import { readCache, writeCache } from '@/database/cacheRepo';
+import { pruneCache, readCache, writeCache } from '@/database/cacheRepo';
 import { getProvider } from '@/providers';
 import { deezerPlaylistTracks } from '@/providers/deezer';
 import type { UnifiedItem } from '@/types/UnifiedItem';
@@ -89,6 +89,12 @@ export function loadDiscoverTile(tile: DiscoverTile): Promise<UnifiedItem[]> {
 const PERSONAL = DISCOVER.filter((s) => s.personal).flatMap((s) => s.tiles);
 const PERSONAL_CHECK_MS = 10 * 60_000;
 let personal: { at: number; ready: ReadonlySet<string> } = { at: 0, ready: new Set() };
+
+/** Nach „Verlauf löschen“ und „Empfehlungen zurücksetzen“: „Für dich“ neu berechnen. */
+export async function forgetPersonalTiles(): Promise<void> {
+  personal = { at: 0, ready: new Set() };
+  for (const t of PERSONAL) await pruneCache(`discover:${t.id}`, Date.now() + 1);
+}
 
 /** IDs der persönlichen Kacheln mit genug Inhalt; höchstens alle zehn Minuten neu geprüft. */
 export async function readyPersonalTiles(): Promise<ReadonlySet<string>> {

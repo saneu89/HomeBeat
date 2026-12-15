@@ -5,8 +5,6 @@ import { isInSeason, type Season } from './seasons';
 /** Woher die Songs einer Kachel kommen. */
 export type DiscoverSource =
   | { provider: 'yt'; kind: 'playlist'; id: string }
-  /** Redaktionelle Neuheiten-Playlist der Seite „Neuerscheinungen“ (Land Deutschland). */
-  | { provider: 'yt'; kind: 'newReleases' }
   /** Kategorie unter „Stimmungen & Genres“, Name wie auf der deutschen Seite. */
   | { provider: 'yt'; kind: 'genre'; name: string }
   /** Playlist auf einer Stimmungsseite, Titel wie auf der deutschen Seite; ohne `playlist` die erste. */
@@ -23,7 +21,7 @@ export type DiscoverSource =
   /** Aus dem Verlauf auf diesem Gerät (`src/services/personalTiles.ts`). */
   | { provider: 'personal'; kind: PersonalKind };
 
-export type PersonalKind = 'mix' | 'newReleases' | 'rediscover' | 'top';
+export type PersonalKind = 'mix' | 'rediscover' | 'top';
 
 export interface DiscoverTile {
   id: string;
@@ -113,7 +111,6 @@ export const DISCOVER: readonly DiscoverSection[] = [
     ttlHours: 24,
     tiles: [
       personal('dein-mix', 'Dein Mix', 'violet', 'mix'),
-      personal('neu-von-deinen', 'Neu von deinen Künstlern', 'green', 'newReleases'),
       { ...personal('wiederentdecken', 'Wiederentdecken', 'teal', 'rediscover'), ttlHours: 0 },
       { ...personal('deine-top-50', 'Deine Top 50', 'blue', 'top'), ttlHours: 0 },
     ],
@@ -130,22 +127,6 @@ export const DISCOVER: readonly DiscoverSection[] = [
         sources: [
           { provider: 'yt', kind: 'playlist', id: 'PL4fGSI1pDJn6KpOXlp0MH8qA9tngXaUJ-' },
           { provider: 'deezer', kind: 'playlist', id: '1111143121' },
-        ],
-      },
-    ],
-  },
-  {
-    title: 'Neu',
-    ttlHours: 6,
-    tiles: [
-      {
-        id: 'neu',
-        title: 'Neuerscheinungen',
-        color: 'green',
-        limit: 100,
-        sources: [
-          { provider: 'yt', kind: 'newReleases' },
-          { provider: 'yt', kind: 'playlistSearch', query: 'Released' },
         ],
       },
     ],

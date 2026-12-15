@@ -4,22 +4,52 @@ import { ActionRow, Group, SettingsPage, SwitchRow } from '@/components/settings
 import { ConfirmDialog } from '@/components/ui/Sheet';
 import { clearHistory, clearRecentSearches } from '@/database/searchRepo';
 import { privateSession, usePrivateSession } from '@/services/privacy';
+import { RecommendationService } from '@/services/RecommendationService';
 import { toast } from '@/services/toastStore';
 
-type Pending = 'history' | 'searches' | null;
+type Pending = 'history' | 'recommendations' | 'searches';
 
-/** Privatsphäre: Private Sitzung, Verlauf und letzte Suchen löschen. */
+const ACTIONS: Record<Pending, { run: () => Promise<void>; done: string; title: string; message: string; ok: string }> = {
+  history: {
+    run: async () => {
+      await clearHistory();
+      await RecommendationService.forget();
+    },
+    done: '🗑 Verlauf gelöscht',
+    title: 'Verlauf löschen?',
+    message:
+      'Alle gehörten Songs werden vergessen, auch „Kürzlich gehört“ und „Weiterhören“. Die Kacheln unter „Für dich“ erscheinen erst wieder, wenn du genug gehört hast. Playlists und Favoriten bleiben.',
+    ok: 'Löschen',
+  },
+  recommendations: {
+    run: () => RecommendationService.reset(),
+    done: 'Empfehlungen zurückgesetzt',
+    title: 'Empfehlungen zurücksetzen?',
+    message:
+      'Was du bisher gehört hast, zählt nicht mehr für Vorschläge. Dein Verlauf, deine Favoriten, Playlists und Lieblingskünstler bleiben, aus ihnen entstehen neue Empfehlungen.',
+    ok: 'Zurücksetzen',
+  },
+  searches: {
+    run: clearRecentSearches,
+    done: '🗑 Letzte Suchen gelöscht',
+    title: 'Letzte Suchen löschen?',
+    message: 'Die Liste unter dem Suchfeld wird geleert.',
+    ok: 'Löschen',
+  },
+};
+
+/** Privatsphäre: Private Sitzung, Verlauf, Empfehlungen und letzte Suchen löschen. */
 export default function PrivacySettingsScreen() {
   const isPrivate = usePrivateSession();
-  const [pending, setPending] = useState<Pending>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const action = pending && ACTIONS[pending];
 
   const confirm = async () => {
-    const what = pending;
     setPending(null);
+    if (!action) return;
     try {
-      if (what === 'history') await clearHistory();
-      else if (what === 'searches') await clearRecentSearches();
-      toast.show(what === 'history' ? '🗑 Verlauf gelöscht' : '🗑 Letzte Suchen gelöscht');
+      await action.run();
+      toast.show(action.done);
     } catch (e) {
       toast.show(`Löschen fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000);
     }
@@ -30,24 +60,21 @@ export default function PrivacySettingsScreen() {
       <Group>
         <SwitchRow
           label="Private Sitzung"
-          desc="Gehörte Songs und Suchen werden nicht gespeichert und fließen nicht in „Für dich“ ein. Endet, wenn du die App schließt."
+          desc="Gehörte Songs und Suchen werden nicht gespeichert und fließen nicht in Empfehlungen ein. Endet, wenn du die App schließt."
           value={isPrivate}
           onChange={privateSession.set}
         />
       </Group>
       <Group title="Löschen">
-        <ActionRow label="Verlauf löschen" desc="Gehörte Songs – auch die Grundlage für „Für dich“ und „Zuletzt gehört“" onPress={() => setPending('history')} danger />
+        <ActionRow label="Verlauf löschen" desc="Gehörte Songs – auch die Grundlage für „Für dich“ und „Kürzlich gehört“" onPress={() => setPending('history')} danger />
+        <ActionRow label="Empfehlungen zurücksetzen" desc="Vorschläge fangen von vorn an, dein Verlauf bleibt" onPress={() => setPending('recommendations')} danger />
         <ActionRow label="Letzte Suchen löschen" onPress={() => setPending('searches')} danger />
       </Group>
       <ConfirmDialog
         visible={pending !== null}
-        title={pending === 'history' ? 'Verlauf löschen?' : 'Letzte Suchen löschen?'}
-        message={
-          pending === 'history'
-            ? 'Alle gehörten Songs werden vergessen. Die Kacheln unter „Für dich“ erscheinen erst wieder, wenn du genug gehört hast. Playlists und Favoriten bleiben.'
-            : 'Die Liste unter dem Suchfeld wird geleert.'
-        }
-        okLabel="Löschen"
+        title={action?.title ?? ''}
+        message={action?.message ?? ''}
+        okLabel={action?.ok ?? ''}
         onOk={confirm}
         onCancel={() => setPending(null)}
       />

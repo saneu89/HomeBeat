@@ -1,0 +1,99 @@
+import type { UnifiedItem } from '@/types/UnifiedItem';
+
+import { getDb } from './db';
+import { rowToItem, type TrackRow } from './libraryRepo';
+
+/**
+ * Woraus gespielt wurde (Album, Playlist, Künstler, Hörbuch, Podcast) und wie weit: `play_contexts` und
+ * `play_positions` aus Migration 8. Der Eintrag steht als JSON darin, weil er nur wieder geöffnet werden muss.
+ */
+
+/** Eigene Playlist als Eintrag; geöffnet wird ihre Seite, der Name kommt immer frisch aus `playlists`. */
+export const ownPlaylistItem = (id: number, name: string): UnifiedItem => ({
+  id: `local:playlist:${id}`,
+  type: 'playlist',
+  title: name,
+  artist: 'Eigene Playlist',
+  source: 'local',
+  isLive: false,
+  isExplicit: false,
+});
+export const ownPlaylistId = (item: UnifiedItem): number | null => Number(/^local:playlist:(\d+)$/.exec(item.id)?.[1]) || null;
+
+export async function saveContext(context: UnifiedItem): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('INSERT OR REPLACE INTO play_contexts (id, item, played_at) VALUES (?, ?, ?)', context.id, JSON.stringify(context), Date.now());
+}
+
+/** „Kürzlich gehört“, neueste zuerst: Songs aus einem Album, einer Playlist usw. erscheinen als dieser eine Eintrag. */
+export async function getRecentItems(limit = 50): Promise<UnifiedItem[]> {
+  const db = await getDb();
+  const songs = await db.getAllAsync<TrackRow & { last_played_at: number }>(
+    `SELECT t.*, h.last_played_at FROM history h JOIN tracks t ON t.id = h.track_id
+     WHERE h.context_id IS NULL AND h.play_count > 0 ORDER BY h.last_played_at DESC LIMIT ?`,
+    limit,
+  );
+  const contexts = await db.getAllAsync<{ item: string; played_at: number }>('SELECT item, played_at FROM play_contexts ORDER BY played_at DESC LIMIT ?', limit);
+  const playlists = new Map((await db.getAllAsync<{ id: number; name: string }>('SELECT id, name FROM playlists')).map((p) => [p.id, p.name]));
+  return [
+    ...songs.map((r) => ({ item: rowToItem(r), at: r.last_played_at })),
+    ...contexts.flatMap((c) => {
+      const item = JSON.parse(c.item) as UnifiedItem;
+      const own = ownPlaylistId(item);
+      const name = own ? playlists.get(own) : item.title;
+      return name ? [{ item: { ...item, title: name }, at: c.played_at }] : []; // gelöschte Playlist
+    }),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit)
+    .map((r) => r.item);
+}
+
+export interface StartedItem {
+  item: UnifiedItem;
+  /** Hörbuch oder Podcast, zu dem die Folge gehört. */
+  context?: UnifiedItem;
+  positionSec: number;
+  durationSec: number;
+}
+
+export async function savePosition(id: string, positionSec: number, durationSec: number, context?: UnifiedItem): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    'INSERT OR REPLACE INTO play_positions (track_id, position_sec, duration_sec, context, updated_at) VALUES (?, ?, ?, ?, ?)',
+    id,
+    positionSec,
+    durationSec,
+    context ? JSON.stringify(context) : null,
+    Date.now(),
+  );
+}
+
+export async function getPosition(id: string): Promise<number | undefined> {
+  const db = await getDb();
+  return (await db.getFirstAsync<{ position_sec: number }>('SELECT position_sec FROM play_positions WHERE track_id = ?', id))?.position_sec;
+}
+
+export async function deletePosition(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM play_positions WHERE track_id = ?', id);
+}
+
+/** „Weiterhören“: angefangene Folgen und Kapitel, zuletzt gehörte zuerst; je Hörbuch nur die neueste Stelle. */
+export async function getStartedItems(limit = 50): Promise<StartedItem[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<TrackRow & { position_sec: number; p_duration: number; context: string | null }>(
+    `SELECT t.*, p.position_sec, p.duration_sec AS p_duration, p.context FROM play_positions p JOIN tracks t ON t.id = p.track_id
+     ORDER BY p.updated_at DESC, p.rowid DESC`,
+  );
+  const books = new Set<string>();
+  return rows
+    .map((r) => ({
+      item: rowToItem(r),
+      context: r.context ? (JSON.parse(r.context) as UnifiedItem) : undefined,
+      positionSec: r.position_sec,
+      durationSec: r.p_duration,
+    }))
+    .filter(({ context }) => context?.type !== 'audiobook' || (!books.has(context.id) && !!books.add(context.id)))
+    .slice(0, limit);
+}

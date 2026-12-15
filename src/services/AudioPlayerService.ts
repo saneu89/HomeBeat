@@ -6,6 +6,7 @@ import TrackPlayer, {
 } from '@rntp/player';
 
 import { getCachedPlay } from '@/database/playCacheRepo';
+import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
 import { recordPlay as savePlay, recordSkip as saveSkip } from '@/database/trackRepo';
 import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
@@ -20,6 +21,7 @@ import { findLocalFile } from './localMusic';
 import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
 import { privateSession } from './privacy';
+import { similarSongs } from './similarSongs';
 import { toast } from './toastStore';
 
 /**
@@ -37,6 +39,11 @@ import { toast } from './toastStore';
 const MAX_RECOVERIES_PER_ENTRY = 8;
 /** Unter dieser Spielzeit zählt „Weiter“ als Überspringen (für Empfehlungen). */
 const SKIP_THRESHOLD_SEC = 30;
+/** So oft wird die Stelle in Hörbüchern und Podcasts gemerkt. */
+const SAVE_POSITION_MS = 10_000;
+/** Unter 15 s gilt eine Folge als nicht angefangen, 30 s vor Schluss als zu Ende gehört. */
+const STARTED_AFTER_SEC = 15;
+const FINISHED_BEFORE_END_SEC = 30;
 const SPEECH_TYPES: ReadonlySet<UnifiedItem['type']> = new Set(['audiobook', 'podcast_episode']);
 
 let uidCounter = 0;
@@ -53,7 +60,7 @@ let session = 0;
 let setupDone = false;
 
 /** Private Sitzung: nichts in den Verlauf. */
-const recordPlay = (item: UnifiedItem) => (privateSession.get() ? Promise.resolve() : savePlay(item));
+const recordPlay = ({ item, context }: QueueEntry) => (privateSession.get() ? Promise.resolve() : savePlay(item, context));
 const recordSkip = (item: UnifiedItem) => (privateSession.get() ? Promise.resolve() : saveSkip(item));
 
 /** Ohne Audio-Fokus pausiert Android bei Anrufen nicht mehr – das übernimmt die Anruf-Erkennung des Moduls local-music. */
@@ -126,6 +133,18 @@ const onDevice = async (item: UnifiedItem) =>
 /** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache. */
 function onFinished(entry: QueueEntry) {
   if (resolved.get(entry.uid)?.stream.isLocal === false) void PlayCache.keep(entry.item);
+  if (SPEECH_TYPES.has(entry.item.type)) deletePosition(entry.item.id).catch(() => undefined);
+}
+
+/** Stelle im laufenden Hörbuch oder Podcast merken („Weiterhören“). */
+function rememberPosition() {
+  const s = playerStore.get();
+  const entry = currentEntry(s);
+  if (!entry || !SPEECH_TYPES.has(entry.item.type) || entry.item.isLive || s.loading || s.error || privateSession.get()) return;
+  const { position, duration } = TrackPlayer.getProgress();
+  if (position < STARTED_AFTER_SEC || duration <= 0) return;
+  const done = position > duration - FINISHED_BEFORE_END_SEC;
+  (done ? deletePosition(entry.item.id) : savePosition(entry.item.id, position, duration, entry.context)).catch(() => undefined);
 }
 
 function publishNowPlaying(entry: QueueEntry, result: ResolveResult) {
@@ -152,20 +171,23 @@ async function loadCurrent(options: { autoplay: boolean; startAt?: number; recov
   playerStore.set({ loading: true, error: null, errorDetails: [] });
 
   // Abspielgeschwindigkeit nur bei Hörbüchern und Podcasts
-  const speed = SPEECH_TYPES.has(entry.item.type) ? s.playbackSpeed : 1;
-  TrackPlayer.setPlaybackSpeed(speed);
+  const speech = SPEECH_TYPES.has(entry.item.type);
+  TrackPlayer.setPlaybackSpeed(speech ? s.playbackSpeed : 1);
 
   try {
     const result = await resolveEntry(entry, token);
     if (!result) return;
+    // Hörbücher und Podcasts gehen dort weiter, wo zuletzt aufgehört wurde.
+    const startAt = options.startAt ?? (speech ? await getPosition(entry.item.id).catch(() => undefined) : undefined);
+    if (token !== loadToken) return;
     applyVolume();
     TrackPlayer.setMediaItems([toMediaItem(entry, result)]);
-    if (options.startAt && options.startAt > 1) TrackPlayer.seekTo(options.startAt);
+    if (startAt && startAt > 1) TrackPlayer.seekTo(startAt);
     if (options.autoplay) TrackPlayer.play();
     publishNowPlaying(entry, result);
     playerStore.set({ loading: false });
     // Bei einer Wiederherstellung nach einem Fehler nicht erneut als „gespielt“ zählen
-    if (!options.recovery) recordPlay(entry.item).catch(() => undefined);
+    if (!options.recovery) recordPlay(entry).catch(() => undefined);
     applySleepTimerAfterLoad();
     void prepareNext(token);
   } catch (e) {
@@ -231,7 +253,13 @@ async function probeStream(result: ResolveResult): Promise<string> {
 async function prepareNext(token: number): Promise<void> {
   const s = playerStore.get();
   const next = s.index + 1 < s.queue.length ? s.queue[s.index + 1] : null;
-  if (!next) return;
+  if (!next) {
+    // Aus der Warteschlange entfernt, aber schon vorgeladen → darf nicht mehr von selbst kommen.
+    const active = TrackPlayer.getActiveMediaItemIndex() ?? 0;
+    const loaded = TrackPlayer.getQueue().length;
+    if (loaded > active + 1) TrackPlayer.removeMediaItems(active + 1, loaded);
+    return extendQueue();
+  }
   try {
     const result = await resolveEntry(next, token);
     if (!result || token !== loadToken) return;
@@ -242,6 +270,34 @@ async function prepareNext(token: number): Promise<void> {
     TrackPlayer.addMediaItem(toMediaItem(next, result));
   } catch {
     // Kein Vorab-Stream: Beim Titelende wird der Eintrag regulär geladen (inkl. Ausweichquellen).
+  }
+}
+
+/** Eintrag, zu dem gerade ähnliche Songs gesucht werden. */
+let extending: string | undefined;
+
+/** Autoplay: Läuft der letzte Song der Warteschlange, ähnliche anhängen. Nach einem Fehler nie. */
+async function extendQueue(): Promise<void> {
+  const s = playerStore.get();
+  const last = currentEntry(s);
+  const { autoplay, offlineMode } = playbackSettings.get();
+  if (!last || s.index !== s.queue.length - 1 || s.error || !autoplay || offlineMode) return;
+  if (last.item.type !== 'track' || last.item.isLive || extending === last.uid) return;
+  extending = last.uid;
+  try {
+    const songs = await similarSongs(last.item, s.queue.map((e) => e.item));
+    const now = playerStore.get();
+    if (currentEntry(now)?.uid !== last.uid || now.index !== now.queue.length - 1 || now.error || !playbackSettings.get().autoplay || songs.length === 0) return;
+    playerStore.set({ queue: [...now.queue, ...songs.map((item) => ({ uid: newUid(), item, auto: true }))] });
+    // Song inzwischen regulär zu Ende → gleich weiterspielen.
+    if (TrackPlayer.getPlaybackState() === PlaybackState.Ended) {
+      playerStore.set({ index: now.index + 1 });
+      await loadCurrent({ autoplay: true });
+    } else if (!now.loading) await prepareNext(loadToken);
+  } catch {
+    // Ohne Netz oder Treffer endet die Wiedergabe wie ohne Autoplay.
+  } finally {
+    if (extending === last.uid) extending = undefined;
   }
 }
 
@@ -259,7 +315,12 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   const result = resolved.get(entry.uid);
   if (result) publishNowPlaying(entry, result);
   applyVolume();
-  recordPlay(entry.item).catch(() => undefined);
+  recordPlay(entry).catch(() => undefined);
+  if (SPEECH_TYPES.has(entry.item.type)) {
+    getPosition(entry.item.id)
+      .then((at) => at && currentEntry() === entry && TrackPlayer.seekTo(at))
+      .catch(() => undefined);
+  }
 
   // Bereits gespielte Titel aus dem nativen Player entfernen (Fenster: aktuell + nächster)
   const activeIdx = TrackPlayer.getActiveMediaItemIndex() ?? 0;
@@ -296,7 +357,7 @@ function onEnded() {
   if (s.index + 1 < s.queue.length) {
     playerStore.set({ index: s.index + 1 });
     void loadCurrent({ autoplay: true });
-  }
+  } else void extendQueue();
 }
 
 // ─── Schlaf-Timer ────────────────────────────────────
@@ -351,9 +412,19 @@ export const AudioPlayerService = {
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();
     });
+    TrackPlayer.addEventListener(Event.IsPlayingChanged, rememberPosition);
+    setInterval(rememberPosition, SAVE_POSITION_MS);
+    let autoplay = playbackSettings.get().autoplay;
     let streaming = streamingKey();
     playbackSettings.subscribe(() => {
       applyVolume();
+      if (autoplay !== playbackSettings.get().autoplay) {
+        autoplay = !autoplay;
+        const { queue, index, loading, error } = playerStore.get();
+        // Aus: noch nicht gespielte ähnliche Songs verschwinden wieder. An: gleich welche suchen.
+        if (!autoplay) playerStore.set({ queue: queue.filter((e, i) => i <= index || !e.auto) });
+        if (!loading && !error) void prepareNext(++loadToken);
+      }
       if (streaming === streamingKey()) return;
       streaming = streamingKey();
       // Der nächste Titel ist schon vorgeladen → mit der neuen Qualität noch einmal holen.
@@ -367,8 +438,11 @@ export const AudioPlayerService = {
 
   queueSession: () => session,
 
-  /** Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden. */
-  async playItems(items: UnifiedItem[], start = 0, startAt?: number): Promise<void> {
+  /**
+   * Spielt eine Liste ab Index `start` (z. B. Suchergebnisse, Playlist), den ersten Titel ab `startAt` Sekunden.
+   * `context` = Album, Playlist, Künstler usw., zu dem die Liste gehört (für „Kürzlich gehört“).
+   */
+  async playItems(items: UnifiedItem[], start = 0, startAt?: number, context?: UnifiedItem): Promise<void> {
     const startItem = items[start];
     let playable = items.filter(
       (i) =>
@@ -387,7 +461,7 @@ export const AudioPlayerService = {
     const startIdx = Math.max(0, playable.findIndex((i) => i === startItem));
     attempts.clear();
     resolved.clear();
-    playerStore.set({ queue: playable.map((item) => ({ uid: newUid(), item })), index: startIdx });
+    playerStore.set({ queue: playable.map((item) => ({ uid: newUid(), item, context })), index: startIdx });
     await loadCurrent({ autoplay: true, startAt });
   },
 
@@ -400,15 +474,18 @@ export const AudioPlayerService = {
   },
 
   /** Hängt Titel an das Ende der Warteschlange an; mit `shuffle` werden sie unter die noch kommenden gemischt. */
-  addToQueue(items: UnifiedItem[], { shuffle = false } = {}) {
-    const s = playerStore.get();
-    const added = items.map((item) => ({ uid: newUid(), item }));
+  addToQueue(items: UnifiedItem[], { shuffle = false, context }: { shuffle?: boolean; context?: UnifiedItem } = {}) {
+    const state = playerStore.get();
+    // Ähnliche Songs von Autoplay stehen nur am Ende der Liste; kommt doch noch etwas dazu, fallen sie weg.
+    const s = { ...state, queue: state.queue.filter((e, i) => i <= state.index || !e.auto) };
+    const dropped = s.queue.length < state.queue.length;
+    const added = items.map((item) => ({ uid: newUid(), item, context }));
     // Der nächste Titel bleibt, er ist im nativen Player schon vorgeladen.
     const keep = shuffle ? Math.min(s.index + 2, s.queue.length) : s.queue.length;
     const rest = [...s.queue.slice(keep), ...added];
     playerStore.set({ queue: [...s.queue.slice(0, keep), ...(shuffle ? shuffled(rest) : rest)] });
     // Beim Laden übernimmt das loadCurrent; nach einem Fehler darf nichts bereitliegen, das von selbst weiterläuft.
-    if (s.index === s.queue.length - 1 && !s.loading && !s.error) void prepareNext(loadToken);
+    if ((s.index === s.queue.length - 1 || dropped) && !s.loading && !s.error) void prepareNext(loadToken);
   },
 
   /** Springt zu einem Eintrag der Warteschlange. */

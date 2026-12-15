@@ -1,68 +1,97 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, Text, View } from 'react-native';
 
+import { HomeRow } from '@/components/HomeRow';
 import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StateView } from '@/components/ui/StateView';
-import { TrackCard } from '@/components/ui/TrackCard';
-import { getRecentlyPlayed } from '@/database/libraryRepo';
-import { AudioPlayerService } from '@/services/AudioPlayerService';
-import { longPressMenu } from '@/services/playlistStore';
-import { spacing } from '@/theme/theme';
-import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
-import { formatDuration } from '@/utils/format';
+import { greeting } from '@/services/home';
+import { loadHome, type HomeSection } from '@/services/HomeService';
+import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
+import { RecommendationService } from '@/services/RecommendationService';
+import { toast } from '@/services/toastStore';
+import { fonts, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
-type LoadState = { kind: 'loading' } | { kind: 'ready'; items: UnifiedItem[] } | { kind: 'error'; message: string };
+type LoadState = { kind: 'loading' } | { kind: 'ready'; sections: HomeSection[] } | { kind: 'error'; message: string };
 
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Startseite (Plan v9.0, B2): sofort aus Datenbank und Zwischenspeicher, Neues kommt im Hintergrund dazu. */
 export default function StartScreen() {
-  const [recent, setRecent] = useState<LoadState>({ kind: 'loading' });
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [searching, setSearching] = useState(false);
+  const [pulling, setPulling] = useState(false);
+  const { offlineMode } = usePlaybackSettings();
+  const latest = useRef(0);
 
-  const load = useCallback(() => {
-    getRecentlyPlayed(10)
-      .then((items) => setRecent({ kind: 'ready', items }))
-      .catch((e: unknown) => setRecent({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
+  const show = useCallback(async () => {
+    const turn = ++latest.current;
+    try {
+      const sections = await loadHome();
+      if (turn === latest.current) setState({ kind: 'ready', sections });
+    } catch (e) {
+      if (turn === latest.current) setState({ kind: 'error', message: errorText(e) });
+    }
   }, []);
 
-  useFocusEffect(load);
+  useFocusEffect(
+    useCallback(() => {
+      void show();
+      setSearching(true);
+      RecommendationService.refresh()
+        .then((changed) => (changed ? show() : undefined))
+        .catch(() => undefined) // ohne Netz bleibt der letzte Stand
+        .finally(() => setSearching(false));
+    }, [show]),
+  );
+
+  const pull = async () => {
+    setPulling(true);
+    try {
+      if (playbackSettings.get().offlineMode) toast.show('Im Offline-Modus gibt es keine neuen Vorschläge.');
+      else await RecommendationService.refresh(true);
+    } catch (e) {
+      toast.show(`Neue Vorschläge konnten nicht geladen werden: ${errorText(e)}`, 4000);
+    }
+    await show();
+    setPulling(false);
+  };
 
   return (
-    <Screen>
-      <View>
-        <SectionHeader title="Zuletzt gehört" />
-        {recent.kind === 'loading' ? (
-          <StateView kind="loading" />
-        ) : recent.kind === 'error' ? (
-          <StateView kind="error" message={recent.message} onRetry={load} />
-        ) : recent.items.length === 0 ? (
-          <View style={{ gap: spacing.md }}>
-            <StateView
-              kind="empty"
-              icon="🎧"
-              title="Noch nichts gehört"
-              message="Such nach einem Song, Künstler oder Album – hier erscheint dann, was du zuletzt gehört hast."
-            />
-            <PillButton label="Zur Suche" variant="primary" onPress={() => router.navigate('/search')} />
-          </View>
-        ) : (
-          <View style={{ gap: spacing.md }}>
-            {recent.items.map((item, i, all) => (
-              <TrackCard
-                key={item.id}
-                title={item.title}
-                subtitle={item.artist}
-                badge={SOURCE_BADGE[item.source]}
-                artworkUrl={item.artworkUrl}
-                meta={formatDuration(item.durationSec)}
-                onPress={() => AudioPlayerService.playItems(all, i)}
-                onLongPress={longPressMenu(item)}
-                downloadId={item.id}
-              />
-            ))}
-          </View>
-        )}
-      </View>
+    <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[colors.accent]} progressBackgroundColor={colors.card} />}>
+      <Text style={styles.greeting} accessibilityRole="header">
+        {greeting(new Date().getHours())}
+      </Text>
+      {state.kind === 'loading' ? (
+        <StateView kind="loading" />
+      ) : state.kind === 'error' ? (
+        <StateView kind="error" message={state.message} onRetry={show} />
+      ) : state.sections.length === 0 ? (
+        <View style={styles.empty}>
+          <StateView
+            kind="empty"
+            icon="🎧"
+            title="Hier entsteht deine Startseite"
+            message="Hör ein paar Songs oder folge Künstlern. Dann erscheinen hier deine Musik, Neuerscheinungen und Empfehlungen."
+          />
+          <PillButton label="Zur Suche" variant="primary" onPress={() => router.navigate('/search')} />
+        </View>
+      ) : (
+        state.sections.map((s) => <HomeRow key={s.id} section={s} />)
+      )}
+      {searching && !pulling && !offlineMode && state.kind === 'ready' && state.sections.length > 0 ? (
+        <Text style={styles.hint}>Neue Vorschläge werden gesucht …</Text>
+      ) : null}
     </Screen>
   );
 }
+
+const useStyles = themedStyles(({ colors }) => ({
+  greeting: { color: colors.text, fontSize: 24, fontWeight: fonts.weight.heavy },
+  empty: { gap: spacing.md },
+  hint: { color: colors.textMuted, fontSize: fonts.size.caption, textAlign: 'center' },
+}));

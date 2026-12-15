@@ -23,6 +23,7 @@ import {
   type PlaylistEntry,
   type PlaylistSummary,
 } from '@/database/playlistRepo';
+import { ownPlaylistItem } from '@/database/recentRepo';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { retryImports } from '@/services/importMatcher';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
@@ -85,6 +86,7 @@ export default function PlaylistScreen() {
   const { playlist } = state;
   const entries = order === 'own' ? state.entries : sortByName(state.entries, order, (e) => e.item.title, (e) => e.item.artist);
   const items = entries.map((e) => e.item);
+  const context = ownPlaylistItem(playlist.id, playlist.name);
   const missing = items.filter((i) => i.unresolved).length;
   const searching = items.filter((i) => i.source === 'import').length - missing;
 
@@ -143,7 +145,7 @@ export default function PlaylistScreen() {
               <Text style={styles.heroIcon}>{playlist.icon}</Text>
               <Text style={styles.count}>{pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist</Text>
             </View>
-            <PlayAllButtons getItems={async () => items} disabled={entries.length === missing} />
+            <PlayAllButtons context={context} getItems={async () => items} disabled={entries.length === missing} />
             <SaveOfflineButton
               items={items}
               onSave={async () => {
@@ -185,7 +187,7 @@ export default function PlaylistScreen() {
         renderRow={(entry, handle) => (
           <SongCard
             item={entry.item}
-            onPress={() => AudioPlayerService.playItems(items, items.indexOf(entry.item))}
+            onPress={() => AudioPlayerService.playItems(items, items.indexOf(entry.item), undefined, context)}
             meta={
               <View style={styles.metaRow}>
                 <Text style={styles.meta}>{formatDuration(entry.item.durationSec)}</Text>
