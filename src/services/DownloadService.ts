@@ -18,6 +18,8 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 import { withoutToken } from '@/utils/redact';
 import { formatBytes } from '@/utils/format';
 
+import SystemModule from '../../modules/system/index';
+
 import { createRateLimiter, fileBaseName } from './downloadUtils';
 import { onFavoritesChanged } from './favoritesStore';
 import { loadLyrics } from './LyricsService';
@@ -44,9 +46,11 @@ export interface DownloadSettings {
   quality: Extract<StreamQuality, 'normal' | 'high' | 'best'>;
   /** Songs unter den Favoriten automatisch offline speichern. */
   favorites: boolean;
+  /** Wohin neue Downloads kommen; vorhandene bleiben, wo sie sind. */
+  storage: 'phone' | 'sd';
 }
 
-export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { wifiOnly: true, speedMBs: 0, parallel: 2, limitGB: 0, quality: 'high', favorites: false };
+export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { wifiOnly: true, speedMBs: 0, parallel: 2, limitGB: 0, quality: 'high', favorites: false, storage: 'phone' };
 export const DOWNLOAD_SETTINGS_KEY = 'downloads';
 
 export interface DownloadInfo {
@@ -58,12 +62,23 @@ export interface DownloadInfo {
 }
 
 /** Warum gerade nichts lädt. */
-export type DownloadBlock = 'offlineMode' | 'wifi' | 'offline' | 'limit' | 'disk' | null;
+export type DownloadBlock = 'offlineMode' | 'wifi' | 'offline' | 'limit' | 'sd' | 'disk' | null;
 
 const MB = 1024 * 1024;
 const MIN_FREE_BYTES = 200 * MB;
 
-const dir = () => new Directory(Paths.document, 'downloads');
+/** SD-Karte, falls eine eingelegt ist (Modul `system`, APK ab 0.6.0). */
+const sdCard = () => SystemModule?.sdCard() ?? null;
+/** Ordner für neue Downloads. */
+function dir(): Directory {
+  if (settings.storage === 'phone') return new Directory(Paths.document, 'downloads');
+  const card = sdCard();
+  if (!card) throw new Error('Die SD-Karte fehlt.');
+  return new Directory(card.uri, 'downloads');
+}
+/** Alle Ordner, in denen Downloads liegen können. */
+const allDirs = () => [Paths.document.uri, sdCard()?.uri].filter((uri) => !!uri).map((uri) => new Directory(uri!, 'downloads'));
+const freeBytes = () => (settings.storage === 'sd' ? (sdCard()?.free ?? 0) : Paths.availableDiskSpace);
 
 let settings: DownloadSettings = DEFAULT_DOWNLOAD_SETTINGS;
 let infos = new Map<string, DownloadInfo>();
@@ -124,7 +139,8 @@ function currentBlock(): DownloadBlock {
   if (network?.isConnected === false || network?.type === NetworkStateType.NONE) return 'offline';
   if (settings.wifiOnly && network && network.type !== NetworkStateType.WIFI && network.type !== NetworkStateType.ETHERNET) return 'wifi';
   if (settings.limitGB && usedBytes() + CHUNK > settings.limitGB * 1024 * MB) return 'limit';
-  if (Paths.availableDiskSpace < MIN_FREE_BYTES) return 'disk';
+  if (settings.storage === 'sd' && !sdCard()) return 'sd';
+  if (freeBytes() < MIN_FREE_BYTES) return 'disk';
   return null;
 }
 
@@ -239,9 +255,10 @@ function abortAll(): BlockedError {
 
 function deleteFiles(id: string) {
   const base = fileBaseName(id);
-  const folder = dir();
-  if (!folder.exists) return;
-  for (const entry of folder.list()) if (entry instanceof File && entry.name.startsWith(`${base}.`)) entry.delete();
+  for (const folder of allDirs()) {
+    if (!folder.exists) continue;
+    for (const entry of folder.list()) if (entry instanceof File && entry.name.startsWith(`${base}.`)) entry.delete();
+  }
 }
 
 /** Was automatisch offline sein soll, aber noch fehlt: Playlists mit „Offline speichern“, auf Wunsch die Favoriten. */
@@ -306,8 +323,7 @@ export const DownloadService = {
     for (const t of running) t.ctrl.abort();
     await Promise.all(running.map((t) => t.finished.catch(() => undefined)));
     await deleteDownloadRows('all');
-    const folder = dir();
-    if (folder.exists) folder.delete();
+    for (const folder of allDirs()) if (folder.exists) folder.delete();
     pump();
   },
 
@@ -348,7 +364,8 @@ export const DownloadService = {
   /** Cover-Datei eines fertigen Downloads (für Benachrichtigung und Listen ohne Netz). */
   artworkFor: (id: string) => infos.get(id)?.artworkUri,
   usedBytes,
-  freeBytes: () => Paths.availableDiskSpace,
+  freeBytes,
+  sdCard,
   describeBlock(b: DownloadBlock): string | null {
     switch (b) {
       case 'offlineMode':
@@ -359,8 +376,10 @@ export const DownloadService = {
         return 'Keine Verbindung – Downloads pausiert.';
       case 'limit':
         return `Speicher-Obergrenze erreicht (${formatBytes(usedBytes())} von ${settings.limitGB} GB).`;
+      case 'sd':
+        return 'Die SD-Karte fehlt. Leg sie wieder ein oder wähle in den Einstellungen den Speicher des Handys.';
       case 'disk':
-        return 'Kaum noch freier Speicher auf dem Handy.';
+        return settings.storage === 'sd' ? 'Kaum noch freier Speicher auf der SD-Karte.' : 'Kaum noch freier Speicher auf dem Handy.';
       default:
         return null;
     }

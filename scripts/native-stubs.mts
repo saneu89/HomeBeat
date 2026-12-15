@@ -33,11 +33,46 @@ const stubs: Record<string, string> = {
     const devices = {
       beginWork: async (id) => { native.work.push(id); },
       endAllWork: async () => { native.ended++; },
+      searchDlna: async (on) => { native.searching = on; },
+      startMediaServer: async (host) => { native.server = host; },
+      serveMedia: async (uri, headers, mime, extension) => { native.served = { uri, mime }; return 'http://handy:1/lied.' + extension; },
+      stopMediaServer: async () => { native.server = null; },
+      disconnectCast: async () => undefined,
       addListener: (event, l) => { native.on[event] = l; },
     };
-    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
+    /** Modul „HomeBeatSystem“: system.card = eingelegte SD-Karte, system.equalizer = zuletzt gesetzte Werte. */
+    export const system = { card: null, equalizer: null };
+    const homebeatSystem = {
+      setEqualizer: async (gains) => { system.equalizer = gains; return true; },
+      systemColors: () => null,
+      sdCard: () => system.card,
+    };
+    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
+  // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen.
+  'expo-notifications': js(`
+    export const notes = { granted: false, answer: true, shown: [] };
+    export const AndroidImportance = { DEFAULT: 3 }, SchedulableTriggerInputTypes = { DATE: 'date' };
+    export const setNotificationHandler = () => {}, setNotificationChannelAsync = async () => {};
+    export const getPermissionsAsync = async () => ({ granted: notes.granted });
+    export const requestPermissionsAsync = async () => ({ granted: notes.granted = notes.answer });
+    export const getAllScheduledNotificationsAsync = async () => [];
+    export const scheduleNotificationAsync = async (n) => { notes.shown.push(n); };
+    export const cancelScheduledNotificationAsync = async (id) => { notes.shown = notes.shown.filter((n) => n.identifier !== id); };`),
+  'expo-task-manager': js('export const tasks = {}; export const defineTask = (name, run) => { tasks[name] = run; }; export const isTaskRegisteredAsync = async () => true;'),
+  'expo-background-task': js(`
+    export const background = { registered: null };
+    export const BackgroundTaskResult = { Success: 1, Failed: 2 };
+    export const registerTaskAsync = async (_, o) => { background.registered = o; };
+    export const unregisterTaskAsync = async () => { background.registered = null; };`),
+  // `updates.available` = Kennung des Updates auf dem Server.
+  'expo-updates': js(`
+    export const updates = { available: null, checks: 0, fail: false };
+    export const isEnabled = true;
+    export const checkForUpdateAsync = async () => { updates.checks++; if (updates.fail) throw new Error('kein Netz'); return { isAvailable: !!updates.available }; };
+    export const fetchUpdateAsync = async () => ({ isNew: true, manifest: { id: updates.available } });`),
+  'expo-constants': js("export default { expoConfig: { version: '0.6.0' } };"),
   'expo-router': js('export const pushed = []; export const router = { push: (r) => pushed.push(r) };'),
   '@rntp/player': js(`
     const names = new Proxy({}, { get: (_, k) => k });

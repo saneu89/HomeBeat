@@ -19,6 +19,8 @@ export interface BackgroundImage {
 export interface Design {
   palette: PaletteId;
   accent: string;
+  /** Akzent und Hintergrund vom Handy („Material You“, ab Android 12); gehen vor Thema und Akzent. */
+  systemColors: boolean;
   /** Eigene Farben; null = automatisch. */
   background: string | null;
   card: string | null;
@@ -50,6 +52,7 @@ export interface Design {
 export const DEFAULT_DESIGN: Design = {
   palette: 'klassisch',
   accent: DEFAULT_ACCENT,
+  systemColors: false,
   background: null,
   card: null,
   text: null,
@@ -89,6 +92,7 @@ function isImage(v: unknown): boolean {
 const VALID: { [K in keyof Design]: (v: unknown) => boolean } = {
   palette: (v) => typeof v === 'string' && Object.hasOwn(PALETTES, v),
   accent: isHex,
+  systemColors: bool,
   background: ownColor,
   card: ownColor,
   text: ownColor,

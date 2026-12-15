@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
+import { ReminderButton } from '@/components/ReminderButton';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
@@ -51,7 +52,7 @@ export default function HomeListScreen() {
           initialNumToRender={12}
           windowSize={7}
           ListHeaderComponent={songs.length > 1 ? <PlayAllButtons getItems={async () => songs} /> : undefined}
-          renderItem={({ item: { item, sub, progress, onPress } }) => (
+          renderItem={({ item: { item, sub, progress, onPress, upcoming } }) => (
             <TrackCard
               title={item.title}
               subtitle={sub}
@@ -61,7 +62,7 @@ export default function HomeListScreen() {
               onPress={onPress}
               onLongPress={longPressMenu(item)}
               downloadId={item.id}
-              meta={progress !== undefined ? `${Math.round(progress * 100)} %` : formatDuration(item.durationSec)}
+              meta={upcoming ? <ReminderButton release={upcoming} /> : progress !== undefined ? `${Math.round(progress * 100)} %` : formatDuration(item.durationSec)}
             />
           )}
         />

@@ -17,6 +17,9 @@ import { shuffled } from '@/utils/shuffle';
 
 import { keepAwake } from './background';
 import { castStore } from './castStore';
+import { DlnaService } from './dlna/DlnaService';
+import { dlnaStore, isDlna } from './dlna/store';
+import { applyEqualizer } from './equalizer';
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
 import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
@@ -136,7 +139,8 @@ async function resolveEntry(entry: QueueEntry, token: number): Promise<ResolveRe
 function applyVolume() {
   const entry = currentEntry();
   const loudnessDb = entry ? resolved.get(entry.uid)?.stream.loudnessDb : undefined;
-  TrackPlayer.setVolume(volumeFor(loudnessDb, playbackSettings.get().loudness));
+  // Läuft der Ton auf einem DLNA-Gerät, spielt das Handy stumm mit.
+  TrackPlayer.setVolume(isDlna() ? 0 : volumeFor(loudnessDb, playbackSettings.get().loudness));
 }
 
 /** Im Offline-Modus abspielbar: Download, Datei auf dem Handy oder Hör-Cache. */
@@ -193,7 +197,7 @@ async function load(options: LoadOptions): Promise<void> {
 
   // Abspielgeschwindigkeit nur bei Hörbüchern und Podcasts
   const speech = SPEECH_TYPES.has(entry.item.type);
-  TrackPlayer.setPlaybackSpeed(speech ? s.playbackSpeed : 1);
+  TrackPlayer.setPlaybackSpeed(speech && !isDlna() ? s.playbackSpeed : 1);
 
   try {
     const result = await resolveEntry(entry, token);
@@ -205,6 +209,7 @@ async function load(options: LoadOptions): Promise<void> {
     TrackPlayer.setMediaItems([toMediaItem(entry, result)]);
     if (startAt && startAt > 1) TrackPlayer.seekTo(startAt);
     if (options.autoplay) TrackPlayer.play();
+    if (isDlna()) void DlnaService.load(entry.item, result.stream, options.autoplay, startAt);
     publishNowPlaying(entry, result);
     playerStore.set({ loading: false });
     // Bei einer Wiederherstellung nach einem Fehler nicht erneut als „gespielt“ zählen
@@ -239,6 +244,7 @@ function failStop(entry: QueueEntry, reason: string) {
   logPlaybackError({ song: [entry.item.artist, entry.item.title].filter(Boolean).join(' – '), message, details });
   toast.show(message);
   TrackPlayer.pause();
+  DlnaService.setPlaying(false);
   const active = TrackPlayer.getActiveMediaItemIndex();
   if (active != null && TrackPlayer.getQueue().length > active) {
     // Vorab geladenen nächsten Titel entfernen, damit nichts von selbst weiterläuft.
@@ -338,12 +344,15 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   playerStore.set({ index: idx, error: null, errorDetails: [] });
   const entry = s.queue[idx];
   const result = resolved.get(entry.uid);
-  if (result) publishNowPlaying(entry, result);
+  if (result) {
+    publishNowPlaying(entry, result);
+    if (isDlna()) void DlnaService.load(entry.item, result.stream, true);
+  }
   applyVolume();
   recordPlay(entry).catch(() => undefined);
   if (SPEECH_TYPES.has(entry.item.type)) {
     getPosition(entry.item.id)
-      .then((at) => at && currentEntry() === entry && TrackPlayer.seekTo(at))
+      .then((at) => at && currentEntry() === entry && AudioPlayerService.seekTo(at))
       .catch(() => undefined);
   }
 
@@ -413,6 +422,25 @@ function onCastChange() {
   }
 }
 
+// ─── DLNA-Geräte im WLAN ─────────────────────────────
+
+let dlnaState = dlnaStore.get().state;
+
+function onDlnaChange() {
+  const { state } = dlnaStore.get();
+  if (state === dlnaState) return;
+  const was = dlnaState;
+  dlnaState = state;
+  const entry = currentEntry();
+  if (state === 'connected' && entry && !playerStore.get().error) {
+    // Neu laden, weil das Gerät nicht jedes Format kann.
+    void loadCurrent({ autoplay: TrackPlayer.isPlaying(), recovery: true, startAt: entry.item.isLive ? undefined : TrackPlayer.getProgress().position });
+  } else if (was === 'connected') {
+    TrackPlayer.pause(); // sonst spielte plötzlich das Handy laut weiter
+    applyVolume();
+  }
+}
+
 // ─── Schlaf-Timer ────────────────────────────────────
 
 function applySleepTimerAfterLoad() {
@@ -445,6 +473,8 @@ export const AudioPlayerService = {
         taskRemovedBehavior: 'stop',
         // Beides braucht die Manifest-Einträge aus modules/devices (APK ab 0.5.0).
         ...(Devices && { cast: DEFAULT_CAST_RECEIVER_APP_ID, autoStartJs: true }),
+        // Das Bild legt das Config-Plugin von expo-notifications unter diesem Namen an (app.json).
+        notification: { channelId: 'wiedergabe', channelName: 'Wiedergabe', smallIcon: 'notification_icon' },
       },
     });
     TrackPlayer.setCommands({
@@ -464,6 +494,10 @@ export const AudioPlayerService = {
         if (queue.length > active + 1) cmd.performDefault();
         else return AudioPlayerService.next();
       },
+      seek: (cmd) => {
+        cmd.performDefault();
+        DlnaService.seek(cmd.position);
+      },
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
     TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
@@ -471,8 +505,16 @@ export const AudioPlayerService = {
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();
     });
-    TrackPlayer.addEventListener(Event.IsPlayingChanged, rememberPosition);
+    TrackPlayer.addEventListener(Event.IsPlayingChanged, () => {
+      rememberPosition();
+      // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
+      if (TrackPlayer.isPlaying()) {
+        DlnaService.setPlaying(true);
+        void applyEqualizer();
+      } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) DlnaService.setPlaying(false);
+    });
     castStore.subscribe(onCastChange);
+    dlnaStore.subscribe(onDlnaChange);
     Devices?.addListener('onBluetoothConnected', () => {
       if (playbackSettings.get().bluetoothResume) AudioPlayerService.resume();
     });
@@ -550,7 +592,7 @@ export const AudioPlayerService = {
   async playAt(item: UnifiedItem, seconds: number): Promise<void> {
     const s = playerStore.get();
     if (currentEntry(s)?.item.id !== item.id || s.error || s.loading) return AudioPlayerService.playItems([item], 0, seconds);
-    TrackPlayer.seekTo(seconds);
+    AudioPlayerService.seekTo(seconds);
     TrackPlayer.play();
   },
 
@@ -634,7 +676,7 @@ export const AudioPlayerService = {
   async previous() {
     const s = playerStore.get();
     if (TrackPlayer.getProgress().position > 3 || s.index <= 0) {
-      TrackPlayer.seekTo(0);
+      AudioPlayerService.seekTo(0);
       return;
     }
     playerStore.set({ index: s.index - 1 });
@@ -643,6 +685,7 @@ export const AudioPlayerService = {
 
   seekTo(seconds: number) {
     TrackPlayer.seekTo(seconds);
+    DlnaService.seek(seconds);
   },
 
   /** Sleep-Timer: Aus / 15 / 30 / 60 Min / Titelende (nativ in @rntp/player). */
@@ -657,7 +700,7 @@ export const AudioPlayerService = {
   setPlaybackSpeed(speed: number) {
     playerStore.set({ playbackSpeed: speed });
     const cur = currentEntry();
-    if (cur && SPEECH_TYPES.has(cur.item.type)) TrackPlayer.setPlaybackSpeed(speed);
+    if (cur && SPEECH_TYPES.has(cur.item.type) && !isDlna()) TrackPlayer.setPlaybackSpeed(speed);
   },
 
   isSpeechContent(item: UnifiedItem | undefined): boolean {

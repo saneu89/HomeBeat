@@ -4,6 +4,7 @@ import { setSetting } from '@/database/settingsRepo';
 import { readSettingSync } from '@/database/settingsSync';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
+import type { EqPreset } from './equalizer';
 import type { StreamQuality } from './streams/types';
 
 export type LoudnessLevel = 'off' | 'quiet' | 'normal' | 'loud';
@@ -28,6 +29,9 @@ export interface PlaybackSettings {
   playerView: 'cover' | 'lyrics';
   /** Beim Verbinden mit einem Bluetooth-Gerät weiterspielen, solange HomeBeat noch läuft. */
   bluetoothResume: boolean;
+  eqPreset: EqPreset;
+  /** Fünf Werte in dB, gelten bei „Eigene“. */
+  eqGains: number[];
 }
 
 const KEY = 'playback';
@@ -43,6 +47,8 @@ const DEFAULTS: PlaybackSettings = {
   autoplay: true,
   playerView: 'cover',
   bluetoothResume: false,
+  eqPreset: 'aus',
+  eqGains: [],
 };
 
 export const OFFLINE_MESSAGE = 'Der Offline-Modus ist an.';

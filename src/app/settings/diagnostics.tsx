@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
@@ -5,6 +6,7 @@ import { Group, Row, SettingsPage, useSettingsStyles } from '@/components/settin
 import { PillButton } from '@/components/ui/PillButton';
 import { testSources } from '@/services/DiagnosticsService';
 import { recentPlaybackErrors } from '@/services/errorLog';
+import { toast } from '@/services/toastStore';
 
 /** Diagnose: Quellen testen, letzte Abspielfehler, Bericht teilen. */
 export default function DiagnosticsScreen() {
@@ -24,6 +26,11 @@ export default function DiagnosticsScreen() {
     }
   };
 
+  const copy = async () => {
+    const done = !!report && (await Clipboard.setStringAsync(report).catch(() => false));
+    toast.show(done ? 'Bericht kopiert' : 'Kopieren hat nicht geklappt.');
+  };
+
   return (
     <SettingsPage title="Diagnose">
       <Group>
@@ -32,7 +39,7 @@ export default function DiagnosticsScreen() {
           desc="Sucht bei jeder Quelle einen bekannten Song und probiert jeden Abrufweg einzeln (bei YouTube jeden Client-Typ). Der Bericht enthält auch die letzten Abspielfehler.">
           <View style={settingsStyles.buttonRow}>
             <PillButton label={testing ? 'Teste Quellen …' : 'Quellen testen'} onPress={run} disabled={testing} />
-            {/* Android-Teilen-Menü bietet „Kopieren“; expo-clipboard bräuchte einen neuen Development Build. */}
+            <PillButton label="Bericht kopieren" onPress={() => void copy()} disabled={!report || testing} />
             <PillButton label="Bericht teilen" onPress={() => report && Share.share({ message: report })} disabled={!report || testing} />
           </View>
           {report ? (

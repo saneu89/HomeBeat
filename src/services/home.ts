@@ -100,7 +100,7 @@ const FOR_YOU_DAYS = 28;
 export const isRelevant = (date: string, now: Date) => date >= isoDay(now, -FOLLOWED_DAYS);
 
 /** Ohne Zusätze in Klammern: „Play (Deluxe)“ ist dieselbe Veröffentlichung wie „Play“. */
-const releaseKey = (r: Release) =>
+export const releaseKey = (r: Release) =>
   `${foldText(r.item.artist)}|${normalizeText(r.item.title.replace(/\s*[([].*$/, '')) || foldText(r.item.title)}`;
 
 /** Ausgaben derselben Veröffentlichung zusammenfassen; es bleibt der kürzeste Titel, bei Gleichstand der erste. */

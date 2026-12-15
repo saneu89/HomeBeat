@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 
-import { DeviceSheet } from '@/components/player/DeviceButton';
+import { DeviceSheet, useConnectedDevice } from '@/components/player/DeviceButton';
 import { ActionRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
-import { useCast } from '@/services/castStore';
 import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 
@@ -24,7 +23,7 @@ async function bluetoothAllowed(): Promise<boolean> {
 /** Auto & Geräte (Plan v9.0, A4): Bluetooth, Lautsprecher & TV, Android Auto. */
 export default function DeviceSettingsScreen() {
   const { bluetoothResume } = usePlaybackSettings();
-  const { state, device } = useCast();
+  const device = useConnectedDevice();
   const [open, setOpen] = useState(false);
 
   const setResume = async (on: boolean) => {
@@ -43,7 +42,7 @@ export default function DeviceSettingsScreen() {
         />
       </Group>
       <Group title="Lautsprecher & TV">
-        <ActionRow label="Gerät wählen" desc={state === 'connected' ? `Verbunden mit ${device}` : 'Chromecast-Geräte im selben WLAN'} onPress={() => setOpen(true)} />
+        <ActionRow label="Gerät wählen" desc={device ? `Verbunden mit ${device}` : 'Chromecast- und DLNA-Geräte im selben WLAN'} onPress={() => setOpen(true)} />
       </Group>
       <Group title="Android Auto">
         <Row desc="Im Auto findest du deine Mixe, Favoriten, Playlists, Downloads und Radiosender." />

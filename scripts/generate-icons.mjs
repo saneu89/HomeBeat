@@ -12,7 +12,7 @@
  * Aufruf: npm run icons
  */
 import sharp from 'sharp';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +44,73 @@ function whiteToAlpha(data, width, height) {
     out[i * 4 + 3] = Math.round(alpha * 255);
   }
   return out;
+}
+
+/** Weitere App-Symbole (Einstellungen → Darstellung) für das Modul `system` und das Symbol der Benachrichtigungen. */
+async function alternativeIcons(logo, width, height) {
+  const res = join(root, 'modules', 'system', 'android', 'src', 'main', 'res');
+  const file = (folder, name) => {
+    mkdirSync(join(res, folder), { recursive: true });
+    return join(res, folder, name);
+  };
+  const ADAPT = 1024;
+  /** Farben des Logos ändern: `recolor(r, g, b)` → neue Farbe. */
+  const recolored = async (recolor) => {
+    const { data } = await sharp(logo).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) data.set(recolor(data[i], data[i + 1], data[i + 2]), i);
+    return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  };
+  const mixTo = (color, share, r, g, b) => [r, g, b].map((c, k) => Math.round(c + (color[k] - c) * share));
+  const gradient = (stops) =>
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${ADAPT}" height="${ADAPT}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">${stops
+        .map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`)
+        .join('')}</linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`,
+    );
+  const icons = {
+    // Schwarzes wird hell, Rotes bleibt rot und wird etwas kräftiger.
+    dunkel: {
+      logo: await recolored((r, g, b) => (r - Math.max(g, b) > 60 ? mixTo([255, 60, 80], 0.6, r, g, b) : [243, 244, 246])),
+      background: gradient(['#1f2430', '#0c0d12']),
+    },
+    bunt: { logo: await recolored(() => [255, 255, 255]), background: gradient(['#f97316', '#e11d48', '#7c3aed', '#2563eb']) },
+  };
+  for (const [name, { logo: colored, background }] of Object.entries(icons)) {
+    const foreground = await sharp({ create: { width: ADAPT, height: ADAPT, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: colored, gravity: 'center' }])
+      .png()
+      .toBuffer();
+    // 432 px = 108 dp auf den schärfsten Handys
+    await sharp(foreground).resize(432, 432).webp({ quality: 90 }).toFile(file('drawable-xxxhdpi', `homebeat_${name}_logo.webp`));
+    await sharp(background).resize(432, 432).webp({ quality: 90 }).toFile(file('drawable-xxxhdpi', `homebeat_${name}_flaeche.webp`));
+    writeFileSync(
+      file('mipmap-anydpi-v26', `homebeat_${name}.xml`),
+      `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@drawable/homebeat_${name}_flaeche" />
+  <foreground android:drawable="@drawable/homebeat_${name}_logo" />
+</adaptive-icon>
+`,
+    );
+    // Android 7 und Vorschau in den Einstellungen: sichtbarer Bereich (72 von 108 dp) mit runden Ecken
+    const visible = Math.round((ADAPT * 72) / 108);
+    const edge = Math.round((ADAPT - visible) / 2);
+    const flat = await sharp(await sharp(background).composite([{ input: foreground }]).png().toBuffer())
+      .extract({ left: edge, top: edge, width: visible, height: visible })
+      .resize(192, 192)
+      .composite([{ input: Buffer.from('<svg width="192" height="192"><rect width="192" height="192" rx="42"/></svg>'), blend: 'dest-in' }])
+      .webp({ quality: 90 })
+      .toBuffer();
+    await sharp(flat).toFile(file('mipmap-xxxhdpi', `homebeat_${name}.webp`));
+    await sharp(flat).toFile(join(OUT, `app-icon-${name}.webp`));
+  }
+
+  // Benachrichtigungen: Android nimmt nur die Form, weiß auf durchsichtig. Das Logo wäre bei 24 dp ein Fleck → Haus mit Kopfhörer.
+  const bell = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="#fff">
+    <path d="M4.2 13.2v-1.4a7.8 7.8 0 0 1 15.6 0v1.4" fill="none" stroke="#fff" stroke-width="2"/>
+    <rect x="1.8" y="12" width="4" height="7" rx="1.8"/><rect x="18.2" y="12" width="4" height="7" rx="1.8"/>
+    <path d="M12 8.6 7.4 12.6V20.6H16.6V12.6Z"/></svg>`);
+  await sharp(bell).png().toFile(join(OUT, 'notification-icon.png'));
 }
 
 async function main() {
@@ -134,6 +201,8 @@ async function main() {
 
   // Favicon (nur Web, der Vollständigkeit halber)
   await sharp(join(OUT, 'icon.png')).resize(48, 48).png().toFile(join(OUT, 'favicon.png'));
+
+  await alternativeIcons(adaptLogo, aw, ah);
 
   console.log(`Adaptive Icon: Logo ${aw}×${ah} px, max. Radius ${(maxR * scale).toFixed(0)} px von ${safeRadius.toFixed(0)} px (sicherer Kreis)`);
   console.log('Fertig: assets/images/*');

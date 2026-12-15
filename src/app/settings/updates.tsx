@@ -1,12 +1,15 @@
 import Constants from 'expo-constants';
-import { useState } from 'react';
-import { Linking, Text } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, Text } from 'react-native';
 
-import { ActionRow, Group, Row, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
+import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
 import { compareVersions } from '@/config/remote';
 import { versionLines } from '@/services/DiagnosticsService';
+import { notificationsAllowed } from '@/services/notifications';
 import { refreshRemoteConfig, remoteConfig } from '@/services/RemoteConfigService';
+import { toast } from '@/services/toastStore';
+import { setUpdateNotices, updateNoticesOn } from '@/services/updateNotice';
 import { checkForUpdateNow } from '@/services/UpdateService';
 
 /** Updates: installierte Version, aktives Update, Fern-Konfiguration, „Jetzt nach Updates suchen“, Änderungsverlauf. */
@@ -17,6 +20,26 @@ export default function UpdatesScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [app, setApp] = useState(() => remoteConfig().app);
+
+  const [notices, setNotices] = useState(true);
+  const [allowed, setAllowed] = useState(true);
+
+  const loadNotices = useCallback(() => {
+    updateNoticesOn().then(setNotices, () => undefined);
+    notificationsAllowed().then(setAllowed, () => undefined);
+  }, []);
+  // Auch nach der Rückkehr aus den Android-Einstellungen.
+  useEffect(() => {
+    loadNotices();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && loadNotices());
+    return () => sub.remove();
+  }, [loadNotices]);
+  const changeNotices = (on: boolean) => {
+    setNotices(on);
+    setUpdateNotices(on)
+      .catch((e: unknown) => toast.show(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, 4000))
+      .finally(loadNotices);
+  };
 
   const check = async () => {
     setChecking(true);
@@ -47,6 +70,19 @@ export default function UpdatesScreen() {
         {newApk ? (
           <Row label="Neue App-Version" value={newApk.latestVersion} desc={newApk.message ?? 'Diese Version muss neu installiert werden.'}>
             <PillButton label="Herunterladen" variant="primary" onPress={() => Linking.openURL(newApk.downloadUrl)} />
+          </Row>
+        ) : null}
+      </Group>
+      <Group title="Mitteilungen">
+        <SwitchRow
+          label="Bei Updates benachrichtigen"
+          desc="Einmal am Tag prüfen und Bescheid sagen. Android legt den genauen Zeitpunkt fest, meist zwischen 6 und 8 Uhr."
+          value={notices}
+          onChange={changeNotices}
+        />
+        {notices && !allowed ? (
+          <Row desc="Android lässt HomeBeat noch keine Mitteilungen zeigen.">
+            <PillButton label="Android-Einstellungen öffnen" onPress={() => void Linking.openSettings()} />
           </Row>
         ) : null}
       </Group>

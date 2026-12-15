@@ -30,6 +30,11 @@ const QUALITIES: { label: string; value: DownloadSettings['quality'] }[] = [
   { label: 'Beste', value: 'best' },
 ];
 
+const STORAGES: { label: string; value: DownloadSettings['storage'] }[] = [
+  { label: 'Handy', value: 'phone' },
+  { label: 'SD-Karte', value: 'sd' },
+];
+
 const CACHE_SIZES: { label: string; value: PlaybackSettings['cacheMB'] }[] = [
   { label: '256 MB', value: 256 },
   { label: '512 MB', value: 512 },
@@ -105,8 +110,14 @@ export default function DownloadSettingsScreen() {
         <Row
           label="Downloads"
           value={formatBytes(DownloadService.usedBytes())}
-          desc={`Frei auf dem Handy: ${formatBytes(DownloadService.freeBytes())}. Die tatsächliche Qualität hängt von der Quelle ab.`}
+          desc={`Frei ${settings.storage === 'sd' ? 'auf der SD-Karte' : 'auf dem Handy'}: ${formatBytes(DownloadService.freeBytes())}. Die tatsächliche Qualität hängt von der Quelle ab.`}
         />
+        {settings.storage === 'sd' || DownloadService.sdCard() ? (
+          <>
+            <ChoiceRow label="Speicherort" options={STORAGES} value={settings.storage} onChange={(storage) => set({ storage })} />
+            <Row desc="Gilt für neue Downloads, vorhandene bleiben, wo sie sind. Ohne die SD-Karte spielen die Songs darauf nur mit Internet. Löschst du HomeBeat, sind sie auch auf der Karte weg." />
+          </>
+        ) : null}
         <ActionRow label="Offline-Downloads verwalten" href="/downloads" />
       </Group>
       <Group title="Cache">

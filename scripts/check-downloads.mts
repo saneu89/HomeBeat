@@ -186,7 +186,27 @@ await DownloadService.setSettings({ ...DEFAULT_DOWNLOAD_SETTINGS, wifiOnly: true
   ok('Speicher-Obergrenze und knapper Speicher pausieren mit Grund; Löschen gibt Platz frei');
 }
 
-// 7. Alle löschen: Dateien und Tabelle leer.
+// 7. SD-Karte: neue Downloads landen dort; ohne Karte wartet der Download.
+{
+  const { system } = (await import('expo')) as unknown as { system: { card: { uri: string; free: number } | null } };
+  system.card = { uri: 'file:///storage/karte/files', free: 10 * 1024 ** 3 };
+  await DownloadService.setSettings({ ...DownloadService.settings(), storage: 'sd' });
+  content.g = randomBytes(MB);
+  await DownloadService.add([song('g')]);
+  await until('g fertig', () => info('g')?.status === 'done');
+  assert.match(fileOf('g')![0], /^file:\/\/\/storage\/karte\/files\/downloads\//);
+  system.card = null;
+  content.h = randomBytes(1000);
+  await DownloadService.add([song('h')]);
+  await until('Karte fehlt', () => DownloadService.block() === 'sd');
+  assert.equal(info('h')?.status, 'queued');
+  await DownloadService.setSettings({ ...DownloadService.settings(), storage: 'phone' });
+  await until('h fertig', () => info('h')?.status === 'done');
+  system.card = { uri: 'file:///storage/karte/files', free: 10 * 1024 ** 3 };
+  ok('SD-Karte als Speicherort; fehlt sie, warten neue Downloads mit Grund');
+}
+
+// 8. Alle löschen: Dateien und Tabelle leer.
 {
   await DownloadService.removeAll();
   assert.equal([...files.keys()].filter((k) => k.includes('/downloads/')).length, 0);

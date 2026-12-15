@@ -25,10 +25,20 @@ private const val LE_AUDIO_CHANGED = "android.bluetooth.action.LE_AUDIO_CONNECTI
 /** Bis der Ton wirklich auf dem Gerät liegt; vorher spielte kurz der Handy-Lautsprecher. */
 private const val BLUETOOTH_SETTLE_MS = 1500L
 private const val WORK_TIMEOUT_MS = 120_000L
+private const val DLNA_TICK_MS = 3000L
 
 class DevicesModule : Module() {
   private val handler = Handler(Looper.getMainLooper())
   private var cast: CastDevices? = null
+  private var dlnaSearch: DlnaSearch? = null
+  private var mediaServer: MediaServer? = null
+  /** Takt zum Abgleich mit dem DLNA-Gerät; JS-Timer stehen still, sobald die App nicht sichtbar ist. */
+  private val dlnaTick = object : Runnable {
+    override fun run() {
+      sendEvent("onDlnaTick", emptyMap<String, Any?>())
+      handler.postDelayed(this, DLNA_TICK_MS)
+    }
+  }
   private val wakeLock by lazy {
     (requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager)
       .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homebeat:work")
@@ -49,7 +59,7 @@ class DevicesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Devices")
 
-    Events("onCastChange", "onBluetoothConnected")
+    Events("onCastChange", "onBluetoothConnected", "onDlnaFound", "onDlnaTick")
 
     // Ohne sichtbare App hält React Native alle Timer an, außer es läuft ein Headless-Task. `HomeBeatWork` (background.ts)
     // endet, sobald die Arbeit mit dieser Nummer fertig ist.
@@ -81,6 +91,27 @@ class DevicesModule : Module() {
       cast?.disconnect()
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("searchDlna") { on: Boolean ->
+      dlnaSearch?.stop()
+      dlnaSearch = if (on) DlnaSearch(requireContext()) { sendEvent("onDlnaFound", mapOf("location" to it)) }.also { it.start() } else null
+    }
+
+    // Webserver für das verbundene DLNA-Gerät; läuft bis stopMediaServer.
+    AsyncFunction("startMediaServer") { deviceHost: String ->
+      stopServer()
+      mediaServer = MediaServer(requireContext().applicationContext, deviceHost)
+      handler.postDelayed(dlnaTick, DLNA_TICK_MS)
+    }
+
+    AsyncFunction("serveMedia") { uri: String, headers: Map<String, String>, mime: String, extension: String ->
+      val server = mediaServer ?: throw IllegalStateException("Nicht verbunden")
+      server.add(MediaSource(uri, headers, mime), extension)
+    }
+
+    AsyncFunction("stopMediaServer") {
+      stopServer()
+    }
+
     OnStartObserving("onCastChange") {
       handler.post {
         if (cast == null) cast = CastDevices(requireContext()) { sendEvent("onCastChange", it) }.also { it.start() }
@@ -104,7 +135,15 @@ class DevicesModule : Module() {
     OnDestroy {
       handler.post(::stopCast)
       stopBluetooth()
+      dlnaSearch?.stop()
+      stopServer()
     }
+  }
+
+  private fun stopServer() {
+    handler.removeCallbacks(dlnaTick)
+    mediaServer?.stop()
+    mediaServer = null
   }
 
   private fun stopCast() {

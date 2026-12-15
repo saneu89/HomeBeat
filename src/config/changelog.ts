@@ -15,6 +15,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '0.6.0',
+    date: '15.12.2026',
+    title: 'Version 0.6.0',
+    items: [
+      'Neu: Musik auf Fernsehern, Receivern und Lautsprechern im WLAN',
+      'Neu: Mitteilung, wenn es ein Update gibt',
+      'Neu: Glocke erinnert dich an neue Alben deiner Künstler',
+      'Neu: Equalizer mit Voreinstellungen und eigenen Reglern',
+      'Neu: Downloads auf der SD-Karte speichern',
+      'Neu: Farben vom Handy übernehmen',
+      'Neu: App-Symbol in Dunkel oder Bunt',
+      'Neu: Diagnose-Bericht mit einem Tipp kopieren',
+    ],
+  },
+  {
     id: '2026-12-15-aussehen',
     date: '15.12.2026',
     title: 'HomeBeat, wie du es magst',

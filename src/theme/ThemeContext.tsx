@@ -6,7 +6,8 @@ import { readSettingSync } from '@/database/settingsSync';
 
 import { DEFAULT_DESIGN, isNight, parseDesign, type Design } from './design';
 import { loadFont } from './fontFiles';
-import { createTheme, typeset, type Theme } from './theme';
+import SystemModule from '../../modules/system/index';
+import { createTheme, typeset, type SystemColors, type Theme } from './theme';
 
 /** Einstellung „Darstellung“ (Tabelle `settings`, auch in der Sicherung). `accent` stammt aus der Zeit vor Paket D. */
 const KEY = 'design';
@@ -28,6 +29,9 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 // Synchron gelesen, damit schon der erste Bildschirm das gewählte Design hat.
 const loadDesign = () => parseDesign(readSettingSync(KEY), readSettingSync('accent'));
 
+/** null vor Android 12 und in APKs vor 0.6.0. */
+export const readSystemColors = (): SystemColors | null => SystemModule?.systemColors() ?? null;
+
 /** Laut Zeitplan dunkel; prüft jede Minute und bei der Rückkehr in die App. */
 function useNight({ mode, darkFrom, darkTo }: Design): boolean {
   const [hour, setHour] = useState(() => new Date().getHours());
@@ -43,6 +47,22 @@ function useNight({ mode, darkFrom, darkTo }: Design): boolean {
     };
   }, [mode]);
   return isNight(hour, darkFrom, darkTo);
+}
+
+/** Farben vom Handy; neu gelesen bei der Rückkehr in die App, weil sie am Hintergrundbild des Handys hängen. */
+function useSystemColors(on: boolean): SystemColors | null {
+  const [colors, setColors] = useState(readSystemColors);
+  useEffect(() => {
+    if (!on) return;
+    const read = () => setColors((old) => {
+      const next = readSystemColors();
+      return old?.accent === next?.accent && old?.neutral === next?.neutral ? old : next;
+    });
+    read();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && read());
+    return () => sub.remove();
+  }, [on]);
+  return colors;
 }
 
 /** Android-Einstellung „Animationen entfernen“. */
@@ -66,7 +86,8 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   const night = useNight(design);
   const reduceMotion = useSystemReduceMotion();
   const wantDark = design.mode === 'system' ? system !== 'light' : design.mode === 'time' ? night : design.mode === 'dark';
-  const theme = useMemo(() => createTheme(design, { dark: wantDark, reduceMotion }), [design, wantDark, reduceMotion]);
+  const systemColors = useSystemColors(design.systemColors);
+  const theme = useMemo(() => createTheme(design, { dark: wantDark, reduceMotion, system: systemColors }), [design, wantDark, reduceMotion, systemColors]);
 
   const { font, mode } = design;
   useEffect(() => {

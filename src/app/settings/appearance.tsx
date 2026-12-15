@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { AppIconPicker } from '@/components/settings/AppIconPicker';
 import { DesignPreview } from '@/components/settings/DesignPreview';
 import { DesignWarnings } from '@/components/settings/DesignWarnings';
 import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
@@ -12,7 +13,7 @@ import { playbackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 import type { Design } from '@/theme/design';
 import { fonts, PALETTES, radius, spacing, type PaletteId } from '@/theme/theme';
-import { themedStyles, useTheme, useThemeSettings } from '@/theme/ThemeContext';
+import { readSystemColors, themedStyles, useTheme, useThemeSettings } from '@/theme/ThemeContext';
 
 const MODES: { label: string; value: Design['mode'] }[] = [
   { label: 'Dunkel', value: 'dark' },
@@ -28,6 +29,7 @@ export default function AppearanceScreen() {
   const { resetDesign } = useThemeSettings();
   const save = useSaveDesign();
   const [resetOpen, setResetOpen] = useState(false);
+  const [hasSystemColors] = useState(() => !!readSystemColors());
 
   const reset = () => {
     setResetOpen(false);
@@ -46,7 +48,7 @@ export default function AppearanceScreen() {
           <View style={styles.themes}>
             {(Object.keys(PALETTES) as PaletteId[]).map((id) => {
               const p = PALETTES[id];
-              const on = design.palette === id && design.accent === p.accent && !design.background && !design.card;
+              const on = !design.systemColors && design.palette === id && design.accent === p.accent && !design.background && !design.card;
               return (
                 <Pressable
                   key={id}
@@ -67,6 +69,14 @@ export default function AppearanceScreen() {
             })}
           </View>
         </Row>
+        {hasSystemColors ? (
+          <SwitchRow
+            label="Farben vom Handy übernehmen"
+            desc="Akzent und Hintergrund passen sich dem Hintergrundbild deines Handys an."
+            value={design.systemColors}
+            onChange={(systemColors) => save(systemColors ? { systemColors, background: null, card: null, text: null, textMuted: null } : { systemColors })}
+          />
+        ) : null}
         <ActionRow label="Eigene Farben" desc="Akzent, Hintergrund, Karten und Schrift" href="/settings/design-colors" />
       </Group>
 
@@ -86,6 +96,8 @@ export default function AppearanceScreen() {
           onChange={(amoled) => save(amoled ? { amoled, background: null } : { amoled })}
         />
       </Group>
+
+      <AppIconPicker />
 
       <Group title="Mehr anpassen">
         <ActionRow label="Hintergrundbild" desc="Eigenes Foto hinter der App" href="/settings/design-image" />

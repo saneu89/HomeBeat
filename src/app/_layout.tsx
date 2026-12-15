@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { NotificationTaps } from '@/components/NotificationTaps';
 import { PlaylistSheets } from '@/components/PlaylistSheets';
 import { PoTokenWebView } from '@/components/PoTokenWebView';
 import { Toast } from '@/components/Toast';
@@ -100,6 +101,7 @@ function App() {
             {/* Playlist-Fenster: aus Suche, Listen und Player erreichbar. */}
             <PlaylistSheets />
             <WhatsNewSheet ready={configReady} />
+            <NotificationTaps />
           </>
         ) : state === 'loading' || state === 'ready' ? (
           <View style={styles.center} />

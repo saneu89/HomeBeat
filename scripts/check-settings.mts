@@ -71,6 +71,7 @@ globalThis.fetch = (async () => {
 
   await queueDownloads([song('geladen')]);
   await updateDownload('yt:geladen', { status: 'done', file_uri: 'file:///geladen.webm', loudness_db: 6 });
+  files.set('file:///geladen.webm', new Uint8Array(1));
   AudioPlayerService.setup();
   await AudioPlayerService.playItems([song('geladen')]);
   assert.equal(player.volume, 1);

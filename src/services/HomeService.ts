@@ -8,7 +8,7 @@ import { TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 import { albumTracks } from './albums';
 import { AudioPlayerService } from './AudioPlayerService';
 import { isContainer, openDetail } from './details';
-import { countdown, parseLayout, releasesFor, shortDate, type HomeLayout, type HomeSectionId } from './home';
+import { countdown, parseLayout, releasesFor, shortDate, type HomeLayout, type HomeSectionId, type Release } from './home';
 import { getPersonalItems } from './personalTiles';
 import { allowedItems } from './playbackSettings';
 import { RecommendationService, type Recommendations } from './RecommendationService';
@@ -21,6 +21,8 @@ export interface HomeEntry {
   /** Anteil 0–1 („Weiterhören“). */
   progress?: number;
   onPress: () => unknown;
+  /** Angekündigte Veröffentlichung: mit Glocke für die Erinnerung. */
+  upcoming?: Release;
 }
 
 const LIMIT = 50;
@@ -73,6 +75,7 @@ export async function sectionEntries(id: HomeSectionId, data: Recommendations | 
       return releasesFor(id, data?.releases ?? [], now).map((r) => ({
         item: r.item,
         sub: `${shortDate(r.date)} • ${countdown(r.date, now)} • ${r.item.artist}`,
+        upcoming: r,
         onPress: () => openArtist({ ...r.item, id: `import:artist:${r.item.artist}`, type: 'artist', title: r.item.artist }),
       }));
     case 'recommended':

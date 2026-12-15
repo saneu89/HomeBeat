@@ -37,10 +37,10 @@ export default function DesignColorsScreen() {
                     key={c}
                     onPress={() => save({ accent: c })}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: c === design.accent }}
+                    accessibilityState={{ checked: c === colors.accent }}
                     accessibilityLabel={`${row.label} ${['hell', 'kräftig', 'dunkel'][i]}`}
                     hitSlop={3}
-                    style={[styles.swatch, { backgroundColor: c }, c === design.accent && styles.swatchOn]}
+                    style={[styles.swatch, { backgroundColor: c }, c === colors.accent && styles.swatchOn]}
                   />
                 ))}
               </View>
@@ -48,7 +48,9 @@ export default function DesignColorsScreen() {
           </View>
           <View style={styles.buttons}>
             <PillButton label="Andere Farbe …" onPress={() => setEditing({ field: 'accent', title: 'Akzentfarbe' })} />
-            {design.accent !== PALETTES[design.palette].accent ? <PillButton label="Automatisch" onPress={() => save({ accent: PALETTES[design.palette].accent })} /> : null}
+            {colors.accent !== PALETTES[design.palette].accent ? (
+              <PillButton label="Automatisch" onPress={() => save({ accent: PALETTES[design.palette].accent })} />
+            ) : null}
           </View>
         </Row>
       </Group>

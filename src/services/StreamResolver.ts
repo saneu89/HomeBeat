@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { getCachedPlay, touchCachedPlay } from '@/database/playCacheRepo';
 import { getDownloadedFile } from '@/database/trackRepo';
 import { getMatchProviders, getProvider, MATCH_ORDER } from '@/providers';
@@ -6,6 +7,8 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 import { isAttemptDisabled } from '@/config/remote';
 
 import { isCasting } from './castStore';
+import { dlnaMedia } from './dlna/protocol';
+import { isDlna } from './dlna/store';
 import { findLocalFile, localFormat, type LocalTrack } from './localMusic';
 import { losslessAttempts } from './lossless';
 import { bestMatch } from './matching';
@@ -101,7 +104,8 @@ class StreamResolverImpl {
   async resolve(item: UnifiedItem, options: ResolveOptions = {}): Promise<ResolveResult> {
     const quality = options.quality ?? (await streamingQuality());
     const exclude = options.exclude ?? new Set<string>();
-    const cacheKey = `${item.id}|${quality}`;
+    const dlna = isDlna();
+    const cacheKey = `${item.id}|${quality}${dlna ? '|dlna' : ''}`;
     const cached = this.cache.get(cacheKey);
     const offline = playbackSettings.get().offlineMode;
     if (cached && !offline && cached.until > Date.now() && !exclude.has(cached.result.attemptKey)) {
@@ -117,6 +121,7 @@ class StreamResolverImpl {
       try {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
+          if (dlna && !dlnaMedia(s)) throw new Error('Format kann das verbundene Gerät nicht abspielen');
           // HLS-Wiedergabelisten sind klein, Live-Streams endlos – dort nichts zu prüfen.
           if (s.isLocal || item.isLive || /mpegurl/i.test(s.mimeType ?? '')) return s;
           const bytes = await assertStreamReadable(s.url, s.headers, signal);
@@ -158,16 +163,20 @@ class StreamResolverImpl {
         item,
         attempt: {
           key: 'local',
-          resolve: async () => ({
-            url: localUri,
-            source: item.source,
-            via: 'Datei',
-            isLocal: true,
-            bitrateKbps: file?.bitrateKbps ?? item.bitrateKbps,
-            codec: file?.codec ?? item.codec,
-            loudnessDb: file?.loudnessDb ?? undefined,
-            expiresAt: Number.MAX_SAFE_INTEGER,
-          }),
+          resolve: async () => {
+            // Zum Beispiel auf einer SD-Karte, die gerade nicht eingelegt ist → aus dem Netz spielen.
+            if (file && !new File(file.fileUri).exists) throw new Error('Datei fehlt');
+            return {
+              url: localUri,
+              source: item.source,
+              via: 'Datei',
+              isLocal: true,
+              bitrateKbps: file?.bitrateKbps ?? item.bitrateKbps,
+              codec: file?.codec ?? item.codec,
+              loudnessDb: file?.loudnessDb ?? undefined,
+              expiresAt: Number.MAX_SAFE_INTEGER,
+            };
+          },
         },
       };
     }

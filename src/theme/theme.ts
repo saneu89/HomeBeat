@@ -51,9 +51,16 @@ export const DEFAULT_ACCENT = ACCENT_HEX.rot;
 /** Farbfelder für Hintergrund, Karten und Schrift. */
 export const SURFACE_SWATCHES = ['#000000', '#0c0d12', '#1f2430', '#10202e', '#12261a', '#24142e', '#2b1512', '#2a2113', '#5b6271', '#9ca3af', '#dbe4f0', '#f3f4f6', '#ffffff', '#fbf4e3', '#eaf5ee', '#fbeaf0'];
 
-function buildColors(design: Design, wantDark: boolean) {
+/** Farben vom Handy („Material You“). */
+export interface SystemColors {
+  accent: string;
+  neutral: string;
+}
+
+function buildColors(design: Design, wantDark: boolean, system: SystemColors | null) {
   const palette = PALETTES[design.palette];
-  const own = design.background ?? palette[wantDark ? 'dark' : 'light'];
+  const base = system ? withLightness(system.neutral, wantDark ? 0.06 : 0.96) : palette[wantDark ? 'dark' : 'light'];
+  const own = design.background ?? base;
   const dark = luminance(own) < 0.2;
   const background = dark && design.amoled ? BLACK : own;
   const ink = dark ? WHITE : BLACK;
@@ -69,7 +76,7 @@ function buildColors(design: Design, wantDark: boolean) {
   // Auf einem Hintergrundbild kräftiger: gerechnet mit der ungünstigsten Bildstelle (weiß bzw. schwarz unter der Abdunklung).
   const textMuted = design.textMuted ?? (design.image ? readable(muted, [mix(ink, background, design.image.dim / 100)], ink, 3.5) : muted);
 
-  const { accent } = design;
+  const accent = system?.accent ?? design.accent;
   const tint = (lightness: number) => readable(withLightness(accent, lightness), surfaces, ink);
   const signal = (color: string) => readable(color, surfaces, ink);
   return {
@@ -143,8 +150,8 @@ const FONT_SCALE: Record<Design['fontSize'], number> = { normal: 1, gross: 1.15,
 const LYRICS_SCALE: Record<Design['lyricsSize'], number> = { klein: 0.85, normal: 1, gross: 1.25, sehrgross: 1.5 };
 
 /** `dark` = laut Modus, Uhrzeit bzw. Handy; eine eigene Hintergrundfarbe geht vor. */
-export function createTheme(design: Design, env: { dark: boolean; reduceMotion?: boolean }) {
-  const { dark, colors } = buildColors(design, env.dark);
+export function createTheme(design: Design, env: { dark: boolean; reduceMotion?: boolean; system?: SystemColors | null }) {
+  const { dark, colors } = buildColors(design, env.dark, design.systemColors ? (env.system ?? null) : null);
   return {
     design,
     dark,

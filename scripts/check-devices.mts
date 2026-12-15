@@ -145,6 +145,8 @@ async function tapInCar(siblings: Entry[], title: string) {
 // ── 4 Cast ───────────────────────────────────────────
 const cast = (state: string) => native.emit('onCastChange', { available: true, state, device: 'Küche', devices: [] });
 {
+  const { files } = (await import('expo-file-system')) as unknown as { files: Map<string, Uint8Array> };
+  files.set('file:///geladen.webm', new Uint8Array(1));
   await AudioPlayerService.playItems([song('Geladen'), song('Danach')]);
   assert.equal(player.queue[0].url, 'file:///geladen.webm');
   Object.assign(player, { position: 42, playing: true, seeks: [] });

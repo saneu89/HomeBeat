@@ -1,6 +1,7 @@
 import { NetworkStateType, getNetworkStateAsync } from 'expo-network';
 import { Platform } from 'react-native';
 
+import { isDlna } from '../dlna/store';
 import { playbackSettings } from '../playbackSettings';
 import type { FormatCandidate, StreamQuality } from './types';
 
@@ -20,9 +21,9 @@ export async function streamingQuality(): Promise<Exclude<StreamQuality, 'auto'>
   return mobileQuality === 'auto' ? 'normal' : mobileQuality;
 }
 
-/** iOS spielt kein Opus/WebM zuverlässig → dort nur AAC/M4A/MP3 zulassen. */
+/** iOS und DLNA-Geräte spielen kein Opus/WebM zuverlässig → dort nur AAC/M4A/MP3 zulassen. */
 export function isPlayableOnPlatform(mimeType: string): boolean {
-  if (Platform.OS !== 'ios') return true;
+  if (Platform.OS !== 'ios' && !isDlna()) return true;
   return !/webm|opus|ogg/i.test(mimeType);
 }
 

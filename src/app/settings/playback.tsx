@@ -1,13 +1,16 @@
 import { useState } from 'react';
+import { Linking, Platform } from 'react-native';
 
-import { ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
+import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
+import { EQ_PRESETS } from '@/services/equalizer';
 import { playbackSettings, usePlaybackSettings, type LoudnessLevel, type PlaybackSettings } from '@/services/playbackSettings';
 import { SLEEP_OPTIONS, usePlayerState } from '@/services/playerStore';
 import type { StreamQuality } from '@/services/streams/types';
 import { toast } from '@/services/toastStore';
 
 import LocalMusic from '../../../modules/local-music/index';
+import SystemModule from '../../../modules/system/index';
 
 const QUALITIES: { label: string; value: StreamQuality }[] = [
   { label: 'Auto', value: 'auto' },
@@ -23,7 +26,7 @@ const LOUDNESS: { label: string; value: LoudnessLevel }[] = [
   { label: 'Laut', value: 'loud' },
 ];
 
-/** Wiedergabe & Sound. Überblenden, Equalizer und Mono fehlen: Der Player kann sie nicht (CLAUDE.md, „Offene Punkte“). */
+/** Wiedergabe & Sound. Überblenden fehlt, und Mono gibt es nur in Android selbst: Der Player kann beides nicht (CLAUDE.md, „Offene Punkte“). */
 export default function PlaybackSettingsScreen() {
   const settings = usePlaybackSettings();
   const sleepTimer = usePlayerState((s) => s.sleepTimer);
@@ -53,6 +56,14 @@ export default function PlaybackSettingsScreen() {
       <Group title="Klang">
         <ChoiceRow label="Lautstärke angleichen" options={LOUDNESS} value={settings.loudness} onChange={(loudness) => set({ loudness })} />
         <Row desc="Laute Songs werden leiser gespielt, damit du nicht ständig nachregeln musst. Klappt bei Songs von YouTube Music, andere Quellen nennen ihre Lautstärke nicht." />
+        {SystemModule ? <ActionRow label="Equalizer" desc={(EQ_PRESETS[settings.eqPreset] ?? EQ_PRESETS.aus).label} href="/settings/equalizer" /> : null}
+        {Platform.OS === 'android' ? (
+          <ActionRow
+            label="Mono-Ton"
+            desc="Beide Seiten gleich, zum Beispiel für einen einzelnen Ohrhörer. Das stellt Android für alle Apps ein: Bedienungshilfen öffnen und nach „Mono“ suchen."
+            onPress={() => Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS').catch(() => toast.show('Die Bedienungshilfen lassen sich auf diesem Handy nicht direkt öffnen.'))}
+          />
+        ) : null}
       </Group>
       <Group title="Wiedergabe">
         <SwitchRow

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ReminderButton } from '@/components/ReminderButton';
 import { Artwork } from '@/components/ui/Artwork';
 import { PillButton } from '@/components/ui/PillButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -37,7 +38,7 @@ export function HomeRow({ section }: { section: HomeSection }) {
   );
 }
 
-function HomeCard({ entry: { item, sub, progress, onPress } }: { entry: HomeEntry }) {
+function HomeCard({ entry: { item, sub, progress, onPress, upcoming } }: { entry: HomeEntry }) {
   const styles = useStyles();
   return (
     <Pressable
@@ -48,6 +49,7 @@ function HomeCard({ entry: { item, sub, progress, onPress } }: { entry: HomeEntr
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={[styles.cover, item.type === 'artist' && styles.round]}>
         <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} recyclingKey={item.artworkUrl} fallback={<Text style={styles.emoji}>{TYPE_ICON[item.type]}</Text>} />
+        {upcoming ? <ReminderButton release={upcoming} style={styles.bell} /> : null}
       </View>
       {progress !== undefined ? (
         <View style={styles.track}>
@@ -79,6 +81,7 @@ const useStyles = themedStyles(({ colors, corner, design }) => ({
     justifyContent: 'center',
   },
   round: { borderRadius: radius.pill },
+  bell: { position: 'absolute', right: spacing.sm, bottom: spacing.sm, padding: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.card },
   emoji: { fontSize: 44 },
   track: { height: 4, borderRadius: radius.pill, backgroundColor: colors.track, overflow: 'hidden' },
   fill: { height: 4, backgroundColor: colors.accent },

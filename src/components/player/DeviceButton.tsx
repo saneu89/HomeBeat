@@ -2,8 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 
+import { PillButton } from '@/components/ui/PillButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { useCast } from '@/services/castStore';
+import { DlnaService } from '@/services/dlna/DlnaService';
+import type { DlnaDevice } from '@/services/dlna/protocol';
+import { useDlna } from '@/services/dlna/store';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
@@ -14,20 +18,27 @@ import Devices from '../../../modules/devices/index';
 export function DeviceButton({ size }: { size: number }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const { state, device } = useCast();
+  const device = useConnectedDevice();
   if (!Devices) return null;
   return (
     <>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={state === 'connected' ? `Wiedergabe auf ${device}. Gerät wechseln` : 'Wiedergabegerät wählen'}
+        accessibilityLabel={device ? `Wiedergabe auf ${device}. Gerät wechseln` : 'Wiedergabegerät wählen'}
         hitSlop={8}>
-        <Ionicons name="volume-medium-outline" size={size} color={state === 'connected' ? colors.accentText : colors.textMuted} />
+        <Ionicons name="volume-medium-outline" size={size} color={device ? colors.accentText : colors.textMuted} />
       </Pressable>
       <DeviceSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );
+}
+
+/** Name des verbundenen Geräts (Google Cast oder DLNA). */
+export function useConnectedDevice(): string | null {
+  const cast = useCast();
+  const dlna = useDlna();
+  return cast.state === 'connected' ? cast.device : dlna.state === 'connected' ? (dlna.device?.name ?? null) : null;
 }
 
 async function openOutputSwitcher() {
@@ -42,21 +53,37 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
   const { colors } = useTheme();
   const styles = useStyles();
   const { available, state, device, devices } = useCast();
+  const dlna = useDlna();
 
   useEffect(() => {
     if (!visible) return;
     Devices?.searchCast(true).catch(() => undefined);
+    DlnaService.search(true).catch(() => undefined);
     return () => {
       Devices?.searchCast(false).catch(() => undefined);
+      DlnaService.search(false).catch(() => undefined);
     };
   }, [visible]);
 
+  const here = state === 'none' && dlna.state === 'none';
+  const disconnect = () => {
+    if (state !== 'none') Devices?.disconnectCast().catch(() => undefined);
+    void DlnaService.disconnect();
+  };
+  const connectDlna = (d: DlnaDevice) =>
+    DlnaService.connect(d).catch((e: unknown) => toast.show(`„${d.name}“ antwortet nicht: ${e instanceof Error ? e.message : String(e)}`, 4000));
+  const changeVolume = (step: number) =>
+    DlnaService.changeVolume(step)
+      .then((v) => v !== null && toast.show(`Lautstärke ${v} %`))
+      .catch(() => toast.show('Das Gerät lässt die Lautstärke nicht ändern.'));
   const connect = async (id: string, name: string) => {
+    await DlnaService.disconnect();
     const ok = await Devices?.connectCast(id).catch(() => false);
     if (!ok) toast.show(`„${name}“ ist nicht mehr erreichbar.`);
   };
   // Das verbundene Gerät bleibt sichtbar, auch wenn die Suche es gerade nicht meldet.
   const others = devices.filter((d) => d.name !== device);
+  const otherDlna = dlna.devices.filter((d) => d.id !== dlna.device?.id);
 
   return (
     <Sheet visible={visible} title="Wiedergabe auf" onClose={onClose}>
@@ -64,9 +91,9 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
         <DeviceRow
           icon="phone-portrait-outline"
           name="Dieses Handy"
-          desc={state === 'none' ? 'Samt verbundener Kopfhörer und Bluetooth' : 'Verbindung trennen und hier weiterhören'}
-          active={state === 'none'}
-          onPress={() => (state === 'none' ? onClose() : void Devices?.disconnectCast().catch(() => undefined))}
+          desc={here ? 'Samt verbundener Kopfhörer und Bluetooth' : 'Verbindung trennen und hier weiterhören'}
+          active={here}
+          onPress={() => (here ? onClose() : disconnect())}
         />
         <DeviceRow
           icon="bluetooth-outline"
@@ -84,22 +111,42 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
         {device && state !== 'none' ? (
           <DeviceRow icon="tv-outline" name={device} desc={state === 'connecting' ? 'Wird verbunden …' : 'Verbunden'} active={state === 'connected'} busy={state === 'connecting'} />
         ) : null}
+        {dlna.device ? (
+          <DeviceRow
+            icon="radio-outline"
+            name={dlna.device.name}
+            desc={dlna.state === 'connecting' ? 'Wird verbunden …' : 'Verbunden'}
+            active={dlna.state === 'connected'}
+            busy={dlna.state === 'connecting'}
+          />
+        ) : null}
+        {dlna.state === 'connected' && dlna.device?.volume ? (
+          <View style={styles.volume}>
+            <Text style={[styles.hint, styles.texts]}>Lautstärke am Gerät</Text>
+            <PillButton label="Leiser" onPress={() => void changeVolume(-4)} />
+            <PillButton label="Lauter" onPress={() => void changeVolume(4)} />
+          </View>
+        ) : null}
         {others.map((d) => (
           <DeviceRow key={d.id} icon="tv-outline" name={d.name} desc={d.description ?? undefined} onPress={() => void connect(d.id, d.name)} />
         ))}
-        {!available ? (
+        {otherDlna.map((d) => (
+          <DeviceRow key={d.id} icon="radio-outline" name={d.name} desc={[d.description, 'DLNA'].filter(Boolean).join(' · ')} onPress={() => void connectDlna(d)} />
+        ))}
+        {!available && !DlnaService.supported ? (
           <Text style={styles.hint}>Auf diesem Handy nicht möglich, dafür sind die Google-Dienste nötig.</Text>
         ) : (
           <>
-            {others.length === 0 && state === 'none' ? (
+            {others.length === 0 && otherDlna.length === 0 && here ? (
               <View style={styles.searching}>
                 <ActivityIndicator color={colors.accentText} />
                 <Text style={styles.hint}>Geräte werden gesucht …</Text>
               </View>
             ) : null}
             <Text style={styles.hint}>
-              Handy und Gerät müssen im selben WLAN sein. Angezeigt werden nur Geräte mit Google Cast (Chromecast), zum Beispiel keine reinen AirPlay- oder Sonos-Lautsprecher. Songs von
-              deinem Handy holt sich das Gerät aus dem Internet.
+              {DlnaService.supported
+                ? 'Handy und Gerät müssen im selben WLAN sein. Es erscheinen Geräte mit Google Cast (Chromecast) und DLNA, zum Beispiel Fernseher, Receiver und Sonos, aber keine reinen AirPlay-Lautsprecher. Bei DLNA muss HomeBeat geöffnet bleiben.'
+                : 'Handy und Gerät müssen im selben WLAN sein. Angezeigt werden nur Geräte mit Google Cast (Chromecast), zum Beispiel keine reinen AirPlay- oder Sonos-Lautsprecher. Songs von deinem Handy holt sich das Gerät aus dem Internet.'}
             </Text>
           </>
         )}
@@ -159,6 +206,7 @@ const useStyles = themedStyles(({ colors }) => ({
     color: colors.accentTextSoft,
     marginBottom: spacing.sm,
   },
+  volume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
   searching: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption, lineHeight: 17 },
 }));
