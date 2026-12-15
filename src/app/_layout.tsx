@@ -2,7 +2,7 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PlaylistSheets } from '@/components/PlaylistSheets';
@@ -57,6 +57,15 @@ function App() {
   }, []);
 
   useEffect(init, [init]);
+
+  // Zurück in der App: Inzwischen können Musikdateien dazugekommen oder die Berechtigung erteilt worden sein.
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void scanLocalMusic();
+    });
+    return () => sub.remove();
+  }, [state]);
 
   const navigationTheme = {
     ...DarkTheme,

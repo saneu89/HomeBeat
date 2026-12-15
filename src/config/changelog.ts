@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15-bibliothek',
+    date: '15.12.2026',
+    title: 'Bibliothek aufgeräumt',
+    items: [
+      'Neu: „+“ in der Bibliothek zum Erstellen, Importieren und Sichern',
+      'Besser: „Auf diesem Handy“ steht jetzt bei deinen Playlists',
+      'Besser: Neue Musikdateien erscheinen von selbst in der Bibliothek',
+    ],
+  },
+  {
     id: '2026-12-15-import',
     date: '15.12.2026',
     title: 'Playlist-Import verbessert',

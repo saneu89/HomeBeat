@@ -12,7 +12,8 @@ import { DownloadService } from './DownloadService';
 export type PlaylistSheet =
   | { kind: 'menu'; item: UnifiedItem }
   | { kind: 'add'; item: UnifiedItem }
-  | { kind: 'create'; preselect?: UnifiedItem } | null;
+  | { kind: 'create'; preselect?: UnifiedItem }
+  | { kind: 'plus' } | null;
 
 let sheet: PlaylistSheet = null;
 let version = 0;
@@ -36,6 +37,11 @@ export const playlistSheets = {
   },
   openCreate(preselect?: UnifiedItem) {
     sheet = { kind: 'create', preselect };
+    emit();
+  },
+  /** „+“ in der Bibliothek. */
+  openPlus() {
+    sheet = { kind: 'plus' };
     emit();
   },
   close() {

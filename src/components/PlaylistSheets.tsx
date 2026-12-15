@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
@@ -27,7 +28,7 @@ import { pluralize } from '@/utils/format';
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Einmal im RootLayout: Lang-Drück-Menü, „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
+/** Einmal im RootLayout: „+“-Auswahl der Bibliothek, Lang-Drück-Menü, „Zu Playlist hinzufügen“ und „Neue Playlist erstellen“. */
 export function PlaylistSheets() {
   const sheet = usePlaylistSheet();
   const menu = sheet?.kind === 'menu' ? sheet.item : null;
@@ -35,9 +36,28 @@ export function PlaylistSheets() {
     <>
       <TrackMenuSheet item={menu?.type === 'artist' ? null : menu} />
       <ArtistMenuSheet item={menu?.type === 'artist' ? menu : null} />
+      <PlusSheet visible={sheet?.kind === 'plus'} />
       <AddToPlaylistSheet item={sheet?.kind === 'add' ? sheet.item : null} />
       <CreatePlaylistSheet visible={sheet?.kind === 'create'} preselect={sheet?.kind === 'create' ? sheet.preselect : undefined} />
     </>
+  );
+}
+
+function PlusSheet({ visible }: { visible: boolean }) {
+  const styles = useStyles();
+  const open = (href: Href) => () => {
+    playlistSheets.close();
+    router.push(href);
+  };
+  return (
+    <Sheet visible={visible} title="Was möchtest du tun?" onClose={playlistSheets.close} closeButton={false}>
+      <View style={styles.list}>
+        <Row icon="➕" label="Neue Playlist erstellen" onPress={() => playlistSheets.openCreate()} />
+        <Row icon="📥" label="Playlist importieren" onPress={open('/import')} />
+        <Row icon="💾" label="App sichern" onPress={open('/settings/library')} />
+      </View>
+      <PillButton label="Abbrechen" onPress={playlistSheets.close} style={styles.save} />
+    </Sheet>
   );
 }
 

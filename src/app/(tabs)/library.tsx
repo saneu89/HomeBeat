@@ -1,8 +1,8 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SortChips } from '@/components/ui/SortChips';
@@ -11,10 +11,10 @@ import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
 import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
 import { useFavoritesVersion } from '@/services/favoritesStore';
-import { localMusicAvailable, useLocalMusic } from '@/services/localMusic';
+import { useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
-import { fonts, spacing } from '@/theme/theme';
-import { themedStyles } from '@/theme/ThemeContext';
+import { fonts, radius, spacing } from '@/theme/theme';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { formatBytes, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
@@ -27,6 +27,7 @@ type LoadState =
   | { kind: 'error'; message: string };
 
 export default function LibraryScreen() {
+  const { colors } = useTheme();
   const styles = useStyles();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [order, setOrder] = useState<'newest' | NameOrder>('newest');
@@ -59,6 +60,8 @@ export default function LibraryScreen() {
   }
 
   const { counts } = state;
+  // Freigabe und Suche nach eigenen Dateien: Einstellungen → Lokale Musik.
+  const localCount = local?.length ?? 0;
   const playlists = order === 'newest' ? state.playlists : sortByName(state.playlists, order, (p) => p.name);
   return (
     <Screen>
@@ -66,22 +69,16 @@ export default function LibraryScreen() {
         <SectionHeader
           title="Bibliothek"
           right={
-            <PillButton
-              label="➕ Neue Playlist"
-              variant="primary"
-              onPress={() => playlistSheets.openCreate()}
-              style={styles.newButton}
-            />
+            <Pressable
+              onPress={playlistSheets.openPlus}
+              accessibilityRole="button"
+              accessibilityLabel="Neue Playlist, importieren oder sichern"
+              style={({ pressed }) => [styles.plus, pressed && styles.plusPressed]}>
+              <Ionicons name="add" size={28} color={colors.text} />
+            </Pressable>
           }
         />
         <View style={styles.list}>
-          <TrackCard
-            fallbackIcon="📥"
-            title="Playlist importieren"
-            subtitle="Spotify-Datenexport oder CSV-Datei"
-            meta="›"
-            onPress={() => router.push('/import')}
-          />
           <TrackCard
             fallbackIcon="❤"
             title={`Favoriten (${counts.favorites})`}
@@ -114,27 +111,21 @@ export default function LibraryScreen() {
             meta="›"
             onPress={() => router.push('/downloads')}
           />
-          {localMusicAvailable ? (
-            <TrackCard
-              fallbackIcon="📱"
-              title={local ? `Auf diesem Handy (${local.length})` : 'Auf diesem Handy'}
-              subtitle="Deine eigenen Musikdateien"
-              meta="›"
-              onPress={() => router.push('/local')}
-            />
-          ) : null}
         </View>
       </View>
       <View>
         <SectionHeader
           title="Eigene Playlists"
-          right={<Text style={styles.sub}>{pluralize(playlists.length, 'Playlist', 'Playlists')}</Text>}
+          right={<Text style={styles.sub}>{pluralize(playlists.length + (localCount > 0 ? 1 : 0), 'Playlist', 'Playlists')}</Text>}
         />
-        {playlists.length === 0 ? (
-          <StateView kind="empty" icon="🎶" title="Noch keine Playlists" message="Tippe oben auf „Neue Playlist“, um deine erste anzulegen." />
+        {playlists.length === 0 && localCount === 0 ? (
+          <StateView kind="empty" icon="🎶" title="Noch keine Playlists" message="Tippe oben rechts auf „+“, um deine erste anzulegen." />
         ) : (
           <View style={styles.list}>
             {playlists.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
+            {localCount > 0 ? (
+              <TrackCard fallbackIcon="📱" title="Auf diesem Handy" subtitle={pluralize(localCount, 'Song', 'Songs')} meta="›" onPress={() => router.push('/local')} />
+            ) : null}
             {playlists.map((p) => (
               <TrackCard
                 key={p.id}
@@ -155,5 +146,6 @@ export default function LibraryScreen() {
 const useStyles = themedStyles(({ colors }) => ({
   list: { gap: spacing.md },
   sub: { color: colors.textMuted, fontSize: fonts.size.caption },
-  newButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xl },
+  plus: { width: 44, height: 44, marginRight: -spacing.md, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  plusPressed: { backgroundColor: colors.accentSoft },
 }));
