@@ -27,7 +27,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       ...android(
         'Neu: Musik auf Fernsehern, Receivern und Lautsprechern im WLAN',
         'Neu: Mitteilung, wenn es ein Update gibt',
-        'Neu: Glocke erinnert dich an neue Alben deiner Künstler',
+      ),
+      'Neu: Glocke erinnert dich an neue Alben deiner Künstler',
+      ...android(
         'Neu: Equalizer mit Voreinstellungen und eigenen Reglern',
         'Neu: Downloads auf der SD-Karte speichern',
         'Neu: Farben vom Handy übernehmen',

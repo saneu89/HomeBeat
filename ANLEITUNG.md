@@ -110,7 +110,7 @@ Das ist ein Tipp aus der SideStore-Gemeinschaft, die Namen der Aktionen können 
 - **Abgelaufen?** Dann öffnet sich HomeBeat nicht mehr. Nicht löschen, sondern auffrischen oder neu darüber installieren, sonst sind Playlists und Favoriten weg. Mach zur Sicherheit ab und zu eine [Sicherung](#sichern-und-auf-ein-neues-handy-umziehen).
 - Mit einer kostenlosen Apple-ID gehen höchstens 3 solcher Apps gleichzeitig. SideStore zählt mit.
 - Kleine Updates lädt HomeBeat bei jedem Start selbst. Aktiv sind sie beim nächsten Start.
-- **Auf dem iPhone gibt es nicht:** Musikdateien vom Handy, Auswahl von Fernsehern und Lautsprechern im Player (Chromecast, DLNA), Auto-Anbindung, Equalizer, Mono-Ton, SD-Karte, Farben vom Handy, App-Symbol-Wahl, Weiterspielen neben anderen Apps, automatisches Weiterspielen beim Verbinden mit Bluetooth, Mitteilungen und Erinnerungen. Bluetooth und AirPlay wählst du im Kontrollzentrum.
+- **Auf dem iPhone gibt es nicht:** Musikdateien vom Handy, Auswahl von Fernsehern und Lautsprechern im Player (Chromecast, DLNA), Auto-Anbindung, Equalizer, Mono-Ton, SD-Karte, Farben vom Handy, App-Symbol-Wahl, Weiterspielen neben anderen Apps, automatisches Weiterspielen beim Verbinden mit Bluetooth und Mitteilungen zu Updates. Die Erinnerungsglocke bei neuen Alben geht: Beim ersten Antippen fragt das iPhone, ob HomeBeat Mitteilungen senden darf. Bluetooth und AirPlay wählst du im Kontrollzentrum.
 
 ## Wenn etwas nicht klappt
 

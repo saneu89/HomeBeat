@@ -1,6 +1,7 @@
 import { errorText } from '@/utils/errorText';
 import * as Notifications from 'expo-notifications';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import { countdown, releaseKey, type Release } from './home';
 import { toast } from './toastStore';
@@ -24,7 +25,7 @@ Notifications.setNotificationHandler({
 
 export const notificationsAllowed = async (): Promise<boolean> => (await Notifications.getPermissionsAsync()).granted;
 
-/** Fragt ab Android 13 nach der Erlaubnis. Android zeigt die Frage erst, wenn es einen Kanal gibt. */
+/** Fragt ab Android 13 und auf dem iPhone nach der Erlaubnis. Android zeigt die Frage erst, wenn es einen Kanal gibt. */
 export async function askForNotifications(): Promise<boolean> {
   await createChannel('updates');
   return (await Notifications.requestPermissionsAsync()).granted;
@@ -58,7 +59,7 @@ const show = (next: ReadonlySet<string>) => {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  // Android merkt sich die geplanten Mitteilungen selbst, eine eigene Tabelle ist nicht nötig.
+  // Das Handy merkt sich die geplanten Mitteilungen selbst, eine eigene Tabelle ist nicht nötig.
   if (!planned) {
     Notifications.getAllScheduledNotificationsAsync()
       .then((all) => show(new Set(all.map((n) => n.identifier).filter((id) => id.startsWith(PREFIX)))))
@@ -80,7 +81,7 @@ export async function toggleReminder(release: Release): Promise<void> {
       return;
     }
     if (!(await askForNotifications())) {
-      toast.show('Erlaube HomeBeat dafür Benachrichtigungen in den Android-Einstellungen.', 4000);
+      toast.show(`Erlaube HomeBeat dafür ${Platform.OS === 'ios' ? 'Mitteilungen in den iPhone-Einstellungen' : 'Benachrichtigungen in den Android-Einstellungen'}.`, 4000);
       return;
     }
     await createChannel('releases');

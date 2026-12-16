@@ -102,7 +102,7 @@ TaskManager.defineTask(TASK, async () => {
 
 /**
  * Beim App-Start und nach dem Umschalten: Hintergrundprüfung an- oder abmelden.
- * iOS: keine Mitteilungen; expo-updates und die Fern-Konfiguration prüfen dort bei jedem App-Start.
+ * iOS: keine Update-Mitteilungen; expo-updates und die Fern-Konfiguration prüfen dort bei jedem App-Start.
  */
 export async function scheduleUpdateCheck(): Promise<void> {
   if (Platform.OS === 'ios') return;
