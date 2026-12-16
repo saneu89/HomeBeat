@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import Constants from 'expo-constants';
 import * as TaskManager from 'expo-task-manager';
 import * as Updates from 'expo-updates';
+import { Platform } from 'react-native';
 
 import { compareVersions } from '@/config/remote';
 import { getSetting, setSetting } from '@/database/settingsRepo';
@@ -99,8 +100,12 @@ TaskManager.defineTask(TASK, async () => {
   }
 });
 
-/** Beim App-Start und nach dem Umschalten: Hintergrundprüfung an- oder abmelden. */
+/**
+ * Beim App-Start und nach dem Umschalten: Hintergrundprüfung an- oder abmelden.
+ * iOS: keine Mitteilungen; expo-updates und die Fern-Konfiguration prüfen dort bei jedem App-Start.
+ */
 export async function scheduleUpdateCheck(): Promise<void> {
+  if (Platform.OS === 'ios') return;
   if (await updateNoticesOn()) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: EVERY_MIN });
   else if (await TaskManager.isTaskRegisteredAsync(TASK)) await BackgroundTask.unregisterTaskAsync(TASK);
 }

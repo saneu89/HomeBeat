@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 
 import { compareVersions } from '@/config/remote';
 import { getSetting, setSetting } from '@/database/settingsRepo';
@@ -34,6 +34,9 @@ export async function checkForUpdateNow(): Promise<string> {
   return fetched.isNew ? 'Update geladen – beim nächsten Start der App aktiv.' : 'Kein neues Update – die App ist aktuell.';
 }
 
+/** `downloadUrl` führt zur APK; auf dem iPhone kommt die neue Fassung über SideStore oder Sideloadly. */
+export const IOS_INSTALL_HINT = 'Auf dem iPhone installierst du sie als neue IPA-Datei über SideStore oder Sideloadly.';
+
 const HINT_KEY = 'versionHintShown';
 let hintShownThisRun = false;
 
@@ -54,7 +57,9 @@ export async function showVersionHintIfNeeded(): Promise<void> {
     app.message,
     outdated ? 'Diese Version ist zu alt – einige Funktionen gehen nicht mehr.' : undefined,
     `Installiert: ${current}, neu: ${app.latestVersion}`,
+    Platform.OS === 'ios' ? IOS_INSTALL_HINT : undefined,
   ].filter(Boolean).join('\n\n');
+  if (Platform.OS === 'ios') return Alert.alert('Neue Version verfügbar', text);
   Alert.alert('Neue Version verfügbar', text, [
     { text: 'Später', style: 'cancel' },
     { text: 'Herunterladen', onPress: () => Linking.openURL(app.downloadUrl) },

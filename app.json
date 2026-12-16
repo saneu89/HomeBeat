@@ -9,9 +9,16 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0c0d12",
     "ios": {
-      "bundleIdentifier": "app.homebeat.music",
+      "bundleIdentifier": "de.saschaneumann.homebeat",
       "supportsTablet": false,
       "infoPlist": {
+        "CFBundleDevelopmentRegion": "de",
+        "CFBundleLocalizations": [
+          "de"
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
         "UIBackgroundModes": [
           "audio"
         ]
@@ -58,7 +65,8 @@
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",
-          "color": "#e11d48"
+          "color": "#e11d48",
+          "enableRemoteNotifications": false
         }
       ],
       "./plugins/withAppIcons"

@@ -91,7 +91,7 @@ export default function PlaybackSettingsScreen() {
               set({ mixWithOthers });
             }}
           />
-        ) : (
+        ) : Platform.OS === 'ios' ? null : (
           <Row desc="Diese App-Version kann noch nicht neben anderen Apps weiterspielen." />
         )}
         {mixChanged ? <Row desc="Wirkt ab dem nächsten Start der App." /> : null}

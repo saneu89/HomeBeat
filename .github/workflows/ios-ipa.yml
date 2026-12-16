@@ -1,0 +1,41 @@
+# Zweiter Weg zur unsignierten IPA, ohne Expo-Build: GitHub → Actions → „iOS IPA“ → „Run workflow“.
+name: iOS IPA
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Expo SDK 58 braucht Xcode ab 26.4; auf diesem Abbild ist 26.6 voreingestellt.
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Pakete installieren und secrets.ts aus dem GitHub-Secret anlegen
+        env:
+          JAMENDO_CLIENT_ID: ${{ secrets.JAMENDO_CLIENT_ID }}
+        run: |
+          [ -n "$JAMENDO_CLIENT_ID" ] || echo '::warning::Das Secret JAMENDO_CLIENT_ID fehlt, die App entsteht ohne Jamendo.'
+          npm ci
+      - name: iOS-Projekt erzeugen
+        run: npx expo prebuild --platform ios --no-install
+      - name: Update-Kanal „preview“ eintragen
+        run: |
+          /usr/libexec/PlistBuddy \
+            -c 'Add :EXUpdatesRequestHeaders dict' \
+            -c 'Add :EXUpdatesRequestHeaders:expo-channel-name string preview' \
+            ios/HomeBeat/Supporting/Expo.plist
+      - name: Unsignierte IPA bauen
+        run: bash scripts/build-unsigned-ipa.sh HomeBeat-unsigned.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          path: HomeBeat-unsigned.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

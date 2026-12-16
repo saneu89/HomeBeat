@@ -471,7 +471,8 @@ export const AudioPlayerService = {
     if (setupDone) return;
     setupDone = true;
     // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
-    const { mixWithOthers } = playbackSettings.get();
+    // Ohne das Modul fehlt die Anruf-Erkennung und auch der Schalter (iOS, Einstellung aus einer Android-Sicherung).
+    const mixWithOthers = !!LocalMusic && playbackSettings.get().mixWithOthers;
     if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     TrackPlayer.setupPlayer({
       contentType: 'music',

@@ -389,7 +389,9 @@ export const DownloadService = {
 export async function loadDownloadSettings(): Promise<DownloadSettings> {
   try {
     const raw = await getSetting(DOWNLOAD_SETTINGS_KEY);
-    return { ...DEFAULT_DOWNLOAD_SETTINGS, ...(raw ? (JSON.parse(raw) as Partial<DownloadSettings>) : {}) };
+    const saved: DownloadSettings = { ...DEFAULT_DOWNLOAD_SETTINGS, ...(raw ? (JSON.parse(raw) as Partial<DownloadSettings>) : {}) };
+    // Sicherung von einem Android-Handy mit SD-Karte auf einem iPhone: sonst warten alle Downloads auf die Karte.
+    return SystemModule ? saved : { ...saved, storage: 'phone' };
   } catch {
     return DEFAULT_DOWNLOAD_SETTINGS;
   }

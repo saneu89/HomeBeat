@@ -20,6 +20,15 @@
       },
       "channel": "preview"
     },
+    "ios-sideload": {
+      "environment": "preview",
+      "distribution": "internal",
+      "channel": "preview",
+      "ios": {
+        "withoutCredentials": true,
+        "config": "ios-sideload.yml"
+      }
+    },
     "production": {
       "environment": "production",
       "android": {

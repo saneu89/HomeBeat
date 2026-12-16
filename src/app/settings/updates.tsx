@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, Text } from 'react-native';
+import { AppState, Linking, Platform, Text } from 'react-native';
 
 import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
@@ -10,7 +10,7 @@ import { notificationsAllowed } from '@/services/notifications';
 import { refreshRemoteConfig, remoteConfig } from '@/services/RemoteConfigService';
 import { toast } from '@/services/toastStore';
 import { setUpdateNotices, updateNoticesOn } from '@/services/updateNotice';
-import { checkForUpdateNow } from '@/services/UpdateService';
+import { checkForUpdateNow, IOS_INSTALL_HINT } from '@/services/UpdateService';
 import { errorText } from '@/utils/errorText';
 
 /** Updates: installierte Version, aktives Update, Fern-Konfiguration, „Jetzt nach Updates suchen“, Änderungsverlauf. */
@@ -70,23 +70,29 @@ export default function UpdatesScreen() {
         </Row>
         {newApk ? (
           <Row label="Neue App-Version" value={newApk.latestVersion} desc={newApk.message ?? 'Diese Version muss neu installiert werden.'}>
-            <PillButton label="Herunterladen" variant="primary" onPress={() => Linking.openURL(newApk.downloadUrl)} />
+            {Platform.OS === 'ios' ? (
+              <Text style={settingsStyles.desc}>{IOS_INSTALL_HINT}</Text>
+            ) : (
+              <PillButton label="Herunterladen" variant="primary" onPress={() => Linking.openURL(newApk.downloadUrl)} />
+            )}
           </Row>
         ) : null}
       </Group>
-      <Group title="Mitteilungen">
-        <SwitchRow
-          label="Bei Updates benachrichtigen"
-          desc="Einmal am Tag prüfen und Bescheid sagen. Android legt den genauen Zeitpunkt fest, meist zwischen 6 und 8 Uhr."
-          value={notices}
-          onChange={changeNotices}
-        />
-        {notices && !allowed ? (
-          <Row desc="Android lässt HomeBeat noch keine Mitteilungen zeigen.">
-            <PillButton label="Android-Einstellungen öffnen" onPress={() => void Linking.openSettings()} />
-          </Row>
-        ) : null}
-      </Group>
+      {Platform.OS === 'ios' ? null : (
+        <Group title="Mitteilungen">
+          <SwitchRow
+            label="Bei Updates benachrichtigen"
+            desc="Einmal am Tag prüfen und Bescheid sagen. Android legt den genauen Zeitpunkt fest, meist zwischen 6 und 8 Uhr."
+            value={notices}
+            onChange={changeNotices}
+          />
+          {notices && !allowed ? (
+            <Row desc="Android lässt HomeBeat noch keine Mitteilungen zeigen.">
+              <PillButton label="Android-Einstellungen öffnen" onPress={() => void Linking.openSettings()} />
+            </Row>
+          ) : null}
+        </Group>
+      )}
       <Group>
         <ActionRow label="Änderungsverlauf" desc="Was sich in jeder Version geändert hat" href="/settings/changelog" />
       </Group>

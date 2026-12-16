@@ -17,6 +17,8 @@ HomeBeat ist unsere private Musik-App: ohne Werbung, ohne Anmeldung, ohne Abo. A
 
 Eine neue Version installierst du einfach darüber. Deine Playlists und Favoriten bleiben. **Lösche die alte App nicht vorher**, sonst sind sie weg.
 
+**iPhone:** Das geht anders, siehe [HomeBeat auf dem iPhone](#homebeat-auf-dem-iphone).
+
 ## Musik hören
 
 - **Suchen:** Tab „Suche“, Song oder Künstler eintippen, antippen, fertig.
@@ -55,6 +57,60 @@ Ab und zu gibt es eine ganz neue Version. Dann bekommst du einen Hinweis. Tippe 
 2. Neues Handy: HomeBeat installieren, dann Einstellungen → Bibliothek → **Aus Sicherung wiederherstellen**.
 
 Heruntergeladene Songs sind nicht dabei, die lädst du neu. Mach ab und zu eine Sicherung: Geht das Handy kaputt, gibt es keine andere Kopie.
+
+## HomeBeat auf dem iPhone
+
+HomeBeat steht nicht im App Store. Du installierst es mit deiner eigenen, kostenlosen Apple-ID. Apple lässt solche Apps nur **7 Tage** laufen, danach müssen sie aufgefrischt werden. Du brauchst ein iPhone ab iOS 16.4 und für die Einrichtung einen Windows-PC mit USB-Kabel.
+
+Die Datei dafür (`HomeBeat.ipa` oder `HomeBeat-unsigned.ipa`) bekommst du von der Person, die HomeBeat betreut.
+
+**Welcher Weg?**
+
+| | Sideloadly | SideStore |
+|---|---|---|
+| Einrichtung | einfacher | etwas aufwendiger |
+| Auffrischen | über den PC | auf dem iPhone, ohne PC |
+
+Entscheide dich für einen Weg und bleib dabei. Nimm immer **dieselbe Apple-ID**, sonst entsteht eine zweite, leere App.
+
+### Weg 1: Sideloadly
+
+1. Am PC **iTunes und iCloud in der Fassung von Apple** installieren, nicht die aus dem Microsoft Store. Die passenden Links stehen auf [sideloadly.io](https://sideloadly.io). Danach Sideloadly installieren.
+2. iPhone per USB anschließen und auf dem iPhone „Vertrauen“ antippen.
+3. Sideloadly öffnen, die IPA-Datei hineinziehen, deine Apple-ID eintragen und auf **Start** klicken. Das automatische Auffrischen eingeschaltet lassen.
+4. Weiter mit [Beim ersten Mal freigeben](#beim-ersten-mal-freigeben).
+
+**Alle 7 Tage auffrischen:** Das übernimmt Sideloadly, wenn der PC läuft und das iPhone per USB verbunden ist. Es geht auch über WLAN: iPhone anschließen, in iTunes „Mit diesem iPhone über WLAN synchronisieren“ einschalten. Klappt es nicht, wiederhole Schritt 2 und 3.
+
+### Weg 2: SideStore
+
+1. Am PC iTunes von Apple und [iloader](https://github.com/nab138/iloader/releases/latest) installieren. Auf dem iPhone **LocalDevVPN** aus dem App Store laden.
+2. iPhone per USB anschließen. In iloader mit deiner Apple-ID anmelden, das iPhone auswählen und **Install SideStore (Stable)** anklicken.
+3. SideStore auf dem iPhone [freigeben](#beim-ersten-mal-freigeben).
+4. LocalDevVPN öffnen und **Connect** antippen. Das muss bei jedem Installieren und Auffrischen an sein.
+5. SideStore öffnen, mit derselben Apple-ID anmelden und unter „My Apps“ auf **7 DAYS** neben SideStore tippen. Erst danach HomeBeat installieren.
+6. Die IPA-Datei auf dem iPhone in „Dateien“ speichern. In SideStore unter „My Apps“ auf **+** tippen und die Datei auswählen.
+
+**Alle 7 Tage auffrischen:** LocalDevVPN verbinden, dann in SideStore unter „My Apps“ alles auffrischen. SideStore versucht es auch selbst im Hintergrund, verlass dich aber nicht darauf.
+
+**Automatisch mit Kurzbefehlen:** In der App „Kurzbefehle“ unter „Automation“ eine neue anlegen: Tageszeit, täglich, „Sofort ausführen“. Diese Aktionen der Reihe nach einfügen:
+1. LocalDevVPN starten, dann 10 Sekunden warten
+2. SideStore: „Refresh All Apps“, dann 30 Sekunden warten
+3. LocalDevVPN beenden
+
+Das ist ein Tipp aus der SideStore-Gemeinschaft, die Namen der Aktionen können abweichen. Sieh nach dem ersten Mal in SideStore nach, ob wieder 7 Tage dort stehen. Meldet SideStore Probleme mit dem „Pairing File“ (zum Beispiel nach einem iOS-Update), iPhone an den PC anschließen und in iloader „Manage Pairing File“ → „Place“ neben SideStore anklicken.
+
+### Beim ersten Mal freigeben
+
+1. **Apple-ID vertrauen:** Einstellungen → Allgemein → VPN & Geräteverwaltung → deine Apple-ID → Vertrauen.
+2. **Entwicklermodus einschalten:** Einstellungen → Datenschutz & Sicherheit → ganz unten Entwicklermodus. Das iPhone startet neu und fragt noch einmal nach. Der Punkt erscheint oft erst, nachdem die erste App so installiert wurde.
+
+### Gut zu wissen
+
+- **Abgelaufen?** Dann öffnet sich HomeBeat nicht mehr. Nicht löschen, sondern auffrischen oder neu darüber installieren, sonst sind Playlists und Favoriten weg. Mach zur Sicherheit ab und zu eine [Sicherung](#sichern-und-auf-ein-neues-handy-umziehen).
+- Mit einer kostenlosen Apple-ID gehen höchstens 3 solcher Apps gleichzeitig. SideStore zählt mit.
+- Kleine Updates lädt HomeBeat bei jedem Start selbst. Aktiv sind sie beim nächsten Start.
+- **Auf dem iPhone gibt es nicht:** Musikdateien vom Handy, Auswahl von Fernsehern und Lautsprechern im Player (Chromecast, DLNA), Auto-Anbindung, Equalizer, Mono-Ton, SD-Karte, Farben vom Handy, App-Symbol-Wahl, Weiterspielen neben anderen Apps, automatisches Weiterspielen beim Verbinden mit Bluetooth, Mitteilungen und Erinnerungen. Bluetooth und AirPlay wählst du im Kontrollzentrum.
 
 ## Wenn etwas nicht klappt
 
@@ -140,6 +196,26 @@ Nötig bei neuen nativen Bibliotheken, Änderungen in `modules/` oder `plugins/`
 ```bash
 npx eas-cli@latest env:set --name JAMENDO_CLIENT_ID --value "DEINE-ID" --environment preview --environment production --visibility sensitive
 ```
+
+## iPhone-Datei (IPA) bauen
+
+Es gibt zwei Wege zum selben Ergebnis. Beide bauen ohne Signierung und ohne bezahltes Apple-Konto, signiert wird erst beim Installieren. Nötig ist eine neue IPA in denselben Fällen wie eine neue APK.
+
+**Weg A: Expo**
+```bash
+npx eas-cli@latest build -p ios --profile ios-sideload
+```
+Danach auf [expo.dev](https://expo.dev) → Projekt homebeat → Builds den iOS-Build öffnen und die Datei **herunterladen**. Der Knopf zum direkten Installieren funktioniert nicht, weil die Datei nicht signiert ist. Der Jamendo-Schlüssel kommt aus den Expo-Umgebungsvariablen.
+
+**Weg B: GitHub**
+1. Einmalig: Repository HomeBeat → Settings → Secrets and variables → Actions → **New repository secret**, Name `JAMENDO_CLIENT_ID`, Wert deine Client ID.
+2. Den aktuellen Stand mit `git push` hochladen. Erst dann erscheint der Workflow.
+3. Actions → **iOS IPA** → Run workflow.
+4. Im fertigen Lauf unter „Artifacts“ `HomeBeat-unsigned.ipa` herunterladen (30 Tage verfügbar).
+
+**Updates:** `eas update` auf dem Kanal `preview` erreicht iPhone und Android zugleich, solange die `version` in `app.json` gleich ist. Erhöhst du sie, baue **beide** neu. Den Hinweis aus `app.latestVersion` sehen auch iPhones, dort ohne Link zur APK. Verteile die neue IPA dann selbst.
+
+Die Kennung `de.saschaneumann.homebeat` nie ändern, sonst gilt HomeBeat auf dem iPhone als neue, leere App.
 
 ## Fern-Konfiguration ändern
 

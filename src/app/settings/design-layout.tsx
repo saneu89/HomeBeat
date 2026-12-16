@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Platform, Pressable, Text } from 'react-native';
 
 import { DesignPreview } from '@/components/settings/DesignPreview';
 import { ChoiceRow, Group, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
@@ -79,7 +79,7 @@ export default function DesignLayoutScreen() {
       <Group title="Bewegung">
         <SwitchRow
           label="Weniger Animationen"
-          desc="Seiten wechseln ohne Übergang, die Schallplatte steht still. Ohne eigene Wahl gilt die Android-Einstellung „Animationen entfernen“."
+          desc={`Seiten wechseln ohne Übergang, die Schallplatte steht still. Ohne eigene Wahl gilt die ${Platform.OS === 'ios' ? 'iPhone-Einstellung „Bewegung reduzieren“' : 'Android-Einstellung „Animationen entfernen“'}.`}
           value={reduceMotion}
           onChange={(on) => save({ reduceMotion: on })}
         />

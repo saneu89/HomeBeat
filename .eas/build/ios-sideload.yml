@@ -1,0 +1,21 @@
+# Unsignierte IPA für iPhones ohne bezahltes Apple-Konto (Profil „ios-sideload“ in eas.json, Anleitung: ANLEITUNG.md → iPhone).
+# Schritte wie bei `eas/build` ohne Zugangsdaten, nur statt des Simulator-Builds ein Geräte-Build ohne Signierung.
+build:
+  name: HomeBeat fürs iPhone (unsigniert)
+  steps:
+    - eas/checkout
+    - eas/use_npm_token
+    # Legt über `postinstall` auch src/config/secrets.ts an, gefüllt aus den EAS-Umgebungsvariablen (Jamendo).
+    - eas/install_node_modules
+    - eas/resolve_build_config
+    - eas/prebuild
+    # Kanal und runtimeVersion aus dem Profil, damit `eas update` auch iPhones erreicht.
+    - eas/configure_eas_update
+    - run:
+        name: Unsignierte IPA bauen
+        command: bash scripts/build-unsigned-ipa.sh HomeBeat.ipa
+    - eas/upload_artifact:
+        name: IPA hochladen
+        inputs:
+          type: application-archive
+          path: HomeBeat.ipa

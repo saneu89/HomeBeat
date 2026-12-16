@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 /**
  * „Was ist neu“ (Plan v9.0, A3). Neueste Fassung zuerst. Bei jeder Änderung, die an die Tester geht,
  * hier Punkte ergänzen – sie kommen mit demselben Update aufs Handy.
@@ -13,19 +15,24 @@ export interface ChangelogEntry {
   items: string[];
 }
 
+/** Was es auf dem iPhone nicht gibt, steht dort auch nicht im Verlauf. */
+const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
+
 export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '0.6.0',
     date: '15.12.2026',
     title: 'Version 0.6.0',
     items: [
-      'Neu: Musik auf Fernsehern, Receivern und Lautsprechern im WLAN',
-      'Neu: Mitteilung, wenn es ein Update gibt',
-      'Neu: Glocke erinnert dich an neue Alben deiner Künstler',
-      'Neu: Equalizer mit Voreinstellungen und eigenen Reglern',
-      'Neu: Downloads auf der SD-Karte speichern',
-      'Neu: Farben vom Handy übernehmen',
-      'Neu: App-Symbol in Dunkel oder Bunt',
+      ...android(
+        'Neu: Musik auf Fernsehern, Receivern und Lautsprechern im WLAN',
+        'Neu: Mitteilung, wenn es ein Update gibt',
+        'Neu: Glocke erinnert dich an neue Alben deiner Künstler',
+        'Neu: Equalizer mit Voreinstellungen und eigenen Reglern',
+        'Neu: Downloads auf der SD-Karte speichern',
+        'Neu: Farben vom Handy übernehmen',
+        'Neu: App-Symbol in Dunkel oder Bunt',
+      ),
       'Neu: Diagnose-Bericht mit einem Tipp kopieren',
       'Neu: Freie Musik von Jamendo in der Suche',
       'Besser: Verständliche Meldungen, zum Beispiel ohne Internet',
@@ -68,8 +75,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Bibliothek aufgeräumt',
     items: [
       'Neu: „+“ in der Bibliothek zum Erstellen, Importieren und Sichern',
-      'Besser: „Auf diesem Handy“ steht jetzt bei deinen Playlists',
-      'Besser: Neue Musikdateien erscheinen von selbst in der Bibliothek',
+      ...android(
+        'Besser: „Auf diesem Handy“ steht jetzt bei deinen Playlists',
+        'Besser: Neue Musikdateien erscheinen von selbst in der Bibliothek',
+      ),
     ],
   },
   {
@@ -78,7 +87,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: 'Playlist-Import verbessert',
     items: ['Behoben: Importierte Playlists heißen wieder wie ihre Datei', 'Besser: Fehlerberichte enthalten nichts Vertrauliches mehr'],
   },
-  {
+  ...android({
     id: '2026-12-15-geraete',
     date: '15.12.2026',
     title: 'HomeBeat im Auto und auf Lautsprechern',
@@ -89,7 +98,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Neu: Beim Verbinden mit Bluetooth automatisch weiterspielen',
       'Besser: Nächste Songs laden auch bei ausgeschaltetem Bildschirm zuverlässiger',
     ],
-  },
+  }),
   {
     id: '2026-12-15-startseite',
     date: '15.12.2026',
@@ -118,7 +127,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Neu: Gehörte Songs spielen beim nächsten Mal ohne Internet',
       'Neu: Favoriten auf Wunsch automatisch offline speichern',
       'Neu: Songs mit anstößigen Texten ausblenden',
-      'Neu: Ordner und kurze Dateien bei eigener Musik ausblenden',
+      ...android('Neu: Ordner und kurze Dateien bei eigener Musik ausblenden'),
       'Neu: Zwischengespeicherte Bilder in den Einstellungen löschen',
       'Besser: Sleep-Timer auch in den Einstellungen',
       'Behoben: Einstellungen aus einer Sicherung gelten sofort',
@@ -131,7 +140,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'Behoben: Gesuchter Song oder Künstler steht wieder ganz oben',
       'Behoben: Neue Farbe gilt sofort in der ganzen App',
-      'Besser: Songs auf deinem Handy erscheinen nicht mehr doppelt',
+      ...android('Besser: Songs auf deinem Handy erscheinen nicht mehr doppelt'),
     ],
   },
   {
@@ -141,14 +150,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'Neu: Songs, Alben und Playlists offline speichern',
       'Neu: Downloads nur im WLAN, Tempo und Speicher einstellbar',
-      'Neu: Musik auf diesem Handy abspielen und durchsuchen',
+      ...android('Neu: Musik auf diesem Handy abspielen und durchsuchen'),
       'Neu: Playlists von Spotify oder aus Tabellen übernehmen',
       'Neu: Bibliothek sichern und auf neuem Handy wiederherstellen',
       'Neu: Songs in eigenen Playlists per Ziehen sortieren',
       'Neu: Deine letzten Suchen erscheinen unter dem Suchfeld',
       'Neu: Private Sitzung merkt sich keine gehörten Songs',
       'Neu: Farbe der App in den Einstellungen wählbar',
-      'Neu: Musik läuft auf Wunsch neben TikTok weiter',
+      ...android('Neu: Musik läuft auf Wunsch neben TikTok weiter'),
       'Neu: Dieses Fenster zeigt dir jede Neuerung',
       'Besser: Einstellungen übersichtlich in Bereiche aufgeteilt',
       'Besser: Übernommene Playlists heißen wie die Datei',

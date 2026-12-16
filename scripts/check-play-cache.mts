@@ -12,7 +12,7 @@ const { playerStore } = await import('../src/services/playerStore.ts');
 const { searchStoredTracks, getCachedPlay } = await import('../src/database/playCacheRepo.ts');
 const { getProvider } = await import('../src/providers/index.ts');
 const { replaceTrack } = await import('../src/database/importRepo.ts');
-const { getDb } = await import('../src/database/db.ts');
+const { getDb, moveFileUris } = await import('../src/database/db.ts');
 const { files } = (await import('expo-file-system')) as unknown as { files: Map<string, Uint8Array> };
 const { setNetwork } = (await import('expo-network')) as unknown as { setNetwork: (s: { type: string }) => void };
 const { player, emit } = (await import('@rntp/player')) as unknown as {
@@ -140,6 +140,18 @@ const advance = (reason: string) => {
   await replaceTrack('yt:e', song('neu'));
   assert.deepEqual([await cached('e'), await cached('neu')], [false, true]);
   ok('Cache leeren, Umzug beim Import-Abgleich');
+}
+
+// 6. iPhone: neuer App-Ordner nach dem Installieren → Dateiadressen ziehen mit um.
+{
+  const db = await getDb();
+  const app = (id: string) => `file:///var/mobile/Containers/Data/Application/${id}`;
+  await db.runAsync('UPDATE play_cache SET file_uri = ?', `${app('ALT')}/Library/Caches/songs/neu.m4a`);
+  await db.runAsync("INSERT INTO downloads (track_id, status, file_uri, created_at, updated_at) VALUES ('yt:neu', 'done', ?, 1, 1)", `${app('ALT')}/Documents/downloads/neu.m4a`);
+  for (let i = 0; i < 2; i++) await moveFileUris(db, `${app('NEU')}/Documents/`);
+  const uris = await db.getFirstAsync('SELECT c.file_uri AS cache, d.file_uri AS download, d.artwork_uri AS cover FROM play_cache c JOIN downloads d USING (track_id)');
+  assert.deepEqual(uris, { cache: `${app('NEU')}/Library/Caches/songs/neu.m4a`, download: `${app('NEU')}/Documents/downloads/neu.m4a`, cover: null });
+  ok('iPhone: Dateien bleiben nach dem Neuinstallieren auffindbar');
 }
 
 console.log(`Alle ${n} Tests für den Hör-Cache bestanden.`);
