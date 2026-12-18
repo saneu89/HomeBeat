@@ -15,7 +15,7 @@ import { bestMatch } from './matching';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
-import { deadWays, isTooShort, isTooSmall, serverAnswered } from './streams/health';
+import { deadWays, HOST_UNREACHABLE, isTooShort, isTooSmall, serverAnswered } from './streams/health';
 import { streamingQuality } from './streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/types';
 
@@ -73,6 +73,10 @@ export class StreamUnavailableError extends Error {
 /** „Nur kurz“: höchstens 10 Minuten, nie über die Gültigkeit der URL hinaus. */
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const ATTEMPT_TIMEOUT_MS = 12_000;
+/** YouTube direkt besteht aus mehreren Schritten mit je eigenem Zeitlimit (Token bis 10,5 s, Abrufe bis 10 s). */
+const YOUTUBE_TIMEOUT_MS = 25_000;
+/** Danach wird kein weiterer Weg mehr angefangen, damit ein Song nie über eine Minute lädt. */
+const TOTAL_MS = 35_000;
 const MATCH_SEARCH_TIMEOUT_MS = 8_000;
 
 type Candidate = { key: string; item: UnifiedItem; attempt: StreamAttempt };
@@ -124,6 +128,9 @@ class StreamResolverImpl {
     const failures: string[] = [];
     /** Gescheiterte Wege mit ihrer Dauer. */
     const tried: [key: string, ms: number][] = [];
+    /** Die davon, die etwas über den Weg aussagen. */
+    const refused: string[] = [];
+    const begun = Date.now();
     for await (const candidate of this.candidates(item, quality, exclude, failures, options)) {
       if (isAttemptDisabled(remoteConfig(), candidate.key)) {
         failures.push(`${candidate.key}: per Fern-Konfiguration abgeschaltet`);
@@ -133,7 +140,13 @@ class StreamResolverImpl {
         failures.push(`${candidate.key}: zuletzt mehrfach gescheitert – ausgelassen`);
         continue;
       }
+      if (Date.now() - begun > TOTAL_MS) {
+        failures.push('Weitere Wege nicht versucht: hat schon zu lange gedauert');
+        break;
+      }
       const started = Date.now();
+      const configured = remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS;
+      const limit = candidate.key.includes('yt-direct:') ? Math.max(configured, YOUTUBE_TIMEOUT_MS) : configured;
       try {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
@@ -148,11 +161,11 @@ class StreamResolverImpl {
           }
           // Nennt die Quelle keine Bitrate: aus Größe und Dauer berechnen.
           return bytes && durationSec && !s.bitrateKbps ? { ...s, bitrateKbps: Math.round((bytes * 8) / durationSec / 1000) } : s;
-        }, remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS, options.signal);
+        }, limit, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
         result.timing = [...tried.map(([key, ms]) => `${key} gescheitert nach ${ms} ms`), `${candidate.key} ${Date.now() - started} ms`, ...(stream.steps ?? [])];
         deadWays.noteSuccess(candidate.key);
-        tried.forEach(([key]) => deadWays.noteFailure(key, item.id));
+        refused.forEach((key) => deadWays.noteFailure(key, item.id));
         // Beim Streamen auf ein anderes Gerät nicht merken, sonst ginge danach der Stream vor die Datei auf dem Handy.
         if (!stream.isLocal && !isCasting()) {
           this.cache.set(cacheKey, { result, until: Math.min(stream.expiresAt, Date.now() + CACHE_TTL_MS) });
@@ -160,11 +173,15 @@ class StreamResolverImpl {
         return result;
       } catch (e) {
         options.signal?.throwIfAborted();
-        failures.push(`${candidate.key}: ${e instanceof Error ? e.message : String(e)}`);
-        tried.push([candidate.key, Date.now() - started]);
+        const reason = e instanceof Error ? e.message : String(e);
+        const ms = Date.now() - started;
+        // Das Zeitlimit kann nur so spät greifen, wenn Android die App zwischendurch angehalten hat.
+        failures.push(`${candidate.key}: ${reason}${ms > limit + 5000 ? ` (erst nach ${Math.round(ms / 1000)} s, App war angehalten)` : ''}`);
+        tried.push([candidate.key, ms]);
+        if (!reason.startsWith(HOST_UNREACHABLE)) refused.push(candidate.key);
       }
     }
-    if (serverAnswered(failures)) tried.forEach(([key]) => deadWays.noteFailure(key, item.id));
+    if (serverAnswered(failures)) refused.forEach((key) => deadWays.noteFailure(key, item.id));
     throw new StreamUnavailableError(failures);
   }
 
@@ -248,7 +265,7 @@ class StreamResolverImpl {
         if (id === item.source || (options.withoutYouTube && id === 'yt')) continue;
         const provider = matchProviders.find((p) => p.id === id);
         if (!provider) {
-          failures.push(`match:${id}: ohne Schlüssel – nicht versucht`);
+          failures.push(`match:${id}: ausgeschaltet oder ohne Schlüssel – nicht versucht`);
           continue;
         }
         const match = await this.findMatch(item, provider.id, options.signal, failures);

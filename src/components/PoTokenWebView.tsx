@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { handlePoTokenMessage, PO_TOKEN_HTML, PO_TOKEN_USER_AGENT, registerPoTokenWebView } from '@/providers/youtube/poToken';
+import { warmUpYouTube } from '@/providers/youtube/streams';
 
 /**
  * Unsichtbare WebView für die PO-Token-Erzeugung (BotGuard braucht eine Browser-Umgebung).
@@ -23,12 +24,13 @@ export function PoTokenWebView() {
         source={{ html: PO_TOKEN_HTML, baseUrl: 'https://www.youtube.com' }}
         originWhitelist={['*']}
         userAgent={PO_TOKEN_USER_AGENT}
-        onLoadEnd={() =>
+        onLoadEnd={() => {
           registerPoTokenWebView(
             (js) => ref.current?.injectJavaScript(js),
             () => setGeneration((g) => g + 1),
-          )
-        }
+          );
+          warmUpYouTube();
+        }}
         onMessage={(e) => handlePoTokenMessage(e.nativeEvent.data)}
         onContentProcessDidTerminate={() => registerPoTokenWebView(null)}
         onRenderProcessGone={() => registerPoTokenWebView(null)}

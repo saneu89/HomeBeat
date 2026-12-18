@@ -26,6 +26,7 @@ import { applyEqualizer } from './equalizer';
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
 import { StreamResolver, StreamUnavailableError, type ResolveOptions, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
+import { playerHeaders } from './streams/playerHeaders';
 import { deadWays, isTooShort } from './streams/health';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
@@ -100,7 +101,12 @@ let closed: { uid: string; position: number } | undefined;
 /** Der Sleep-Timer des Players misst gerade die Pause (er zählt auch, wenn Android die Timer der App anhält). */
 let pauseTimer = false;
 /** Song, dessen Ladezeit bis zum ersten Ton gemessen wird. */
-let starting: { uid: string; at: number } | undefined;
+let starting: { uid: string; at: number; handed?: number } | undefined;
+/** Laufender Song im Protokoll der Ladezeiten; dort steht auch jedes Nachladen mittendrin. */
+let measured: { uid: string; entry: PlaybackErrorEntry; stalls: number } | undefined;
+/** Der Player lädt gerade mitten im Song nach. */
+let stall: { uid: string; at: number; position: number } | undefined;
+let lastSeek = 0;
 
 /** Private Sitzung: nichts in den Verlauf. */
 const recordPlay = ({ item, context }: QueueEntry) => (privateSession.get() ? Promise.resolve() : savePlay(item, context));
@@ -129,9 +135,10 @@ function attemptState(uid: string) {
 
 function toMediaItem(entry: QueueEntry, result: ResolveResult): MediaItem {
   const { item } = entry;
+  const headers = playerHeaders(result.stream);
   return {
     mediaId: entry.uid,
-    url: result.stream.headers ? { uri: result.stream.url, headers: result.stream.headers } : result.stream.url,
+    url: headers ? { uri: result.stream.url, headers } : result.stream.url,
     title: item.title,
     artist: item.artist,
     albumTitle: item.album,
@@ -166,8 +173,26 @@ async function resolveEntry(entry: QueueEntry, token: number, lossless: ResolveO
 function noteStart() {
   const entry = currentEntry();
   if (!entry || isPlaceholder() || starting?.uid !== entry.uid || playerStore.get().loading) return;
-  logStart({ song: songName(entry), message: `${((Date.now() - starting.at) / 1000).toFixed(1)} s bis zum ersten Ton`, details: resolved.get(entry.uid)?.timing ?? [] });
+  const details = [...(resolved.get(entry.uid)?.timing ?? []), `Player bis zum ersten Ton ${Date.now() - (starting.handed ?? starting.at)} ms`];
+  measured = { uid: entry.uid, entry: logStart({ song: songName(entry), message: `${((Date.now() - starting.at) / 1000).toFixed(1)} s bis zum ersten Ton`, details }), stalls: 0 };
   starting = undefined;
+}
+
+const MAX_STALLS = 20;
+/** So lange nach einem Sprung ist Nachladen normal. */
+const SEEK_MS = 3000;
+
+/** Ladekreis mitten im Song für die Diagnose festhalten: Stelle, Dauer und wie viel danach vorgeladen war. */
+function noteBuffering(state: PlaybackState) {
+  const entry = currentEntry();
+  if (!entry || isPlaceholder() || measured?.uid !== entry.uid) return;
+  const { position, buffered } = TrackPlayer.getProgress();
+  if (state === PlaybackState.Buffering && !playerStore.get().loading && Date.now() - lastSeek > SEEK_MS) stall ??= { uid: entry.uid, at: Date.now(), position };
+  if (state !== PlaybackState.Ready || !stall) return;
+  if (stall.uid === entry.uid && ++measured.stalls <= MAX_STALLS) {
+    measured.entry.details.push(`Nachgeladen bei ${formatDuration(stall.position)}: ${((Date.now() - stall.at) / 1000).toFixed(1)} s (danach ${Math.max(0, Math.round(buffered - position))} s Vorrat)`);
+  }
+  stall = undefined;
 }
 
 /** „Lautstärke angleichen“ für den laufenden Song. */
@@ -236,6 +261,7 @@ async function load(options: LoadOptions): Promise<void> {
   if (!entry) return;
   playerStore.set({ loading: true, error: null, errorDetails: [] });
   closed = undefined;
+  stall = undefined;
   stopPauseTimer();
   if (!options.recovery) {
     attemptState(entry.uid).position = undefined;
@@ -256,6 +282,7 @@ async function load(options: LoadOptions): Promise<void> {
     if (token !== loadToken) return;
     applyVolume();
     TrackPlayer.setMediaItems([toMediaItem(entry, result)]);
+    if (starting) starting.handed = Date.now();
     if (startAt && startAt > 1) TrackPlayer.seekTo(startAt);
     if (options.autoplay) TrackPlayer.play();
     if (isDlna()) void DlnaService.load(entry.item, result.stream, options.autoplay, startAt);
@@ -440,7 +467,8 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   const entry = s.queue[idx];
   const result = resolved.get(entry.uid);
   if (result) {
-    logStart({ song: songName(entry), message: 'vorgeladen', details: result.timing ?? [] });
+    stall = undefined;
+    measured = { uid: entry.uid, entry: logStart({ song: songName(entry), message: 'vorgeladen', details: [...(result.timing ?? [])] }), stalls: 0 };
     publishNowPlaying(entry, result);
     if (isDlna()) void DlnaService.load(entry.item, result.stream, true);
   }
@@ -515,7 +543,7 @@ async function checkLength() {
   // Direkt nach dem Wechsel kann der Player noch den vorigen Song melden.
   if (TrackPlayer.getActiveMediaItem()?.mediaId !== entry.uid) return;
   const { position, duration } = TrackPlayer.getProgress();
-  const expected = entry.item.durationSec ?? result.playedItem.durationSec;
+  const expected = entry.item.durationSec ?? result.playedItem.durationSec ?? result.stream.durationSec;
   if (!isTooShort(duration, expected)) return;
   const line = `${result.attemptKey}: nur ${Math.round(duration)} von ${expected} s lang – Hörprobe, verworfen`;
   attemptState(entry.uid).log.push(line);
@@ -636,6 +664,7 @@ export const AudioPlayerService = {
         else return AudioPlayerService.next();
       },
       seek: (cmd) => {
+        lastSeek = Date.now();
         cmd.performDefault();
         DlnaService.seek(cmd.position);
       },
@@ -645,6 +674,7 @@ export const AudioPlayerService = {
     TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
     TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
+      noteBuffering(e.state);
       if (e.state === PlaybackState.Ended) onEnded();
       if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
     });
@@ -846,6 +876,7 @@ export const AudioPlayerService = {
 
   seekTo(seconds: number) {
     if (closed) closed.position = seconds;
+    lastSeek = Date.now();
     TrackPlayer.seekTo(seconds);
     DlnaService.seek(seconds);
   },

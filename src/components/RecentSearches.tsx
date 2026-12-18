@@ -1,13 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Artwork } from '@/components/ui/Artwork';
 import type { RecentSearch } from '@/database/searchRepo';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { TYPE_ICON, TYPE_LABEL } from '@/types/UnifiedItem';
 
 interface Props {
   items: RecentSearch[];
-  onSelect: (query: string) => void;
+  onSelect: (search: RecentSearch) => void;
   onDelete: (key: string) => void;
   onClear: () => void;
 }
@@ -27,17 +29,35 @@ export function RecentSearches({ items, onSelect, onDelete, onClear }: Props) {
         </Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
-        {items.map((r) => (
+        {items.map((r) => {
+          const sub = r.item ? [TYPE_LABEL[r.item.type], r.item.artist].filter(Boolean).join(' · ') : 'Suche';
+          return (
           <View key={r.key} style={styles.row}>
             <Pressable
-              onPress={() => onSelect(r.query)}
+              onPress={() => onSelect(r)}
               accessibilityRole="button"
-              accessibilityLabel={`Suchen nach ${r.query}`}
+              accessibilityLabel={r.item ? `${r.query}, ${sub}` : `Suchen nach ${r.query}`}
               style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-              <Ionicons name="time-outline" size={16} color={colors.textMuted} />
-              <Text style={styles.title} numberOfLines={1}>
-                {r.query}
-              </Text>
+              <View style={[styles.iconBox, r.item?.type === 'artist' && styles.round]}>
+                {r.item ? (
+                  <Artwork
+                    uri={r.item.artworkUrl}
+                    style={StyleSheet.absoluteFill}
+                    recyclingKey={r.key}
+                    fallback={<Text style={styles.emoji}>{TYPE_ICON[r.item.type]}</Text>}
+                  />
+                ) : (
+                  <Ionicons name="time-outline" size={16} color={colors.textMuted} />
+                )}
+              </View>
+              <View style={styles.texts}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {r.query}
+                </Text>
+                <Text style={styles.sub} numberOfLines={1}>
+                  {sub}
+                </Text>
+              </View>
             </Pressable>
             <Pressable
               onPress={() => onDelete(r.key)}
@@ -48,13 +68,14 @@ export function RecentSearches({ items, onSelect, onDelete, onClear }: Props) {
               <Ionicons name="close" size={18} color={colors.textMuted} />
             </Pressable>
           </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </View>
   );
 }
 
-const useStyles = themedStyles(({ colors, shadows }) => ({
+const useStyles = themedStyles(({ colors, shadows, corner }) => ({
   box: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -71,8 +92,21 @@ const useStyles = themedStyles(({ colors, shadows }) => ({
   pressedText: { opacity: 0.6 },
   scroll: { maxHeight: 360 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, paddingHorizontal: spacing.lg },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingVertical: 6, paddingHorizontal: spacing.lg },
   pressed: { backgroundColor: colors.cardPressed },
-  title: { flex: 1, color: colors.textMuted, fontSize: fonts.size.md },
+  iconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: corner(radius.sm),
+    backgroundColor: colors.field,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  round: { borderRadius: radius.pill },
+  emoji: { fontSize: fonts.size.md },
+  texts: { flex: 1, minWidth: 0 },
+  title: { color: colors.text, fontSize: fonts.size.md },
+  sub: { color: colors.textMuted, fontSize: fonts.size.sm },
   remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 }));

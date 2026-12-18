@@ -1,22 +1,40 @@
-import { TextInput, type TextInputProps } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRef, type ComponentRef } from 'react';
+import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 
 import { fonts, radius } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
-/** Einheitliches Suchfeld (Such-Tab, Radio-Tab). */
-export function SearchField(props: TextInputProps) {
+/** Einheitliches Suchfeld für alle Seiten; × leert es und lässt die Tastatur offen. */
+export function SearchField({ onLayout, ...props }: TextInputProps) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   return (
-    <TextInput
-      style={styles.input}
-      placeholderTextColor={colors.textMuted}
-      returnKeyType="search"
-      autoCorrect={false}
-      autoCapitalize="none"
-      selectionColor={colors.accent}
-      {...props}
-    />
+    <View onLayout={onLayout}>
+      <TextInput
+        ref={input}
+        style={styles.input}
+        placeholderTextColor={colors.textMuted}
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        selectionColor={colors.accent}
+        {...props}
+      />
+      {props.value ? (
+        <Pressable
+          onPress={() => {
+            props.onChangeText?.('');
+            input.current?.focus();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Eingabe löschen"
+          style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
+          <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -27,8 +45,11 @@ const useStyles = themedStyles(({ colors }) => ({
     borderColor: colors.border,
     borderRadius: radius.lg - 1,
     paddingVertical: 11,
-    paddingHorizontal: 14,
+    paddingLeft: 14,
+    paddingRight: 44,
     color: colors.text,
     fontSize: fonts.size.md,
   },
+  clear: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
 }));

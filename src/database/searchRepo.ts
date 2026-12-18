@@ -1,4 +1,5 @@
-import { normalizeQuery } from '@/services/matching';
+import { foldText, normalizeQuery } from '@/services/matching';
+import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb } from './db';
 
@@ -7,22 +8,33 @@ export const MAX_RECENT_SEARCHES = 20;
 
 export interface RecentSearch {
   key: string;
+  /** Gesuchter Text bzw. Name des Eintrags. */
   query: string;
+  /** Angetippter Künstler, Song, Sender usw.; fehlt bei einer Textsuche. */
+  item?: UnifiedItem;
 }
 
-/** Neueste oben; gleicher Begriff (ohne Groß-/Kleinschreibung; Akzente zählen wie bei der Suche selbst) rückt nach oben, über 20 fällt die älteste weg. */
-export async function addRecentSearch(query: string): Promise<void> {
-  const text = query.trim().replace(/\s+/g, ' ');
-  const key = normalizeQuery(text);
-  if (!key) return;
+/** Derselbe Eintrag aus verschiedenen Quellen (Bibliothek, YouTube, Deezer) zählt einmal. */
+const itemKey = (i: UnifiedItem) => `${i.type}:${foldText(i.title)}|${foldText(i.artist)}`;
+
+/**
+ * Neueste oben, über 20 fällt die älteste weg. Gleicher Text (ohne Groß-/Kleinschreibung; Akzente zählen wie bei der Suche selbst)
+ * oder gleicher Eintrag rückt nach oben statt doppelt.
+ */
+export async function addRecentSearch(search: string | UnifiedItem): Promise<void> {
+  const item = typeof search === 'string' ? undefined : search;
+  const text = (typeof search === 'string' ? search : search.title).trim().replace(/\s+/g, ' ');
+  const key = item ? itemKey(item) : normalizeQuery(text);
+  if (!text || !key) return;
   const db = await getDb();
   await db.runAsync(
     // Zeit immer größer als die bisher neueste – zwei Suchen in derselben Millisekunde behalten ihre Reihenfolge.
-    `INSERT INTO recent_searches (key, query, searched_at)
-     VALUES (?, ?, MAX(?, COALESCE((SELECT MAX(searched_at) FROM recent_searches), 0) + 1))
-     ON CONFLICT (key) DO UPDATE SET query = excluded.query, searched_at = excluded.searched_at`,
+    `INSERT INTO recent_searches (key, query, item, searched_at)
+     VALUES (?, ?, ?, MAX(?, COALESCE((SELECT MAX(searched_at) FROM recent_searches), 0) + 1))
+     ON CONFLICT (key) DO UPDATE SET query = excluded.query, item = excluded.item, searched_at = excluded.searched_at`,
     key,
     text,
+    item ? JSON.stringify(item) : null,
     Date.now(),
   );
   await db.runAsync(
@@ -33,7 +45,8 @@ export async function addRecentSearch(query: string): Promise<void> {
 
 export async function listRecentSearches(): Promise<RecentSearch[]> {
   const db = await getDb();
-  return db.getAllAsync<RecentSearch>('SELECT key, query FROM recent_searches ORDER BY searched_at DESC');
+  const rows = await db.getAllAsync<{ key: string; query: string; item: string | null }>('SELECT key, query, item FROM recent_searches ORDER BY searched_at DESC');
+  return rows.map(({ item, ...r }) => (item ? { ...r, item: JSON.parse(item) as UnifiedItem } : r));
 }
 
 export async function deleteRecentSearch(key: string): Promise<void> {

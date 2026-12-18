@@ -167,6 +167,10 @@ export const MIGRATIONS: readonly string[] = [
   `
   CREATE INDEX idx_playlist_items_track ON playlist_items (track_id);
   `,
+  // 10 – Letzte Suchen merken den angetippten Eintrag (UnifiedItem als JSON); leer = gesuchter Text.
+  `
+  ALTER TABLE recent_searches ADD COLUMN item TEXT;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

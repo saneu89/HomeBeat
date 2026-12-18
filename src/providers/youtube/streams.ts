@@ -2,9 +2,10 @@ import { Constants, type Types } from 'youtubei.js';
 
 import { noteClientSuccess, orderedClients } from './clients';
 import { getInnertube, resetInnertube } from './innertube';
-import { getPoToken, resetPoToken } from './poToken';
+import { ensureMinter, getPoToken, resetPoToken } from './poToken';
 
 import { assertStreamReadable } from '@/services/streams/fetchUtils';
+import { HOST_UNREACHABLE, isTooShort, serverAnswered } from '@/services/streams/health';
 import { pickFormat, splitMime } from '@/services/streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from '@/services/streams/types';
 
@@ -18,6 +19,41 @@ function userAgentFor(client: Types.InnerTubeClient): string {
 
 /** Maximale Gültigkeit im Cache; YouTube-URLs gelten ca. 6 h, wir nehmen sie nur kurz. */
 const MAX_TTL_MS = 30 * 60 * 1000;
+
+/** Sitzung und Minter schon beim App-Start holen, damit der erste Song nicht darauf wartet. */
+export function warmUpYouTube(): void {
+  getInnertube().catch(() => undefined);
+  ensureMinter().catch(() => undefined);
+}
+
+/**
+ * Andere Server für dieselbe Datei: zuerst der zweite, den YouTube in der Adresse selbst nennt (`mn`, `fvip`), dann der Verteiler.
+ * Der Verteiler leitet oft auf denselben Server zurück (gemessen 18.12.2026), deshalb nur als zweites.
+ */
+export function otherHosts(url: string): string[] {
+  const { host, searchParams } = new URL(url);
+  const second = searchParams.get('mn')?.split(',')[1];
+  const hosts = [second && /^[\w-]+$/.test(second) ? `rr${Number(searchParams.get('fvip')) || 1}---${second}.googlevideo.com` : '', 'redirector.googlevideo.com'];
+  return host.endsWith('.googlevideo.com') ? hosts.filter((h) => h && h !== host).map((h) => url.replace(host, h)) : [];
+}
+
+/** Prüfabruf; ist der Server nicht erreichbar, über einen anderen. Liefert die Adresse, die geht. */
+async function reachable(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<{ url: string; sizeBytes: number | null }> {
+  try {
+    return { url, sizeBytes: await assertStreamReadable(url, headers, signal) };
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    if (signal?.aborted || serverAnswered([reason])) throw e;
+    for (const other of otherHosts(url)) {
+      try {
+        return { url: other, sizeBytes: await assertStreamReadable(other, headers, signal) };
+      } catch {
+        signal?.throwIfAborted();
+      }
+    }
+    throw new Error(`${HOST_UNREACHABLE}: ${new URL(url).host} (${reason})`);
+  }
+}
 
 async function resolveWithClient(
   videoId: string,
@@ -42,7 +78,7 @@ async function resolveWithClient(
     } catch (e) {
       throw new Error(`YouTube (${client}): kein PO-Token – ${e instanceof Error ? e.message : String(e)}`);
     }
-    step('PO-Token');
+    step(`PO-Token ${poToken.length} Zeichen`);
     signal?.throwIfAborted();
   }
   const info = poToken
@@ -85,12 +121,16 @@ async function resolveWithClient(
   step('Entschlüsseln');
   let sizeBytes: number | null;
   try {
-    sizeBytes = await assertStreamReadable(url, { 'User-Agent': userAgentFor(client) }, signal);
+    ({ url, sizeBytes } = await reachable(url, { 'User-Agent': userAgentFor(client) }, signal));
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    if (poToken && /HTTP 403/.test(msg)) resetPoToken(); // der nächste Abruf holt einen neuen Minter
     throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}${poToken ? `, PO-Token ${poToken.length} Zeichen` : ''})`);
   }
   step('Prüfabruf');
+  const durationSec = chosen.format.approx_duration_ms / 1000 || undefined;
+  const songSec = info.basic_info.duration;
+  if (durationSec && isTooShort(durationSec, songSec)) throw new Error(`nur ${Math.round(durationSec)} von ${songSec} s geliefert – Hörprobe, verworfen`);
 
   const expires = sd.expires instanceof Date ? sd.expires.getTime() - 60_000 : Date.now() + MAX_TTL_MS;
   return {
@@ -103,7 +143,7 @@ async function resolveWithClient(
     source: 'yt',
     via: `YouTube (${client})`,
     isLocal: false,
-    durationSec: chosen.format.approx_duration_ms / 1000 || undefined,
+    durationSec,
     checked: true,
     sizeBytes: sizeBytes ?? undefined,
     steps,
@@ -150,9 +190,15 @@ export function youtubeDirectAttempts(videoId: string, quality: Exclude<StreamQu
         resetInnertube();
         resetPoToken();
         // Immer YTMUSIC: Nur dieser Weg nutzt den PO-Token.
-        const stream = await resolveAndNote(videoId, 'YTMUSIC', quality, signal);
-        refreshFailedAt = 0;
-        return stream;
+        try {
+          const stream = await resolveAndNote(videoId, 'YTMUSIC', quality, signal);
+          refreshFailedAt = 0;
+          return stream;
+        } catch (e) {
+          // Nur wenn YouTube ablehnt. Zeitüberschreitung beim Token oder ein nicht erreichbarer Server sagen nichts über die Sitzung.
+          if (!serverAnswered([e instanceof Error ? e.message : String(e)])) refreshFailedAt = 0;
+          throw e;
+        }
       },
     },
   ];

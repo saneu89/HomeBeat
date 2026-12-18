@@ -11,11 +11,14 @@ const { StreamResolver } = await import('../src/services/StreamResolver.ts');
 const { playbackErrorLines, recentPlaybackErrors, recentStarts } = await import('../src/services/errorLog.ts');
 const { playbackSettings } = await import('../src/services/playbackSettings.ts');
 const { playerStore } = await import('../src/services/playerStore.ts');
-const { deadWays, isTooShort, isTooSmall } = await import('../src/services/streams/health.ts');
+const { deadWays, HOST_UNREACHABLE, isTooShort, isTooSmall } = await import('../src/services/streams/health.ts');
+const { playerHeaders } = await import('../src/services/streams/playerHeaders.ts');
+const { otherHosts } = await import('../src/providers/youtube/streams.ts');
+const pot = await import('../src/providers/youtube/poToken.ts');
 const { getProvider } = await import('../src/providers/index.ts');
 const { getDb } = await import('../src/database/db.ts');
 const { getCachedPlay } = await import('../src/database/playCacheRepo.ts');
-type Player = { queue: { mediaId: string; url: string | { uri: string } }[]; seeks: number[]; playing: boolean; position: number; duration: number; state: string; sleep: number | null; remote: Record<string, (cmd: object) => unknown> };
+type Player = { queue: { mediaId: string; url: string | { uri: string; headers?: Record<string, string> } }[]; seeks: number[]; playing: boolean; position: number; duration: number; buffered?: number; state: string; sleep: number | null; remote: Record<string, (cmd: object) => unknown> };
 const { player, emit } = (await import('@rntp/player')) as unknown as { player: Player; emit: (event: string, data: object) => void };
 
 let n = 0;
@@ -112,6 +115,77 @@ const now = () => player.queue[0]?.url as string;
   assert.equal(playerStore.get().error, null);
   assert.equal(player.seeks.at(-1), 90);
   ok('Nach dem Anhalten geht es an derselben Stelle weiter');
+}
+
+// Ruckeln: YouTube bremst Abrufe ohne Range, deshalb gibt der Player immer eins mit. Andere Adressen bleiben, wie sie sind.
+{
+  const base = { source: 'yt' as const, via: '', isLocal: false, expiresAt: 0, headers: { 'User-Agent': 'x' } };
+  const gv = 'https://rr2---sn-a.googlevideo.com/videoplayback?x=1';
+  assert.deepEqual(playerHeaders({ ...base, url: gv }), { 'User-Agent': 'x', Range: 'bytes=0-' });
+  assert.deepEqual(playerHeaders({ ...base, url: gv, mimeType: 'application/x-mpegURL' }), base.headers);
+  assert.deepEqual(playerHeaders({ ...base, url: 'https://audius.co/a?u=googlevideo.com' }), base.headers);
+  const usual = yt.streamAttempts;
+  yt.streamAttempts = () => [{ key: 'yt-direct:YTMUSIC', resolve: async () => ({ ...base, url: gv, checked: true, expiresAt: Date.now() + 60_000 }) }];
+  await AudioPlayerService.playItems([song('range')]);
+  assert.deepEqual(player.queue[0].url, { uri: gv, headers: { 'User-Agent': 'x', Range: 'bytes=0-' } });
+
+  // Ladekreis mitten im Song steht im Protokoll, nach einem Sprung nicht.
+  emit('IsPlayingChanged', {});
+  player.playing = true;
+  emit('IsPlayingChanged', {});
+  Object.assign(player, { position: 36, buffered: 46 });
+  emit('PlaybackStateChanged', { state: 'Buffering' });
+  emit('PlaybackStateChanged', { state: 'Ready' });
+  AudioPlayerService.seekTo(100);
+  emit('PlaybackStateChanged', { state: 'Buffering' });
+  emit('PlaybackStateChanged', { state: 'Ready' });
+  const details = recentStarts()[0].details;
+  assert.deepEqual(details.filter((d) => /Nachgeladen/.test(d)), ['Nachgeladen bei 0:36: 0.0 s (danach 10 s Vorrat)']);
+  assert.ok(details.some((d) => /Player bis zum ersten Ton \d+ ms/.test(d)));
+  yt.streamAttempts = usual;
+  ok('Player fragt YouTube mit Range ab, Nachladen wird festgehalten');
+}
+
+// Server nicht auffindbar: anderer Server, zählt nicht als toter Weg.
+{
+  const url = 'https://rr2---sn-tot.googlevideo.com/videoplayback?mn=sn-tot,sn-zwei&fvip=5&n=1';
+  assert.deepEqual(otherHosts(url), [url.replace('rr2---sn-tot', 'rr5---sn-zwei'), url.replace('rr2---sn-tot', 'redirector')]);
+  assert.deepEqual(otherHosts('https://audius.co/a'), []);
+  const usual = yt.streamAttempts;
+  yt.streamAttempts = () => [{ key: 'yt-direct:TV', resolve: async () => { throw new Error(`${HOST_UNREACHABLE}: rr2 (HTTP 403 zuvor)`); } }];
+  for (const s of ['h1', 'h2', 'h3']) await StreamResolver.resolve(song(s)).catch(() => undefined);
+  assert.equal(deadWays.isDead('yt-direct:TV'), false);
+  yt.streamAttempts = usual;
+  ok('Nicht erreichbarer YouTube-Server: anderer Server, Weg gilt nicht als tot');
+}
+
+// PO-Token: antwortet die WebView nicht mehr, sofort eine neue.
+{
+  let pages = 0;
+  let silent = false;
+  const quality: string[] = [];
+  const open = () => {
+    const page = ++pages;
+    pot.registerPoTokenWebView((js) => {
+      const [, fn, id] = /window\.(\w+)\((\d+)/.exec(js)!;
+      if (fn === 'hbMint' && silent && page === 1) return;
+      setTimeout(() => pot.handlePoTokenMessage(JSON.stringify({ id: Number(id), ok: true, value: `${fn}-${page}` })), 1);
+    }, () => setTimeout(open, 1));
+  };
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => Response.json(u.endsWith('Create') ? [[null, ['js'], null, null, 'programm', 'name']] : [quality.shift() ?? 'g'.repeat(84), 3600])) as typeof fetch;
+  open();
+  assert.equal(await pot.getPoToken('a'), 'hbMint-1');
+  silent = true;
+  const started = Date.now();
+  assert.equal(await pot.getPoToken('b'), 'hbMint-2');
+  assert.ok(Date.now() - started < 4000);
+  quality.push('s'.repeat(88), 's'.repeat(88));
+  pot.resetPoToken();
+  assert.equal(await pot.getPoToken('c'), 'hbMint-5'); // Seite 3 und 4 lieferten die schlechte Sorte
+  pot.registerPoTokenWebView(null);
+  globalThis.fetch = before;
+  ok('PO-Token: hängende WebView wird sofort ersetzt, die schlechte Sorte verworfen');
 }
 
 // Tote Wege kosten beim dritten Song keine Zeit mehr.

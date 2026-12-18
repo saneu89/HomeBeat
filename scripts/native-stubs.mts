@@ -87,7 +87,7 @@ const stubs: Record<string, string> = {
       removeMediaItems: (from, to) => { player.queue.splice(from, to - from); },
       getQueue: () => [...player.queue],
       getActiveMediaItemIndex: () => player.active,
-      getProgress: () => ({ position: player.position, duration: player.duration }),
+      getProgress: () => ({ position: player.position, duration: player.duration, buffered: player.buffered ?? 0 }),
       getPlaybackState: () => player.state,
       addEventListener: (event, l) => { (player.on[event] ??= []).push(l); },
       getActiveMediaItem: () => player.queue[player.active],

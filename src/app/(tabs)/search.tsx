@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -21,7 +22,7 @@ import type { RankedResults } from '@/services/searchRanking';
 import { getSuggestions, openArtistByName } from '@/services/SuggestionService';
 import type { Suggestion } from '@/services/suggestions';
 import { fonts, spacing } from '@/theme/theme';
-import { themedStyles } from '@/theme/ThemeContext';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { SOURCE_BADGE, TYPE_ICON, TYPE_LABEL, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 import { formatDuration } from '@/utils/format';
 
@@ -47,9 +48,17 @@ const FILTERS: { label: string; types?: ItemType[] }[] = [
 const SUGGEST_MIN_CHARS = 2;
 const SUGGEST_DELAY_MS = 250;
 
+/** Letzte Suchen: der angetippte Eintrag oder der abgeschickte Text, nie nur Getipptes. Nichts in der privaten Sitzung. */
+function remember(search: string | UnifiedItem) {
+  if (!privateSession.get()) addRecentSearch(search).catch(() => undefined);
+}
+
 export default function SearchScreen() {
+  const { colors } = useTheme();
   const styles = useStyles();
   const [query, setQuery] = useState('');
+  /** Wonach die angezeigten Ergebnisse suchen; das Feld selbst ist dann schon wieder leer. */
+  const [searched, setSearched] = useState('');
   const [filter, setFilter] = useState(0);
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
@@ -89,15 +98,24 @@ export default function SearchScreen() {
     if (suggestOpen && !query.trim()) reloadRecents();
   }, [suggestOpen, query, reloadRecents]);
 
-  // Zurück-Taste schließt zuerst das Vorschlagsfenster.
+  const closeResults = useCallback(() => {
+    abortRef.current?.abort();
+    setState({ kind: 'idle' });
+    setFilter(0);
+  }, []);
+
+  // Zurück-Taste schließt zuerst das Vorschlagsfenster, dann die Ergebnisse. Nur solange der Tab zu sehen ist.
+  const focused = useIsFocused();
+  const resultsOpen = state.kind !== 'idle';
   useEffect(() => {
-    if (!overlayOpen) return;
+    if (!focused || !(overlayOpen || resultsOpen)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setSuggestOpen(false);
+      if (overlayOpen) setSuggestOpen(false);
+      else closeResults();
       return true;
     });
     return () => sub.remove();
-  }, [overlayOpen]);
+  }, [focused, overlayOpen, resultsOpen, closeResults]);
 
   const runSearch = useCallback(async (q: string, filterIndex: number) => {
     const normalized = normalizeQuery(q);
@@ -123,9 +141,9 @@ export default function SearchScreen() {
   const chooseFilter = useCallback(
     (index: number) => {
       setFilter(index);
-      runSearch(query, index);
+      runSearch(searched, index);
     },
-    [query, runSearch],
+    [searched, runSearch],
   );
 
   /** Antippen: Songs mit allen Songs der Trefferliste ab hier; Alben, Playlists, DJ-Sets usw. öffnen ihre Detailseite; Sender spielen. */
@@ -138,30 +156,45 @@ export default function SearchScreen() {
     } else AudioPlayerService.playItems([item]);
   }, []);
 
+  const openResult = (item: UnifiedItem, items: UnifiedItem[]) => {
+    remember(item);
+    open(item, items);
+  };
+
   const search = useCallback(
-    (q: string, filterIndex: number) => {
+    (q: string) => {
       setSuggestOpen(false);
-      setQuery(q);
-      if (q.trim() && !privateSession.get()) addRecentSearch(q).catch(() => undefined);
-      runSearch(q, filterIndex);
+      if (!q.trim()) return;
+      setQuery('');
+      setSearched(q.trim());
+      setFilter(0);
+      runSearch(q, 0);
     },
     [runSearch],
   );
 
-  /** Vorschlag antippen: Künstler → Künstlerseite, Song → abspielen, Album → Detailseite, Text → volle Suche. */
+  const searchText = useCallback(
+    (q: string) => {
+      remember(q);
+      search(q);
+    },
+    [search],
+  );
+
+  /** Vorschlag oder letzte Suche antippen: Künstler → Künstlerseite, Song → abspielen, Album → Detailseite, Text → volle Suche. */
   const selectSuggestion = useCallback(
     async (s: Suggestion) => {
       setSuggestOpen(false);
       Keyboard.dismiss();
-      if (s.kind === 'text') return search(s.text, filter);
+      if (s.kind === 'text') return searchText(s.text);
       const { item } = s;
-      if (item.type === 'artist') {
-        if (item.id.startsWith('yt:artist:')) open(item, []);
-        else if (!(await openArtistByName(item.title))) search(item.title, filter);
-      } else if (item.type === 'album') openDetail(item);
-      else AudioPlayerService.playItems([item]);
+      setQuery('');
+      remember(item);
+      if (item.type === 'artist' && !item.id.startsWith('yt:artist:')) {
+        if (!(await openArtistByName(item.title))) search(item.title);
+      } else open(item, [item]);
     },
-    [filter, open, search],
+    [open, search, searchText],
   );
 
   /** Gibt es den Song auch als Datei, spielt die Datei → LOKAL. */
@@ -176,23 +209,33 @@ export default function SearchScreen() {
           onChangeText={(t) => {
             setQuery(t);
             setSuggestOpen(true);
-            if (t.trim()) return;
-            // Feld geleert → laufende Suche abbrechen und wieder die Entdecken-Kacheln zeigen.
-            abortRef.current?.abort();
-            setState({ kind: 'idle' });
           }}
           onFocus={() => setSuggestOpen(true)}
-          onSubmitEditing={() => search(query, filter)}
+          onSubmitEditing={() => searchText(query)}
           onLayout={(e) => setInputBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
           placeholder="Songs, Künstler, Alben, Hörbücher …"
           accessibilityLabel="Suche"
         />
-        <Text style={styles.hint}>Jede Suche läuft automatisch über alle Musikquellen. Doppelte Treffer werden zusammengefasst.</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-          {FILTERS.map((f, i) => (
-            <Chip key={f.label} label={f.label} active={i === filter} onPress={() => chooseFilter(i)} />
-          ))}
-        </ScrollView>
+        {resultsOpen ? (
+          <View style={styles.resultsHead}>
+            <Text style={styles.resultsTitle} numberOfLines={1} accessibilityRole="header">
+              Ergebnisse für „{searched}“
+            </Text>
+            <Pressable onPress={closeResults} accessibilityRole="button" accessibilityLabel="Ergebnisse schließen" style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+              <Ionicons name="close" size={20} color={colors.textMuted} />
+            </Pressable>
+          </View>
+        ) : (
+          <Text style={styles.hint}>Jede Suche läuft automatisch über alle Musikquellen. Doppelte Treffer werden zusammengefasst.</Text>
+        )}
+        {/* Filter nur über den Ergebnissen, nicht während schon wieder getippt wird. */}
+        {resultsOpen && !query.trim() ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+            {FILTERS.map((f, i) => (
+              <Chip key={f.label} label={f.label} active={i === filter} onPress={() => chooseFilter(i)} />
+            ))}
+          </ScrollView>
+        ) : null}
       </View>
 
       {state.kind === 'idle' ? (
@@ -207,7 +250,7 @@ export default function SearchScreen() {
             kind="error"
             title="Suche fehlgeschlagen"
             message={state.message}
-            onRetry={() => runSearch(query, filter)}
+            onRetry={() => runSearch(searched, filter)}
           />
         </View>
       ) : state.all.length === 0 ? (
@@ -228,7 +271,7 @@ export default function SearchScreen() {
                 item={state.ranked.topHit}
                 label={TYPE_LABEL[state.ranked.topHit.type]}
                 badge={badgeOf(state.ranked.topHit)}
-                onPress={() => open(state.ranked.topHit!, state.all)}
+                onPress={() => openResult(state.ranked.topHit!, state.all)}
                 onLongPress={longPressMenu(state.ranked.topHit)}
               />
             ) : undefined
@@ -244,7 +287,7 @@ export default function SearchScreen() {
               artworkUrl={item.artworkUrl}
               round={item.type === 'artist'}
               fallbackIcon={TYPE_ICON[item.type]}
-              onPress={() => open(item, state.all)}
+              onPress={() => openResult(item, state.all)}
               onLongPress={longPressMenu(item)}
               downloadId={item.id}
               meta={item.isLive ? 'LIVE' : [item.isExplicit ? 'E' : '', formatDuration(item.durationSec)].filter(Boolean).join(' · ')}
@@ -262,10 +305,7 @@ export default function SearchScreen() {
             ) : (
               <RecentSearches
                 items={recents}
-                onSelect={(q) => {
-                  Keyboard.dismiss();
-                  search(q, filter);
-                }}
+                onSelect={(r) => void selectSuggestion(r.item ? { kind: 'item', item: r.item } : { kind: 'text', text: r.query })}
                 onDelete={(key) => {
                   setRecents((prev) => prev.filter((r) => r.key !== key));
                   deleteRecentSearch(key).catch(() => undefined);
@@ -288,6 +328,10 @@ const useStyles = themedStyles(({ colors }) => ({
   top: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl, gap: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },
   chips: { gap: spacing.sm },
+  resultsHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  resultsTitle: { flex: 1, color: colors.text, fontSize: fonts.size.lg, fontWeight: fonts.weight.bold },
+  close: { width: 44, height: 44, marginRight: -spacing.md, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
   backdrop: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   dropdown: { position: 'absolute', left: spacing.screen, right: spacing.screen },
   pad: { paddingHorizontal: spacing.screen, paddingTop: spacing.xl },

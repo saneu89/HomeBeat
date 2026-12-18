@@ -138,7 +138,7 @@ YouTube ändert regelmäßig etwas, dann spielen plötzlich keine oder nur wenig
    - `yt-direct:YTMUSIC` ist in Ordnung → YouTube geht. Das Problem liegt am Song, am Internet oder am Handy.
    - `yt-direct:YTMUSIC` scheitert, ein anderer `yt-direct:…` geht → weiter mit Schritt 2.
    - Alle `yt-direct:…` scheitern → weiter mit Schritt 3.
-   - Songs starten, brechen aber mittendrin ab → „YouTube-Dauertest (3 Min.)“ starten und die App so lange offen lassen. Er zeigt, ob YouTube nach einer bestimmten Menge oder Zeit sperrt. Jede Unterbrechung steht darunter bei „Letzte Abspielfehler“, bis du die App schließt.
+   - Songs starten, brechen aber mittendrin ab → „YouTube-Dauertest (3 Min.)“ starten und die App so lange offen lassen. Er zeigt das Tempo, mit dem der Player lädt (unter 50 KB/s ruckelt es), und ob YouTube nach einer bestimmten Menge oder Zeit sperrt. Jede Unterbrechung steht darunter bei „Letzte Abspielfehler“, bis du die App schließt.
 
 **2. Sofort helfen, ohne Update.** In der [Fern-Konfiguration](#fern-konfiguration-ändern) den Weg, der noch geht, nach vorn stellen. Beispiel, wenn nur `ANDROID_VR` klappt:
    ```json

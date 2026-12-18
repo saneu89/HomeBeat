@@ -9,6 +9,8 @@ import { playbackErrorLines } from './errorLog';
 import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
 import { updateInfo } from './UpdateService';
 import { assertStreamReadable, fetchWithTimeout } from './streams/fetchUtils';
+import { HOST_UNREACHABLE } from './streams/health';
+import { playerHeaders } from './streams/playerHeaders';
 import type { ResolvedStream, StreamAttempt } from './streams/types';
 
 /**
@@ -87,10 +89,17 @@ export async function testSources(): Promise<string> {
     `HomeBeat ${Constants.expoConfig?.version ?? '–'} – Quellentest ${new Date().toLocaleString('de-DE')}`,
     ...versionLines(),
     '',
+    ...hints([...results.flat(), ...playbackErrorLines()]),
     ...results.flatMap((lines) => [...lines, '']),
     ...playbackErrorLines(),
   ].join('\n');
   return withoutToken(report);
+}
+
+/** Andere Adressen gehen, ein YouTube-Server nicht. */
+function hints(lines: string[]): string[] {
+  if (!lines.some((l) => l.includes(HOST_UNREACHABLE) || /googlevideo\.com.*(No address|UnknownHost)|UnknownHost.*googlevideo\.com/i.test(l)) || !lines.some((l) => l.includes('✓'))) return [];
+  return ['Hinweis: Ein YouTube-Server ist nicht erreichbar. HomeBeat weicht auf einen anderen aus. Falls Songs trotzdem nicht laden: Flugmodus kurz an- und ausschalten. Hilft das nicht, blockiert vielleicht ein Werbeblocker – dann Privates DNS auf „Automatisch“ stellen.', ''];
 }
 
 const MB = 1024 * 1024;
@@ -109,7 +118,28 @@ async function readRange(s: ResolvedStream, from: number, to: number, timeoutMs:
   return (await res.arrayBuffer()).byteLength;
 }
 
-/** Ein Weg: die Datei (bis 10 MB) in einem Stück, danach 3 Minuten lang dieselbe Adresse an wechselnden Stellen. */
+/** Tempo eines Abrufs, höchstens `maxMs` lang gelesen. */
+async function speed(url: string, headers: Record<string, string> | undefined, maxMs: number): Promise<string> {
+  const started = Date.now();
+  const res = await fetchWithTimeout(url, { headers: { ...headers, 'Accept-Encoding': 'identity' }, timeoutMs: 10_000 });
+  if (!res.ok || !res.body) {
+    res.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const first = Date.now() - started;
+  const reader = res.body.getReader();
+  const timer = setTimeout(() => void reader.cancel().catch(() => undefined), maxMs);
+  let bytes = 0;
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) bytes += part.value.length;
+  } finally {
+    clearTimeout(timer);
+  }
+  const ms = Date.now() - started;
+  return `${Math.round(bytes / 1024)} KB in ${ms} ms = ${Math.round(bytes / 1.024 / ms)} KB/s (Antwort nach ${first} ms)`;
+}
+
+/** Ein Weg: Tempo mit den Kopfzeilen des Players (und zum Vergleich ohne Range), danach 3 Minuten lang dieselbe Adresse an wechselnden Stellen. */
 async function longTest(attempt: StreamAttempt): Promise<string[]> {
   let s: ResolvedStream;
   try {
@@ -121,10 +151,10 @@ async function longTest(attempt: StreamAttempt): Promise<string[]> {
   const since = Date.now();
   const sec = () => Math.round((Date.now() - since) / 1000);
   try {
-    const bytes = await readRange(s, 0, 10 * MB - 1, 120_000);
-    lines.push(`  ✓ ${(bytes / MB).toFixed(1)} MB am Stück in ${sec()} s`);
+    lines.push(`  ✓ wie der Player: ${await speed(s.url, playerHeaders(s), 20_000)}`);
+    lines.push(`  – ohne Range (früher): ${await speed(s.url, s.headers, 4000)}`);
   } catch (e) {
-    lines.push(`  ✗ am Stück: ${errorOf(e)} nach ${sec()} s`);
+    lines.push(`  ✗ Tempo: ${errorOf(e)} nach ${sec()} s`);
   }
   const size = s.sizeBytes ?? 2 * MB;
   for (let i = 1; Date.now() - since < LONG_TEST_MS; i++) {
@@ -149,6 +179,6 @@ export async function testYouTubeLong(): Promise<string> {
   );
   const results = await Promise.all(attempts.map(longTest));
   return withoutToken(
-    [`HomeBeat ${Constants.expoConfig?.version ?? '–'} – YouTube-Dauertest ${new Date().toLocaleString('de-DE')}`, ...versionLines(), '', `„${track.title}“ – ${track.artist} (${track.id})`, ...results.flat(), '', ...playbackErrorLines()].join('\n'),
+    [`HomeBeat ${Constants.expoConfig?.version ?? '–'} – YouTube-Dauertest ${new Date().toLocaleString('de-DE')}`, ...versionLines(), '', ...hints([...results.flat(), ...playbackErrorLines()]), `„${track.title}“ – ${track.artist} (${track.id})`, ...results.flat(), '', ...playbackErrorLines()].join('\n'),
   );
 }

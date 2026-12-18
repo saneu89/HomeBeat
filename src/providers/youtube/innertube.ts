@@ -1,6 +1,7 @@
 import { Innertube, Log, Platform, type Types } from 'youtubei.js';
 
 import { OFFLINE_MESSAGE, playbackSettings } from '@/services/playbackSettings';
+import { fetchWithTimeout } from '@/services/streams/fetchUtils';
 
 /**
  * youtubei.js enthält keinen JS-Interpreter. Für die Entschlüsselung der Stream-URLs
@@ -18,6 +19,9 @@ if (!__DEV__) {
   Log.setLevel(Log.Level.NONE);
 }
 
+/** youtubei.js selbst kennt kein Zeitlimit. */
+const REQUEST_MS = 10_000;
+
 let instance: Promise<Innertube> | null = null;
 
 /** Gemeinsame, verzögert erzeugte Innertube-Sitzung. Bei Fehlschlag wird beim nächsten Aufruf neu versucht. */
@@ -29,6 +33,7 @@ export function getInnertube(): Promise<Innertube> {
       location: 'DE',
       retrieve_player: true,
       generate_session_locally: true,
+      fetch: (input, init) => fetchWithTimeout(input, { ...init, signal: init?.signal ?? undefined, timeoutMs: REQUEST_MS }),
     }).catch((err: unknown) => {
       instance = null;
       throw err;

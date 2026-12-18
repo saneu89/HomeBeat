@@ -13,6 +13,8 @@
  * Diese Datei ist UI-frei; die WebView meldet sich über registerPoTokenWebView an.
  */
 
+import { fetchWithTimeout } from '@/services/streams/fetchUtils';
+
 /** Öffentliche Werte (BotGuard-Schlüssel der YouTube-Webseite, auch in BgUtils/NewPipe). */
 const GOOG_API_KEY = 'AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw';
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
@@ -159,7 +161,8 @@ async function call<T>(fn: 'hbRunBotGuard' | 'hbSetIntegrityToken' | 'hbMint', a
 }
 
 async function postJnn(method: 'Create' | 'GenerateIT', body: unknown[]): Promise<unknown[]> {
-  const res = await fetch(`https://www.youtube.com/api/jnn/v1/${method}`, {
+  const res = await fetchWithTimeout(`https://www.youtube.com/api/jnn/v1/${method}`, {
+    timeoutMs: 8000,
     method: 'POST',
     headers: JNN_HEADERS,
     body: JSON.stringify(body),
@@ -188,24 +191,42 @@ export function parseChallenge(data: unknown[]): { script: string; program: stri
   return { script, program, globalName };
 }
 
-async function ensureMinter(): Promise<void> {
+/**
+ * Nur Minter aus einem Integritäts-Token dieser Länge liefern PO-Token, die YouTube annimmt (gemessen 18.12.2026: 84 Zeichen →
+ * PO-Token mit 116 Zeichen, 6 von 6 gehen; 88 Zeichen → 120 oder 124, 8 von 8 bekommen ab etwa 1 MB HTTP 403). Welche Sorte
+ * kommt, ist Zufall; ohne Prüfung bliebe ein schlechter 12 Stunden in Gebrauch.
+ */
+const GOOD_INTEGRITY_LENGTH = 84;
+const MAX_TRIES = 8;
+const TRY_MS = 6000;
+/** Kam nur die schlechte Sorte (oder hat YouTube die Länge geändert), gilt der Minter nur kurz. */
+const DOUBTFUL_MS = 5 * 60_000;
+
+/** Ein neuer Minter in einer frischen Seite (wie NewPipe). */
+async function createMinter(): Promise<{ good: boolean; ttl: number }> {
+  if (!freshPage && reloadWebView) {
+    runner = null;
+    reloadWebView();
+  }
+  await waitForWebView(10_000);
+  freshPage = false;
+  const challenge = parseChallenge(await postJnn('Create', [REQUEST_KEY]));
+  const bgResponse = await call<string>('hbRunBotGuard', challenge, 15_000);
+  const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse]);
+  if (typeof it[0] !== 'string') throw new Error('PO-Token: GenerateIT ohne Integritäts-Token');
+  await call<null>('hbSetIntegrityToken', it[0], 10_000);
+  return { good: it[0].length === GOOD_INTEGRITY_LENGTH, ttl: typeof it[1] === 'number' ? it[1] : 3600 };
+}
+
+/** Bereitet den Minter vor, falls er fehlt oder abläuft. */
+export async function ensureMinter(): Promise<void> {
   if (Date.now() < minterUntil) return;
   initPromise ??= (async () => {
-    // Wie NewPipe: jeder neue Minter in einer frischen Seite.
-    if (!freshPage && reloadWebView) {
-      runner = null;
-      reloadWebView();
-    }
-    await waitForWebView(10_000);
-    freshPage = false;
-    const challenge = parseChallenge(await postJnn('Create', [REQUEST_KEY]));
-    const bgResponse = await call<string>('hbRunBotGuard', challenge, 20_000);
-    const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse]);
-    if (typeof it[0] !== 'string') throw new Error('PO-Token: GenerateIT ohne Integritäts-Token');
-    await call<null>('hbSetIntegrityToken', it[0], 10_000);
-    const ttl = typeof it[1] === 'number' ? it[1] : 3600;
+    const started = Date.now();
+    let minter = await createMinter();
+    for (let i = 1; !minter.good && i < MAX_TRIES && Date.now() - started < TRY_MS; i++) minter = await createMinter();
     // 10 Minuten vor Ablauf erneuern (NewPipe), mindestens 5 Minuten verwenden.
-    minterUntil = Date.now() + Math.max(300, ttl - 600) * 1000;
+    minterUntil = Date.now() + (minter.good ? Math.max(300, minter.ttl - 600) * 1000 : DOUBTFUL_MS);
   })().finally(() => {
     initPromise = null;
   });
@@ -217,13 +238,33 @@ export function resetPoToken(): void {
   minterUntil = 0;
 }
 
-/** Neuer PO-Token für ein Video (Content-Binding = Video-ID) bei jedem Abruf, z. B. für `&pot=` an der YTMUSIC-Stream-URL. */
+/** Höchstens so lange wartet ein Song auf den Minter; die Vorbereitung selbst läuft weiter und nützt dem nächsten Versuch. */
+const MINTER_WAIT_MS = 8000;
+/** Normal sind rund 200 ms. */
+const MINT_MS = 2500;
+
+function waitForMinter(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('PO-Token: Vorbereitung Zeitüberschreitung')), MINTER_WAIT_MS);
+  });
+  return Promise.race([ensureMinter(), timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Neuer PO-Token für ein Video (Content-Binding = Video-ID) bei jedem Abruf, z. B. für `&pot=` an der YTMUSIC-Stream-URL.
+ * Antwortet ein älterer Minter nicht mehr (Android hat die WebView angehalten oder beendet), gleich einmal mit einer neuen WebView.
+ */
 export async function getPoToken(videoId: string): Promise<string> {
-  await ensureMinter();
+  const existing = Date.now() < minterUntil;
+  await waitForMinter();
+  const used = minterUntil;
   try {
-    return await call<string>('hbMint', videoId, 5000);
+    return await call<string>('hbMint', videoId, MINT_MS);
   } catch (e) {
-    resetPoToken(); // beim nächsten Mal neu initialisieren (z. B. WebView neu geladen)
-    throw e;
+    if (minterUntil === used) resetPoToken(); // sonst hat ein anderer Song schon einen neuen geholt
+    if (!existing) throw e;
+    await waitForMinter();
+    return call<string>('hbMint', videoId, MINT_MS);
   }
 }

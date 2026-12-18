@@ -30,6 +30,9 @@ export const deadWays = {
 /** Der Server hat geantwortet, das Netz geht also – sonst läge der Fehlschlag am Handy und nicht am Weg. */
 export const serverAnswered = (failures: string[]) => failures.some((f) => /HTTP \d{3}|LOGIN_REQUIRED|UNPLAYABLE/.test(f));
 
+/** Der YouTube-Server mit dem Song war nicht zu finden oder nicht erreichbar (toter Servername, Werbeblocker) – liegt nicht am Weg. */
+export const HOST_UNREACHABLE = 'YouTube-Server nicht erreichbar';
+
 /** Hörprobe oder abgeschnittene Datei statt des ganzen Songs (z. B. 30 s statt 3:45). */
 export const isTooShort = (actualSec: number, expectedSec: number | undefined) => !!expectedSec && expectedSec >= 60 && actualSec > 0 && actualSec < expectedSec * 0.6;
 

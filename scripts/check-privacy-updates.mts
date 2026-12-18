@@ -32,6 +32,13 @@ assert.equal((await queries()).length, 20, 'leere Suche wird nicht gespeichert')
 await deleteRecentSearch((await listRecentSearches())[0].key);
 assert.equal((await queries())[0], 'Suche 21');
 await clearRecentSearches();
+const artist = { id: 'yt:artist:x', type: 'artist' as const, title: 'System of a Down', artist: '', source: 'yt' as const, artworkUrl: 'https://b/1.jpg', isLive: false, isExplicit: false };
+await addRecentSearch(artist);
+await addRecentSearch('System of a Down');
+await addRecentSearch({ ...artist, id: 'deezer:artist:1', title: 'SYSTEM OF A DOWN', source: 'deezer' });
+const saved = await listRecentSearches();
+assert.deepEqual(saved.map((r) => [r.query, r.item?.type, r.item?.artworkUrl]), [['SYSTEM OF A DOWN', 'artist', 'https://b/1.jpg'], ['System of a Down', undefined, undefined]], 'Künstler einmal, Text eigener Eintrag');
+await clearRecentSearches();
 assert.deepEqual(await queries(), []);
 ok(1, 'Letzte Suchen: höchstens 20, neueste oben, ohne Doppelte, einzeln und komplett löschbar');
 

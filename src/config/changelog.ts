@@ -20,6 +20,21 @@ const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-18-suche',
+    date: '18.12.2026',
+    title: 'Kein Ruckeln mehr, bessere Suche',
+    items: [
+      ...android('Behoben: Songs von YouTube ruckeln nicht mehr'),
+      'Behoben: YouTube lehnt Songs viel seltener ab',
+      'Behoben: Songs hängen beim Laden nicht mehr ewig',
+      'Neu: SoundCloud ist als Musikquelle dabei',
+      'Neu: Mit × löschst du die Eingabe im Suchfeld',
+      'Neu: Letzte Suchen zeigen Künstler und Songs mit Bild',
+      'Besser: Das Suchfeld ist nach jeder Suche wieder leer',
+      'Besser: Filter erscheinen erst über den Suchergebnissen',
+    ],
+  },
+  {
     id: '2026-12-18-abspielen',
     date: '18.12.2026',
     title: 'Musik läuft zuverlässiger',
