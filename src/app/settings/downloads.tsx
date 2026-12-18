@@ -105,6 +105,7 @@ export default function DownloadSettingsScreen() {
           value={settings.parallel}
           onChange={(parallel) => set({ parallel })}
         />
+        <Row desc="Während Musik läuft, lädt HomeBeat von YouTube immer nur einen Song auf einmal." />
         <ChoiceRow label="Speicher-Obergrenze" options={LIMITS} value={settings.limitGB} onChange={(limitGB) => set({ limitGB })} />
       </Group>
       <Group title="Speicher">
@@ -124,7 +125,7 @@ export default function DownloadSettingsScreen() {
       <Group title="Cache">
         <Row label="Belegt" value={formatBytes(cache)} desc="Gehörte Songs, Cover, Liedtexte, Entdecken-Kacheln und Senderlisten." />
         <ChoiceRow label="Cache-Größe für gehörte Songs" options={CACHE_SIZES} value={cacheMB} onChange={(v) => setPlayback({ cacheMB: v })} />
-        <Row desc="Songs, die du zu Ende hörst, speichert HomeBeat im WLAN automatisch und spielt sie beim nächsten Mal ohne Internet. Jeder Song wird dafür einmal zusätzlich geladen. Ist der Platz voll, fallen die am längsten nicht gehörten weg." />
+        <Row desc="Songs, die du zu Ende hörst, speichert HomeBeat im WLAN automatisch und spielt sie beim nächsten Mal ohne Internet. Jeder Song wird dafür einmal zusätzlich geladen. Songs von YouTube gehören nicht dazu, weil YouTube bei doppeltem Laden eher sperrt. Lade sie herunter, wenn du sie ohne Internet hören willst. Ist der Platz voll, fallen die am längsten nicht gehörten weg." />
         <ActionRow label="Cache leeren" desc="Downloads und deine Bibliothek bleiben. Cover werden beim nächsten Mal neu geladen." onPress={clearCache} />
       </Group>
     </SettingsPage>

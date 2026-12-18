@@ -15,6 +15,7 @@ interface Options {
   /** Ohne Angabe: Streaming-Qualität aus den Einstellungen. */
   quality?: Exclude<StreamQuality, 'auto'>;
   signal: AbortSignal;
+  withoutYouTube?: boolean;
   /** Angefangene Datei, an die angehängt wird. */
   resume?: { uri: string; total: number | null };
   /** Vor jedem Block: warten (Tempolimit) oder mit einem Fehler abbrechen. */
@@ -29,12 +30,12 @@ interface Options {
  */
 export async function streamToFile(
   item: UnifiedItem,
-  { folder, quality, signal, resume, beforeChunk, onStart, onProgress }: Options,
+  { folder, quality, signal, withoutYouTube, resume, beforeChunk, onStart, onProgress }: Options,
 ): Promise<{ file: File; bytes: number; stream: ResolvedStream }> {
   const exclude = new Set(['local', 'local:datei', 'local:cache']);
   const resolve = async () => {
     for (;;) {
-      const r = await StreamResolver.resolve(item, { quality, exclude, signal });
+      const r = await StreamResolver.resolve(item, { quality, exclude, signal, withoutYouTube, lossless: 'wait' });
       // HLS (Liste kleiner Stücke) und eigene Dateien lassen sich nicht als eine Datei laden.
       if (!r.stream.isLocal && !/mpegurl/i.test(r.stream.mimeType ?? '')) return r;
       exclude.add(r.attemptKey);

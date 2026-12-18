@@ -78,7 +78,7 @@ const stubs: Record<string, string> = {
     const names = new Proxy({}, { get: (_, k) => k });
     export const DEFAULT_CAST_RECEIVER_APP_ID = 'CC1AD845';
     export const Event = names, PlaybackState = names, PlayerCommand = names;
-    export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1, position: 0, duration: 0, state: 'Ready', on: {} };
+    export const player = { queue: [], active: 0, seeks: [], playing: false, volume: 1, sleep: null, position: 0, duration: 0, state: 'Ready', on: {} };
     /** Meldet ein Ereignis des Players, z. B. emit('MediaItemTransition', { item, reason: 'auto' }). */
     export const emit = (event, data) => (player.on[event] ?? []).map((l) => l(data));
     export default new Proxy({
@@ -99,6 +99,9 @@ const stubs: Record<string, string> = {
       seekTo: (s) => { player.seeks.push(s); },
       play: () => { player.playing = true; },
       pause: () => { player.playing = false; },
+      clear: () => { player.queue = []; },
+      sleepAfterTime: (s) => { player.sleep = s; },
+      cancelSleepTimer: () => { player.sleep = null; },
       setVolume: (v) => { player.volume = v; },
     }, { get: (t, k) => t[k] ?? (() => undefined) });`),
 };

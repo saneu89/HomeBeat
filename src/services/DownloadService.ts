@@ -86,6 +86,11 @@ let block: DownloadBlock = null;
 let network: NetworkState | null = null;
 let version = 0;
 let started: Promise<void> | undefined;
+/** Läuft gerade Musik? Dann höchstens ein YouTube-Download daneben. */
+let playing = false;
+/** Nur die Kennung ist bekannt: Alles ohne eigenen Stream (Deezer, Import) kommt ebenfalls meist von YouTube. */
+const OTHER_SOURCES = /^(jamendo|archive|librivox|openverse|hearthis|fyyd|itunes|audius|jiosaavn|sc):/;
+const isYouTube = (id: string) => !OTHER_SOURCES.test(id);
 const tasks = new Map<string, { ctrl: AbortController; finished: Promise<void> }>();
 const limiter = createRateLimiter();
 
@@ -160,9 +165,14 @@ function pump() {
     for (const t of tasks.values()) t.ctrl.abort(new BlockedError());
     return;
   }
+  const youTube = [...tasks.keys()].filter(isYouTube);
+  // Die übrigen warten und machen später an derselben Stelle weiter.
+  if (playing) for (const id of youTube.slice(1)) tasks.get(id)!.ctrl.abort(new BlockedError());
+  let room = playing ? 1 - youTube.length : Infinity;
   for (const [id, info] of infos) {
     if (tasks.size >= settings.parallel) break;
-    if (info.status === 'queued' && !tasks.has(id)) start(id);
+    if (info.status !== 'queued' || tasks.has(id) || (isYouTube(id) && room-- <= 0)) continue;
+    start(id);
   }
 }
 
@@ -355,6 +365,13 @@ export const DownloadService = {
     emit();
     if (favoritesOn) await syncWanted();
     else pump();
+  },
+
+  /** Vom Player: Musik läuft oder nicht. */
+  setPlaying(next: boolean) {
+    if (playing === next) return;
+    playing = next;
+    if (started) pump();
   },
 
   settings: () => settings,

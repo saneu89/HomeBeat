@@ -8,8 +8,8 @@ import { withoutToken } from '@/utils/redact';
 import { playbackErrorLines } from './errorLog';
 import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
 import { updateInfo } from './UpdateService';
-import { assertStreamReadable } from './streams/fetchUtils';
-import type { StreamAttempt } from './streams/types';
+import { assertStreamReadable, fetchWithTimeout } from './streams/fetchUtils';
+import type { ResolvedStream, StreamAttempt } from './streams/types';
 
 /**
  * Diagnose unter „Über HomeBeat“: sucht je Quelle einen bekannten Song und probiert jeden
@@ -37,8 +37,8 @@ async function runAttempt(attempt: StreamAttempt, isLive: boolean): Promise<stri
   const started = Date.now();
   try {
     const s = await attempt.resolve(controller.signal);
-    if (!isLive && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, controller.signal);
-    return `  ✓ ${attempt.key}: ${[s.via, s.mimeType, s.bitrateKbps && `${s.bitrateKbps} kbps`].filter(Boolean).join(', ')} (${Date.now() - started} ms)`;
+    if (!s.checked && !isLive && !/mpegurl/i.test(s.mimeType ?? '')) await assertStreamReadable(s.url, s.headers, controller.signal);
+    return `  ✓ ${attempt.key}: ${[s.via, s.mimeType, s.bitrateKbps && `${s.bitrateKbps} kbps`].filter(Boolean).join(', ')} (${[`${Date.now() - started} ms`, ...(s.steps ?? [])].join(', ')})`;
   } catch (e) {
     const msg = controller.signal.aborted ? 'Zeitüberschreitung' : e instanceof Error ? e.message : String(e);
     return `  ✗ ${attempt.key}: ${msg}`;
@@ -91,4 +91,64 @@ export async function testSources(): Promise<string> {
     ...playbackErrorLines(),
   ].join('\n');
   return withoutToken(report);
+}
+
+const MB = 1024 * 1024;
+const LONG_TEST_MS = 3 * 60_000;
+const LONG_TEST_STEP_MS = 15_000;
+
+const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Liest einen Abschnitt ganz; Fehler bei jedem anderen Status als 206/200. */
+async function readRange(s: ResolvedStream, from: number, to: number, timeoutMs: number): Promise<number> {
+  const res = await fetchWithTimeout(s.url, { headers: { ...s.headers, Range: `bytes=${from}-${to}` }, timeoutMs });
+  if (!res.ok) {
+    res.body?.cancel().catch(() => undefined);
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.arrayBuffer()).byteLength;
+}
+
+/** Ein Weg: die Datei (bis 10 MB) in einem Stück, danach 3 Minuten lang dieselbe Adresse an wechselnden Stellen. */
+async function longTest(attempt: StreamAttempt): Promise<string[]> {
+  let s: ResolvedStream;
+  try {
+    s = await attempt.resolve();
+  } catch (e) {
+    return [`✗ ${attempt.key}: ${errorOf(e)}`];
+  }
+  const lines = [`✓ ${attempt.key}: Adresse da (${[...(s.steps ?? []), s.sizeBytes && `${(s.sizeBytes / MB).toFixed(1)} MB`].filter(Boolean).join(', ')})`];
+  const since = Date.now();
+  const sec = () => Math.round((Date.now() - since) / 1000);
+  try {
+    const bytes = await readRange(s, 0, 10 * MB - 1, 120_000);
+    lines.push(`  ✓ ${(bytes / MB).toFixed(1)} MB am Stück in ${sec()} s`);
+  } catch (e) {
+    lines.push(`  ✗ am Stück: ${errorOf(e)} nach ${sec()} s`);
+  }
+  const size = s.sizeBytes ?? 2 * MB;
+  for (let i = 1; Date.now() - since < LONG_TEST_MS; i++) {
+    await new Promise((r) => setTimeout(r, LONG_TEST_STEP_MS));
+    const from = Math.floor((size * ((i * 3) % 10)) / 10);
+    try {
+      await readRange(s, from, Math.min(from + MB / 4, size) - 1, 20_000);
+    } catch (e) {
+      return [...lines, `  ✗ Abbruch nach ${sec()} s bei ${(from / MB).toFixed(1)} MB: ${errorOf(e)}`];
+    }
+  }
+  return [...lines, `  ✓ Adresse nach ${sec()} s noch gültig`];
+}
+
+/** Dauertest je YouTube-Weg. „frisch“ bleibt draußen, er würfe die Sitzung der übrigen Wege weg. */
+export async function testYouTubeLong(): Promise<string> {
+  const yt = PROVIDERS.find((p) => p.id === 'yt')!;
+  const track = (await yt.search(DEFAULT_QUERY, { types: ['track'], limit: 5 }))[0];
+  if (!track) throw new Error(`Suche „${DEFAULT_QUERY}“ ohne Treffer`);
+  const attempts = [...(yt.streamAttempts?.(track, 'best') ?? []), ...(yt.fallbackStreamAttempts?.(track, 'best') ?? [])].filter(
+    (a) => a.key !== 'yt-direct:frisch' && !isAttemptDisabled(remoteConfig(), a.key),
+  );
+  const results = await Promise.all(attempts.map(longTest));
+  return withoutToken(
+    [`HomeBeat ${Constants.expoConfig?.version ?? '–'} – YouTube-Dauertest ${new Date().toLocaleString('de-DE')}`, ...versionLines(), '', `„${track.title}“ – ${track.artist} (${track.id})`, ...results.flat(), '', ...playbackErrorLines()].join('\n'),
+  );
 }

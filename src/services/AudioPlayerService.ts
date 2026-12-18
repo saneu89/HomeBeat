@@ -15,6 +15,7 @@ import Devices from '../../modules/devices/index';
 import LocalMusic from '../../modules/local-music/index';
 import { SOURCE_BADGE, type UnifiedItem } from '@/types/UnifiedItem';
 import { withoutToken } from '@/utils/redact';
+import { formatDuration } from '@/utils/format';
 import { shuffled } from '@/utils/shuffle';
 
 import { keepAwake } from './background';
@@ -23,10 +24,11 @@ import { DlnaService } from './dlna/DlnaService';
 import { dlnaStore, isDlna } from './dlna/store';
 import { applyEqualizer } from './equalizer';
 import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } from './playerStore';
-import { StreamResolver, StreamUnavailableError, type ResolveResult } from './StreamResolver';
+import { StreamResolver, StreamUnavailableError, type ResolveOptions, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
+import { deadWays, isTooShort } from './streams/health';
 import { DownloadService } from './DownloadService';
-import { logPlaybackError } from './errorLog';
+import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
 import { findLocalFile } from './localMusic';
 import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
@@ -40,13 +42,17 @@ import { toast } from './toastStore';
  *
  * Die Warteschlange gehört der App (playerStore). Dem nativen Player werden immer nur der
  * aktuelle und der nächste Titel übergeben – jeweils mit frisch aufgelöster Stream-URL, weil
- * Stream-URLs ablaufen. Fällt ein Stream während der Wiedergabe aus, wird automatisch der
- * nächste Weg/die nächste Quelle genommen und an derselben Stelle weitergespielt.
+ * Stream-URLs ablaufen. Fällt ein Stream während der Wiedergabe aus, holt die App erst denselben Weg
+ * neu (frische Adresse), danach den nächsten Weg/die nächste Quelle, und spielt an derselben Stelle weiter.
  * Klappt keine Quelle, stoppt die Wiedergabe bei diesem Song (kein automatischer Sprung zum
  * nächsten Titel): Fehler mit Protokoll anzeigen, „Erneut versuchen“ / „Nächster Song“ anbieten.
  */
 
 const MAX_RECOVERIES_PER_ENTRY = 8;
+/** Fällt derselbe Weg nach einer Erneuerung so bald wieder aus, kommt der nächste dran. */
+const RENEW_AGAIN_AFTER_SEC = 30;
+/** So lange bleibt die Benachrichtigung bei Pause stehen. */
+const CLOSE_AFTER_PAUSE_SEC = 30 * 60;
 /** Unter dieser Spielzeit zählt „Weiter“ als Überspringen (für Empfehlungen). */
 const SKIP_THRESHOLD_SEC = 30;
 /** So oft wird die Stelle in Hörbüchern und Podcasts gemerkt. */
@@ -67,8 +73,21 @@ const isPlaceholder = () => !!TrackPlayer.getActiveMediaItem()?.mediaId?.startsW
 let uidCounter = 0;
 const newUid = () => `q${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
-/** Pro Warteschlangen-Eintrag: fehlgeschlagene Wege, der zuletzt genutzte Weg und das Versuchsprotokoll. */
-const attempts = new Map<string, { exclude: Set<string>; lastKey?: string; recoveries: number; log: string[] }>();
+interface AttemptState {
+  /** Fehlgeschlagene Wege. */
+  exclude: Set<string>;
+  /** Der zuletzt genutzte Weg. */
+  lastKey?: string;
+  recoveries: number;
+  log: string[];
+  /** Je Weg die Stelle im Song, an der er zuletzt erneuert wurde. */
+  renewed: Map<string, number>;
+  /** Stelle des letzten Abbruchs, für „Erneut versuchen“. */
+  position?: number;
+}
+
+/** Pro Warteschlangen-Eintrag. */
+const attempts = new Map<string, AttemptState>();
 /** Aufgelöste Streams für den nativen Player, je uid. */
 const resolved = new Map<string, ResolveResult>();
 /** Läuft gerade eine Ladeoperation? Neuere Operationen machen ältere ungültig. */
@@ -76,6 +95,12 @@ let loadToken = 0;
 /** Zählt jede neu gestartete Liste; wer im Hintergrund nachlädt, erkennt so, dass er überholt ist. */
 let session = 0;
 let setupDone = false;
+/** Player geleert, damit die Benachrichtigung verschwindet; „Play“ lädt den Song an dieser Stelle neu. */
+let closed: { uid: string; position: number } | undefined;
+/** Der Sleep-Timer des Players misst gerade die Pause (er zählt auch, wenn Android die Timer der App anhält). */
+let pauseTimer = false;
+/** Song, dessen Ladezeit bis zum ersten Ton gemessen wird. */
+let starting: { uid: string; at: number } | undefined;
 
 /** Private Sitzung: nichts in den Verlauf. */
 const recordPlay = ({ item, context }: QueueEntry) => (privateSession.get() ? Promise.resolve() : savePlay(item, context));
@@ -96,7 +121,7 @@ function onCallChange({ inCall }: { inCall: boolean }) {
 function attemptState(uid: string) {
   let a = attempts.get(uid);
   if (!a) {
-    a = { exclude: new Set(), recoveries: 0, log: [] };
+    a = { exclude: new Set(), recoveries: 0, log: [], renewed: new Map() };
     attempts.set(uid, a);
   }
   return a;
@@ -119,11 +144,11 @@ function toMediaItem(entry: QueueEntry, result: ResolveResult): MediaItem {
   };
 }
 
-async function resolveEntry(entry: QueueEntry, token: number): Promise<ResolveResult | null> {
+async function resolveEntry(entry: QueueEntry, token: number, lossless: ResolveOptions['lossless']): Promise<ResolveResult | null> {
   const a = attemptState(entry.uid);
   let result: ResolveResult;
   try {
-    result = await StreamResolver.resolve(entry.item, { exclude: a.exclude });
+    result = await StreamResolver.resolve(entry.item, { exclude: a.exclude, lossless });
   } catch (e) {
     a.log.push(...(e instanceof StreamUnavailableError ? e.failures : [errorText(e)]));
     throw e;
@@ -135,6 +160,14 @@ async function resolveEntry(entry: QueueEntry, token: number): Promise<ResolveRe
   a.lastKey = result.attemptKey;
   resolved.set(entry.uid, result);
   return result;
+}
+
+/** Erster Ton nach dem Antippen: Ladezeit für die Diagnose festhalten. */
+function noteStart() {
+  const entry = currentEntry();
+  if (!entry || isPlaceholder() || starting?.uid !== entry.uid || playerStore.get().loading) return;
+  logStart({ song: songName(entry), message: `${((Date.now() - starting.at) / 1000).toFixed(1)} s bis zum ersten Ton`, details: resolved.get(entry.uid)?.timing ?? [] });
+  starting = undefined;
 }
 
 /** „Lautstärke angleichen“ für den laufenden Song. */
@@ -152,9 +185,10 @@ const onDevice = async (item: UnifiedItem, cached: ReadonlySet<string>) =>
   (cached.has(item.id) && !!(await getCachedPlay(item.id))) ||
   !!(await findLocalFile(item));
 
-/** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache. */
+/** Song lief regulär zu Ende: gestreamte kommen in den Hör-Cache, außer von YouTube (siehe PlayCache). */
 function onFinished(entry: QueueEntry) {
-  if (resolved.get(entry.uid)?.stream.isLocal === false) void keepAwake(PlayCache.keep(entry.item));
+  const stream = resolved.get(entry.uid)?.stream;
+  if (stream && !stream.isLocal && stream.source !== 'yt') void keepAwake(PlayCache.keep(entry.item));
   if (SPEECH_TYPES.has(entry.item.type)) deletePosition(entry.item.id).catch(() => undefined);
 }
 
@@ -190,6 +224,8 @@ interface LoadOptions {
   recovery?: boolean;
 }
 
+const songName = ({ item }: QueueEntry) => [item.artist, item.title].filter(Boolean).join(' – ');
+
 /** Lädt den aktuellen Eintrag neu in den nativen Player (optional ab einer Position). */
 const loadCurrent = (options: LoadOptions) => keepAwake(load(options));
 
@@ -199,13 +235,21 @@ async function load(options: LoadOptions): Promise<void> {
   const entry = currentEntry(s);
   if (!entry) return;
   playerStore.set({ loading: true, error: null, errorDetails: [] });
+  closed = undefined;
+  stopPauseTimer();
+  if (!options.recovery) {
+    attemptState(entry.uid).position = undefined;
+    starting = options.autoplay ? { uid: entry.uid, at: Date.now() } : undefined;
+  }
+  // Mitten im Song nicht zu einer anderen Fassung wechseln, es sei denn, sie lief schon.
+  const keepVersion = options.recovery && !attemptState(entry.uid).lastKey?.startsWith('flac:');
 
   // Abspielgeschwindigkeit nur bei Hörbüchern und Podcasts
   const speech = SPEECH_TYPES.has(entry.item.type);
   TrackPlayer.setPlaybackSpeed(speech && !isDlna() ? s.playbackSpeed : 1);
 
   try {
-    const result = await resolveEntry(entry, token);
+    const result = await resolveEntry(entry, token, keepVersion ? 'none' : 'known');
     if (!result) return;
     // Hörbücher und Podcasts gehen dort weiter, wo zuletzt aufgehört wurde.
     const startAt = options.startAt ?? (speech ? await getPosition(entry.item.id).catch(() => undefined) : undefined);
@@ -250,10 +294,12 @@ function failStop(entry: QueueEntry, reason: string) {
   const message = withoutToken(reason);
   const details = attemptState(entry.uid).log.map(withoutToken);
   playerStore.set({ loading: false, error: message, errorDetails: details });
-  logPlaybackError({ song: [entry.item.artist, entry.item.title].filter(Boolean).join(' – '), message, details });
+  logPlaybackError({ song: songName(entry), message, details });
   toast.show(message);
   TrackPlayer.pause();
   DlnaService.setPlaying(false);
+  DownloadService.setPlaying(false);
+  startPauseTimer();
   const active = TrackPlayer.getActiveMediaItemIndex();
   if (active != null && TrackPlayer.getQueue().length > active) {
     // Vorab geladenen nächsten Titel entfernen, damit nichts von selbst weiterläuft.
@@ -291,6 +337,7 @@ async function probeStream(result: ResolveResult): Promise<string> {
 const prepareNext = (token: number) => keepAwake(prepare(token));
 
 async function prepare(token: number): Promise<void> {
+  if (closed) return;
   const s = playerStore.get();
   const next = s.index + 1 < s.queue.length ? s.queue[s.index + 1] : null;
   if (!next) {
@@ -301,7 +348,7 @@ async function prepare(token: number): Promise<void> {
     return extendQueue();
   }
   try {
-    const result = await resolveEntry(next, token);
+    const result = await resolveEntry(next, token, 'wait');
     if (!result || token !== loadToken) return;
     const queue = TrackPlayer.getQueue();
     const activeIdx = TrackPlayer.getActiveMediaItemIndex() ?? 0;
@@ -338,7 +385,46 @@ async function extendQueue(): Promise<void> {
     // Ohne Netz oder Treffer endet die Wiedergabe wie ohne Autoplay.
   } finally {
     if (extending === last.uid) extending = undefined;
+    closeIfDone();
   }
+}
+
+// ─── Benachrichtigung schließen ──────────────────────
+
+/** Leert den Player; erst dann nimmt Android die Benachrichtigung weg. Song und Warteschlange bleiben in der App. */
+function close(position: number) {
+  const entry = currentEntry();
+  if (!entry || isPlaceholder()) return;
+  rememberPosition();
+  stopPauseTimer();
+  closed = { uid: entry.uid, position: entry.item.isLive ? 0 : position };
+  DlnaService.setPlaying(false);
+  DownloadService.setPlaying(false);
+  TrackPlayer.pause();
+  TrackPlayer.clear();
+}
+
+/** Warteschlange zu Ende und nichts Ähnliches mehr gefunden. */
+function closeIfDone() {
+  const s = playerStore.get();
+  if (extending || closed || starting || s.loading || s.error || s.index < s.queue.length - 1 || TrackPlayer.getPlaybackState() !== PlaybackState.Ended) return;
+  close(0);
+}
+
+/** Hörbücher behalten ihre gemerkte Stelle; am Ende der Warteschlange geht es von vorn los. */
+const reopen = ({ position }: { position: number }) => loadCurrent({ autoplay: true, recovery: position > 0, startAt: position || undefined });
+
+/** Nach 30 Minuten Pause verschwindet die Benachrichtigung. Ein eingestellter Sleep-Timer hat Vorrang. */
+function startPauseTimer() {
+  if (pauseTimer || closed || TrackPlayer.isPlaying() || playerStore.get().sleepTimer !== 'off') return;
+  pauseTimer = true;
+  TrackPlayer.sleepAfterTime(CLOSE_AFTER_PAUSE_SEC);
+}
+
+function stopPauseTimer() {
+  if (!pauseTimer) return;
+  pauseTimer = false;
+  TrackPlayer.cancelSleepTimer();
 }
 
 /** Native Player ist zum nächsten Eintrag gewechselt (automatisch oder per Taste). */
@@ -354,6 +440,7 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   const entry = s.queue[idx];
   const result = resolved.get(entry.uid);
   if (result) {
+    logStart({ song: songName(entry), message: 'vorgeladen', details: result.timing ?? [] });
     publishNowPlaying(entry, result);
     if (isDlna()) void DlnaService.load(entry.item, result.stream, true);
   }
@@ -371,37 +458,80 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   const token = ++loadToken;
   applySleepTimerAfterLoad();
   void prepareNext(token);
+  void checkLength();
 }
 
-/** Stream fiel während der Wiedergabe aus → nächster Weg/nächste Quelle, gleiche Stelle. */
+/** Stream fiel während der Wiedergabe aus → denselben Weg erneuern, danach nächster Weg/nächste Quelle, gleiche Stelle. */
 async function onPlaybackError(code: string, message: string) {
   const entry = currentEntry();
   if (!entry || isPlaceholder()) return;
   const a = attemptState(entry.uid);
+  const way = a.lastKey;
   const failed = resolved.get(entry.uid);
-  const probe = entry.item.isLive ? 'entfällt (Live)' : failed ? await probeStream(failed) : 'kein Stream bekannt';
-  a.log.push(`${a.lastKey ?? '?'}: Player-Fehler (${code}): ${message} – Prüfabruf: ${probe}`);
-  if (entry !== currentEntry()) return; // inzwischen anderer Titel gewählt
-  if (a.lastKey) a.exclude.add(a.lastKey);
-  if (a.lastKey === 'local:cache') await PlayCache.remove(entry.item.id).catch(() => undefined); // beschädigte Datei
+  const position = TrackPlayer.getProgress().position;
+  const line = `${way ?? '?'}: Player-Fehler (${code}): ${message}`;
+  a.log.push(line);
+  const report = logPlaybackError({ song: songName(entry), message: `Unterbrochen bei ${formatDuration(position)}`, details: [withoutToken(line)] });
+  // Nebenher, damit die Musik nicht darauf wartet.
+  if (failed && !entry.item.isLive) {
+    void probeStream(failed).then((probe) => {
+      a.log.push(`Prüfabruf nach dem Fehler: ${probe}`);
+      report.details.push(withoutToken(`Prüfabruf nach dem Fehler: ${probe}`));
+    });
+  }
+  const before = way === undefined ? undefined : a.renewed.get(way);
+  const renew = way !== undefined && !failed?.stream.isLocal && (before === undefined || Math.abs(position - before) > RENEW_AGAIN_AFTER_SEC);
+  if (renew) a.renewed.set(way, position);
+  await recover(entry, position, renew, report);
+}
+
+/** Lädt den laufenden Song an derselben Stelle neu; ohne `renew` ohne den zuletzt genutzten Weg. */
+async function recover(entry: QueueEntry, position: number, renew: boolean, report: PlaybackErrorEntry) {
+  const a = attemptState(entry.uid);
+  const started = Date.now();
+  if (a.lastKey && !renew) a.exclude.add(a.lastKey);
+  a.position = entry.item.isLive ? undefined : position;
   StreamResolver.invalidate(entry.item.id);
+  if (a.lastKey === 'local:cache') {
+    await PlayCache.remove(entry.item.id).catch(() => undefined); // beschädigte Datei
+    if (entry !== currentEntry()) return; // inzwischen anderer Titel gewählt
+  }
   a.recoveries++;
   if (a.recoveries > MAX_RECOVERIES_PER_ENTRY) {
+    report.details.push('→ angehalten: zu viele Unterbrechungen');
     return failStop(entry, `Wiedergabefehler bei „${entry.item.title}“.`);
   }
-  const position = TrackPlayer.getProgress().position;
-  await loadCurrent({ autoplay: true, recovery: true, startAt: entry.item.isLive ? undefined : position });
+  await loadCurrent({ autoplay: true, recovery: true, startAt: a.position });
+  if (entry !== currentEntry()) return;
+  report.details.push(playerStore.get().error ? '→ angehalten, kein Weg hat geklappt' : `→ weiter über ${a.lastKey} nach ${Date.now() - started} ms`);
+}
+
+/** Meldet der Player eine viel kürzere Länge als bekannt, läuft eine Hörprobe oder eine abgeschnittene Datei → anderer Weg. */
+async function checkLength() {
+  const s = playerStore.get();
+  const entry = currentEntry(s);
+  const result = entry && resolved.get(entry.uid);
+  if (!result || s.loading || s.error || isPlaceholder() || entry.item.type !== 'track' || entry.item.isLive || result.attemptKey === 'local:datei') return;
+  // Direkt nach dem Wechsel kann der Player noch den vorigen Song melden.
+  if (TrackPlayer.getActiveMediaItem()?.mediaId !== entry.uid) return;
+  const { position, duration } = TrackPlayer.getProgress();
+  const expected = entry.item.durationSec ?? result.playedItem.durationSec;
+  if (!isTooShort(duration, expected)) return;
+  const line = `${result.attemptKey}: nur ${Math.round(duration)} von ${expected} s lang – Hörprobe, verworfen`;
+  attemptState(entry.uid).log.push(line);
+  await recover(entry, position, false, logPlaybackError({ song: songName(entry), message: 'Zu kurze Fassung', details: [line] }));
 }
 
 function onEnded() {
-  if (isPlaceholder()) return;
+  // Beim Leeren meldet der Player ebenfalls „zu Ende“.
+  if (closed || isPlaceholder()) return;
   const s = playerStore.get();
   const cur = currentEntry(s);
   if (cur && !s.error) onFinished(cur);
   if (s.index + 1 < s.queue.length) {
     playerStore.set({ index: s.index + 1 });
     void loadCurrent({ autoplay: true });
-  } else void extendQueue();
+  } else if (!extending) void keepAwake(extendQueue().then(closeIfDone));
 }
 
 // ─── Lautsprecher & TV (Google Cast) ─────────────────
@@ -417,7 +547,7 @@ function onCastChange() {
   castState = state;
   const s = playerStore.get();
   const entry = currentEntry(s);
-  if (!entry) return;
+  if (!entry || closed) return;
   if (state === 'connecting') {
     beforeCast = { uid: entry.uid, position: TrackPlayer.getProgress().position, playing: TrackPlayer.isPlaying() };
   } else if (state === 'connected') {
@@ -441,7 +571,7 @@ function onDlnaChange() {
   const was = dlnaState;
   dlnaState = state;
   const entry = currentEntry();
-  if (state === 'connected' && entry && !playerStore.get().error) {
+  if (state === 'connected' && entry && !closed && !playerStore.get().error) {
     // Neu laden, weil das Gerät nicht jedes Format kann.
     void loadCurrent({ autoplay: TrackPlayer.isPlaying(), recovery: true, startAt: entry.item.isLive ? undefined : TrackPlayer.getProgress().position });
   } else if (was === 'connected') {
@@ -494,6 +624,7 @@ export const AudioPlayerService = {
       // Nach einem Fehler hält der native Player evtl. noch den vorigen Titel – „Play“ heißt dann „Erneut versuchen“.
       play: (cmd) => {
         if (playerStore.get().error) return AudioPlayerService.retry();
+        if (closed) return reopen(closed);
         cmd.performDefault();
       },
       next: (cmd) => {
@@ -508,20 +639,29 @@ export const AudioPlayerService = {
         cmd.performDefault();
         DlnaService.seek(cmd.position);
       },
+      stop: () => close(TrackPlayer.getProgress().position),
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
     TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
     TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       if (e.state === PlaybackState.Ended) onEnded();
+      if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
     });
     TrackPlayer.addEventListener(Event.IsPlayingChanged, () => {
       rememberPosition();
       // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
       if (TrackPlayer.isPlaying()) {
+        stopPauseTimer();
+        noteStart();
         DlnaService.setPlaying(true);
+        DownloadService.setPlaying(true);
         void applyEqualizer();
-      } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) DlnaService.setPlaying(false);
+      } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) {
+        DlnaService.setPlaying(false);
+        DownloadService.setPlaying(false);
+        startPauseTimer();
+      }
     });
     castStore.subscribe(onCastChange);
     dlnaStore.subscribe(onDlnaChange);
@@ -547,7 +687,13 @@ export const AudioPlayerService = {
       if (currentEntry(s) && !s.loading && !s.error) void prepareNext(++loadToken);
     });
     TrackPlayer.addEventListener(Event.SleepTimerTriggered, () => {
+      if (pauseTimer) {
+        pauseTimer = false;
+        close(TrackPlayer.getProgress().position);
+        return;
+      }
       playerStore.set({ sleepTimer: 'off' });
+      startPauseTimer();
     });
   },
 
@@ -603,6 +749,7 @@ export const AudioPlayerService = {
   async playAt(item: UnifiedItem, seconds: number): Promise<void> {
     const s = playerStore.get();
     if (currentEntry(s)?.item.id !== item.id || s.error || s.loading) return AudioPlayerService.playItems([item], 0, seconds);
+    if (closed) return reopen({ position: seconds });
     AudioPlayerService.seekTo(seconds);
     TrackPlayer.play();
   },
@@ -642,9 +789,11 @@ export const AudioPlayerService = {
   async retry() {
     const entry = currentEntry();
     if (!entry) return;
+    const startAt = attempts.get(entry.uid)?.position;
     attempts.delete(entry.uid);
+    deadWays.clear();
     StreamResolver.invalidate(entry.item.id);
-    await loadCurrent({ autoplay: true });
+    await loadCurrent({ autoplay: true, startAt });
   },
 
   /** Weiterspielen, falls etwas geladen ist und pausiert. */
@@ -659,6 +808,7 @@ export const AudioPlayerService = {
       void AudioPlayerService.retry();
       return;
     }
+    if (closed) return void reopen(closed);
     if (TrackPlayer.isPlaying()) TrackPlayer.pause();
     else {
       const state = TrackPlayer.getPlaybackState();
@@ -695,12 +845,14 @@ export const AudioPlayerService = {
   },
 
   seekTo(seconds: number) {
+    if (closed) closed.position = seconds;
     TrackPlayer.seekTo(seconds);
     DlnaService.seek(seconds);
   },
 
   /** Sleep-Timer: Aus / 15 / 30 / 60 Min / Titelende (nativ in @rntp/player). */
   setSleepTimer(choice: SleepTimerChoice) {
+    stopPauseTimer();
     playerStore.set({ sleepTimer: choice });
     if (choice === 'off') TrackPlayer.cancelSleepTimer();
     else if (choice === 'endOfTrack') TrackPlayer.sleepAfterMediaItemAtIndex(TrackPlayer.getActiveMediaItemIndex() ?? 0);

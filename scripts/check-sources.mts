@@ -60,7 +60,10 @@ getProvider('archive').losslessTracks = async () => { throw new Error('offline')
 yt.streamAttempts = () => [{ key: 'yt-direct:X', resolve: async () => ({ url: 'https://yt/x', source: 'yt', via: 'YT', isLocal: false, codec: 'opus', bitrateKbps: 160, expiresAt: Date.now() + 1e6 }) }];
 globalThis.fetch = (async () => new Response('x', { status: 206, headers: { 'content-range': 'bytes 2097152-2097407/25000000' } })) as never;
 
-const best = await StreamResolver.resolve(item('yt:1'), { quality: 'best' });
+// Der angetippte Song wartet nicht auf die FLAC-Suche, der nächste schon.
+assert.equal((await StreamResolver.resolve(item('yt:1'), { quality: 'best' })).attemptKey, 'yt-direct:X');
+StreamResolver.invalidate('yt:1');
+const best = await StreamResolver.resolve(item('yt:1'), { quality: 'best', lossless: 'wait' });
 assert.deepEqual([best.attemptKey, best.stream.codec, best.stream.bitrateKbps], ['flac:jamendo:flac', 'flac', 1000]);
 assert.equal((await StreamResolver.resolve(item('yt:1'), { quality: 'high' })).attemptKey, 'yt-direct:X');
 assert.equal((await StreamResolver.resolve(item('yt:2', { title: 'Unbekannt' }), { quality: 'best' })).attemptKey, 'yt-direct:X');

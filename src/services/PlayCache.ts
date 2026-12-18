@@ -13,6 +13,7 @@ import { streamToFile } from './streams/streamFile';
  * Hör-Cache: Zu Ende gehörte Songs werden im WLAN noch einmal als Datei geladen (der Player selbst kann seinen
  * Puffer nicht nach Song-ID ablegen, siehe CLAUDE.md) und beim nächsten Mal von dort gespielt. Liegt im Cache-Ordner
  * der App, den Android bei Platzmangel leeren darf. Ist „Cache-Größe“ erreicht, fällt das am längsten nicht Gehörte weg.
+ * Von YouTube wird dafür nichts geladen: Doppelte Abrufe erhöhen das Risiko, dass YouTube sperrt (Plan v9.1).
  */
 
 const MB = 1024 * 1024;
@@ -37,6 +38,7 @@ async function store(item: UnifiedItem, signal: AbortSignal): Promise<void> {
     const { file, bytes, stream } = await streamToFile(item, {
       folder: dir(),
       signal,
+      withoutYouTube: true,
       beforeChunk: assertAllowed,
       onStart: async (u) => {
         uri = u;

@@ -25,7 +25,14 @@ async function resolveWithClient(
   quality: Exclude<StreamQuality, 'auto'>,
   signal?: AbortSignal,
 ): Promise<ResolvedStream> {
+  const steps: string[] = [];
+  let since = Date.now();
+  const step = (name: string) => {
+    steps.push(`${name} ${Date.now() - since} ms`);
+    since = Date.now();
+  };
   const yt = await getInnertube();
+  step('Sitzung');
   signal?.throwIfAborted();
   // YTMUSIC braucht den PO-Token in der Player-Anfrage UND als &pot= an der URL (nur &pot= → 403 ab ~1 MB; geprüft 25.11.2026).
   let poToken: string | undefined;
@@ -35,11 +42,13 @@ async function resolveWithClient(
     } catch (e) {
       throw new Error(`YouTube (${client}): kein PO-Token – ${e instanceof Error ? e.message : String(e)}`);
     }
+    step('PO-Token');
     signal?.throwIfAborted();
   }
   const info = poToken
     ? await yt.music.getInfo(videoId, { po_token: poToken })
     : await yt.getBasicInfo(videoId, { client });
+  step('Songdaten');
   signal?.throwIfAborted();
 
   const status = info.playability_status;
@@ -72,15 +81,16 @@ async function resolveWithClient(
 
   let url = await chosen.format.decipher(yt.session.player);
   if (!url) throw new Error(`YouTube (${client}): Stream-URL konnte nicht entschlüsselt werden`);
-  if (poToken) {
-    url += `&pot=${encodeURIComponent(poToken)}`;
-    try {
-      await assertStreamReadable(url, { 'User-Agent': userAgentFor(client) }, signal);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}, PO-Token ${poToken.length} Zeichen)`);
-    }
+  if (poToken) url += `&pot=${encodeURIComponent(poToken)}`;
+  step('Entschlüsseln');
+  let sizeBytes: number | null;
+  try {
+    sizeBytes = await assertStreamReadable(url, { 'User-Agent': userAgentFor(client) }, signal);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}${poToken ? `, PO-Token ${poToken.length} Zeichen` : ''})`);
   }
+  step('Prüfabruf');
 
   const expires = sd.expires instanceof Date ? sd.expires.getTime() - 60_000 : Date.now() + MAX_TTL_MS;
   return {
@@ -93,6 +103,10 @@ async function resolveWithClient(
     source: 'yt',
     via: `YouTube (${client})`,
     isLocal: false,
+    durationSec: chosen.format.approx_duration_ms / 1000 || undefined,
+    checked: true,
+    sizeBytes: sizeBytes ?? undefined,
+    steps,
     expiresAt: Math.min(expires, Date.now() + MAX_TTL_MS),
   };
 }
@@ -104,15 +118,16 @@ async function resolveAndNote(
   signal?: AbortSignal,
 ): Promise<ResolvedStream> {
   const stream = await resolveWithClient(videoId, client, quality, signal);
-  // Der StreamResolver prüft danach nochmals ab 2 MB; ohne PO-Token (alle außer YTMUSIC) hier vorab, damit nur wirklich lesbare Clients nach vorn rücken.
-  if (client !== 'YTMUSIC' && !/mpegurl/i.test(stream.mimeType ?? '')) await assertStreamReadable(stream.url, stream.headers, signal);
   noteClientSuccess(client);
   return stream;
 }
 
-/** Frische Sitzung (Player-Code) und PO-Token höchstens alle 10 Minuten – sonst zahlt bei gesperrtem YouTube jeder Song die Wartezeit. */
+/**
+ * Hat eine frische Sitzung (Player-Code) mit neuem PO-Token nicht geholfen, frühestens nach 10 Minuten wieder –
+ * sonst zahlt bei gesperrtem YouTube jeder Song die Wartezeit.
+ */
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
-let lastRefresh = 0;
+let refreshFailedAt = 0;
 
 /**
  * Ausweichstufen für YouTube direkt: ein Versuch pro Client-Typ (Reihenfolge aus clients.ts,
@@ -128,13 +143,16 @@ export function youtubeDirectAttempts(videoId: string, quality: Exclude<StreamQu
     {
       key: 'yt-direct:frisch',
       resolve: async (signal?: AbortSignal) => {
-        if (Date.now() - lastRefresh < REFRESH_INTERVAL_MS) {
-          throw new Error('Player-Code und PO-Token wurden vor weniger als 10 Minuten erneuert – übersprungen');
+        if (Date.now() - refreshFailedAt < REFRESH_INTERVAL_MS) {
+          throw new Error('Eine frische Sitzung hat vor weniger als 10 Minuten nicht geholfen – übersprungen');
         }
-        lastRefresh = Date.now();
+        refreshFailedAt = Date.now();
         resetInnertube();
         resetPoToken();
-        return resolveAndNote(videoId, clients[0], quality, signal);
+        // Immer YTMUSIC: Nur dieser Weg nutzt den PO-Token.
+        const stream = await resolveAndNote(videoId, 'YTMUSIC', quality, signal);
+        refreshFailedAt = 0;
+        return stream;
       },
     },
   ];

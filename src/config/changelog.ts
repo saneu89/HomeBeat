@@ -20,6 +20,20 @@ const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-18-abspielen',
+    date: '18.12.2026',
+    title: 'Musik läuft zuverlässiger',
+    items: [
+      'Behoben: Bricht ein Song ab, geht er an derselben Stelle weiter',
+      'Behoben: Kurze Hörproben laufen nicht mehr als ganzer Song',
+      ...android('Behoben: Die Benachrichtigung verschwindet, wenn die Musik zu Ende ist'),
+      'Besser: Songs starten schneller',
+      'Besser: Nach 30 Minuten Pause schließt sich der Player',
+      'Besser: Songs von YouTube werden nicht mehr doppelt geladen',
+      'Neu: Diagnose zeigt Ladezeiten und Unterbrechungen',
+    ],
+  },
+  {
     id: '0.6.0',
     date: '15.12.2026',
     title: 'Version 0.6.0',

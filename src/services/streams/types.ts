@@ -17,6 +17,14 @@ export interface ResolvedStream {
   /** Lautheit laut Quelle in dB (YouTube liefert das), für „Lautstärke angleichen“. */
   loudnessDb?: number;
   isLocal: boolean;
+  /** Länge laut Quelle in Sekunden – deckt Hörproben auf. */
+  durationSec?: number;
+  /** Schon ab 2 MB probegelesen; der StreamResolver prüft dann nicht noch einmal. */
+  checked?: boolean;
+  /** Dateigröße in Bytes aus dem Prüfabruf. */
+  sizeBytes?: number;
+  /** Zeiten der Einzelschritte für die Diagnose, z. B. „PO-Token 300 ms“. */
+  steps?: string[];
   /** Zeitpunkt (ms), ab dem die URL nicht mehr verwendet werden soll. */
   expiresAt: number;
 }

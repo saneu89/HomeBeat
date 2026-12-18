@@ -15,6 +15,7 @@ import { bestMatch } from './matching';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
 import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
+import { deadWays, isTooShort, isTooSmall, serverAnswered } from './streams/health';
 import { streamingQuality } from './streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/types';
 
@@ -25,10 +26,12 @@ import type { ResolvedStream, StreamAttempt, StreamQuality } from './streams/typ
  *   → gleicher Song bei anderen Quellen („Künstler – Titel“ mit Dauer-Abgleich ±5 s) in der
  *   Reihenfolge YouTube Music, JioSaavn, SoundCloud, Audius → zuletzt Invidious/Piped (langsam,
  *   meist offline – stünden sie vorne, käme die Ausweichquelle erst nach bis zu ~50 s).
- * - Qualität „Beste“: FLAC geht vor – eine FLAC-Datei auf dem Handy, dann derselbe Song bei Jamendo/Internet Archive (lossless.ts).
+ * - Qualität „Beste“: FLAC geht vor – eine FLAC-Datei auf dem Handy, dann derselbe Song bei Jamendo/Internet Archive (lossless.ts),
+ *   beim angetippten Song aber nur, wenn die Antwort schon da ist.
  * - Jede URL wird vor der Übergabe an den Player ab 2 MB probegelesen (YouTube ohne PO-Token: 403).
  * - Fehlgeschlagene Wege werden über `exclude` übersprungen, damit der Player bei einem Fehler
- *   automatisch den nächsten Weg nimmt.
+ *   automatisch den nächsten Weg nimmt. Wege, die bei mehreren Songs nichts lieferten, bleiben eine Weile aus (health.ts).
+ * - Deutlich zu kurze Streams (Hörproben) werden verworfen.
  */
 
 export interface ResolveOptions {
@@ -39,6 +42,10 @@ export interface ResolveOptions {
   signal?: AbortSignal;
   /** Nur lokale Dateien (gilt im Offline-Modus immer). */
   offlineOnly?: boolean;
+  /** FLAC-Suche bei „Beste“: nur schon Bekanntes (Standard), auf die Antwort warten oder gar nicht. */
+  lossless?: 'known' | 'wait' | 'none';
+  /** Nichts von YouTube holen (Hör-Cache: jeder Abruf zusätzlich erhöht das Risiko einer Sperre). */
+  withoutYouTube?: boolean;
 }
 
 export interface ResolveResult {
@@ -49,6 +56,8 @@ export interface ResolveResult {
   playedItem: UnifiedItem;
   /** Fehlermeldungen übersprungener Wege (für die Diagnose). */
   failures: string[];
+  /** Wie lange welcher Schritt gedauert hat (für die Diagnose). */
+  timing?: string[];
 }
 
 export class StreamUnavailableError extends Error {
@@ -108,28 +117,42 @@ class StreamResolverImpl {
     const cacheKey = `${item.id}|${quality}${dlna ? '|dlna' : ''}`;
     const cached = this.cache.get(cacheKey);
     const offline = playbackSettings.get().offlineMode;
-    if (cached && !offline && cached.until > Date.now() && !exclude.has(cached.result.attemptKey)) {
-      return { ...cached.result, failures: [] }; // Fehlschläge stehen schon im Protokoll des ersten Abrufs
+    if (cached && !offline && cached.until > Date.now() && !exclude.has(cached.result.attemptKey) && !(options.withoutYouTube && cached.result.playedItem.source === 'yt')) {
+      return { ...cached.result, failures: [], timing: ['Adresse war schon da'] }; // Fehlschläge stehen schon im Protokoll des ersten Abrufs
     }
 
     const failures: string[] = [];
+    /** Gescheiterte Wege mit ihrer Dauer. */
+    const tried: [key: string, ms: number][] = [];
     for await (const candidate of this.candidates(item, quality, exclude, failures, options)) {
       if (isAttemptDisabled(remoteConfig(), candidate.key)) {
         failures.push(`${candidate.key}: per Fern-Konfiguration abgeschaltet`);
         continue;
       }
+      if (deadWays.isDead(candidate.key)) {
+        failures.push(`${candidate.key}: zuletzt mehrfach gescheitert – ausgelassen`);
+        continue;
+      }
+      const started = Date.now();
       try {
         const stream = await withTimeout(async (signal) => {
           const s = await candidate.attempt.resolve(signal);
           if (dlna && !dlnaMedia(s)) throw new Error('Format kann das verbundene Gerät nicht abspielen');
           // HLS-Wiedergabelisten sind klein, Live-Streams endlos – dort nichts zu prüfen.
           if (s.isLocal || item.isLive || /mpegurl/i.test(s.mimeType ?? '')) return s;
-          const bytes = await assertStreamReadable(s.url, s.headers, signal);
+          const bytes = s.checked ? s.sizeBytes : await assertStreamReadable(s.url, s.headers, signal);
+          const durationSec = candidate.item.durationSec ?? item.durationSec;
+          if (item.type === 'track') {
+            if (s.durationSec && isTooShort(s.durationSec, durationSec)) throw new Error(`nur ${Math.round(s.durationSec)} von ${durationSec} s lang – Hörprobe, verworfen`);
+            if (bytes && isTooSmall(bytes, durationSec, s.bitrateKbps)) throw new Error(`nur ${Math.round(bytes / 1024)} KB für ${durationSec} s – Hörprobe, verworfen`);
+          }
           // Nennt die Quelle keine Bitrate: aus Größe und Dauer berechnen.
-          const { durationSec } = candidate.item;
           return bytes && durationSec && !s.bitrateKbps ? { ...s, bitrateKbps: Math.round((bytes * 8) / durationSec / 1000) } : s;
         }, remoteConfig().timeoutsMs?.streamAttempt ?? ATTEMPT_TIMEOUT_MS, options.signal);
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
+        result.timing = [...tried.map(([key, ms]) => `${key} gescheitert nach ${ms} ms`), `${candidate.key} ${Date.now() - started} ms`, ...(stream.steps ?? [])];
+        deadWays.noteSuccess(candidate.key);
+        tried.forEach(([key]) => deadWays.noteFailure(key, item.id));
         // Beim Streamen auf ein anderes Gerät nicht merken, sonst ginge danach der Stream vor die Datei auf dem Handy.
         if (!stream.isLocal && !isCasting()) {
           this.cache.set(cacheKey, { result, until: Math.min(stream.expiresAt, Date.now() + CACHE_TTL_MS) });
@@ -138,8 +161,10 @@ class StreamResolverImpl {
       } catch (e) {
         options.signal?.throwIfAborted();
         failures.push(`${candidate.key}: ${e instanceof Error ? e.message : String(e)}`);
+        tried.push([candidate.key, Date.now() - started]);
       }
     }
+    if (serverAnswered(failures)) tried.forEach(([key]) => deadWays.noteFailure(key, item.id));
     throw new StreamUnavailableError(failures);
   }
 
@@ -208,10 +233,10 @@ class StreamResolverImpl {
     if (options.offlineOnly || playbackSettings.get().offlineMode) return;
 
     // Derselbe Song verlustfrei
-    if (quality === 'best') for (const c of await losslessAttempts(item)) if (!exclude.has(c.key)) yield c;
+    if (quality === 'best' && options.lossless !== 'none') for (const c of await losslessAttempts(item, options.lossless === 'wait')) if (!exclude.has(c.key)) yield c;
 
     // 2. Eigene Quelle des Eintrags
-    const own = getProvider(item.source);
+    const own = options.withoutYouTube && item.source === 'yt' ? undefined : getProvider(item.source);
     for (const attempt of own?.streamAttempts?.(item, quality) ?? []) {
       if (!exclude.has(attempt.key)) yield { key: attempt.key, item, attempt };
     }
@@ -220,7 +245,7 @@ class StreamResolverImpl {
     if (item.type === 'track') {
       const matchProviders = getMatchProviders();
       for (const id of MATCH_ORDER) {
-        if (id === item.source) continue;
+        if (id === item.source || (options.withoutYouTube && id === 'yt')) continue;
         const provider = matchProviders.find((p) => p.id === id);
         if (!provider) {
           failures.push(`match:${id}: ohne Schlüssel – nicht versucht`);
