@@ -43,6 +43,8 @@ export interface MusicProvider {
    * Fehlt die Methode, liefert die Quelle nur Metadaten (z. B. Deezer).
    */
   streamAttempts?(item: UnifiedItem, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[];
+  /** Zusätzliche Zeilen für den Diagnose-Bericht (z. B. Zustand des PO-Tokens). */
+  diagnostics?(): string[];
   /** Langsame Notwege (z. B. Invidious/Piped) – erst nach den Ausweichquellen anderer Anbieter. */
   fallbackStreamAttempts?(item: UnifiedItem, quality: Exclude<StreamQuality, 'auto'>): StreamAttempt[];
   /** Alles, was es von diesem Künstler verlustfrei (FLAC) gibt – für die Qualität „Beste“. */

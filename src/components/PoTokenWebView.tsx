@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { handlePoTokenMessage, PO_TOKEN_HTML, PO_TOKEN_USER_AGENT, registerPoTokenWebView } from '@/providers/youtube/poToken';
@@ -7,7 +7,7 @@ import { warmUpYouTube } from '@/providers/youtube/streams';
 
 /**
  * Unsichtbare WebView für die PO-Token-Erzeugung (BotGuard braucht eine Browser-Umgebung).
- * Einstellungen wie NewPipe: Desktop-Chrome-UA, HTML mit Ursprung youtube.com, keine eigenen Netzabrufe
+ * Einstellungen wie NewPipe: Desktop-Chrome-UA (unter iOS die echte Kennung der WebView), HTML mit Ursprung youtube.com, keine eigenen Netzabrufe
  * (Challenge und GenerateIT holt poToken.ts), Safe Browsing aus (Config-Plugin plugins/withWebViewSafeBrowsingOff.js).
  */
 export function PoTokenWebView() {
@@ -23,7 +23,7 @@ export function PoTokenWebView() {
         ref={ref}
         source={{ html: PO_TOKEN_HTML, baseUrl: 'https://www.youtube.com' }}
         originWhitelist={['*']}
-        userAgent={PO_TOKEN_USER_AGENT}
+        userAgent={Platform.OS === 'ios' ? undefined : PO_TOKEN_USER_AGENT}
         onLoadEnd={() => {
           registerPoTokenWebView(
             (js) => ref.current?.injectJavaScript(js),

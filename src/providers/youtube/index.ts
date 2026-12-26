@@ -5,6 +5,7 @@ import { youtubeDirectAttempts } from './streams';
 import { getYtAlbumTracks, getYtArtist, getYtArtistReleases, ytArtistSongs } from './artist';
 import { getYtDiscoverTracks } from './discover';
 import { getInnertube } from './innertube';
+import { poTokenDiagnostics } from './poToken';
 import { mapArtistCard, mapItem, mapPanelVideo, type ListItem } from './mapping';
 import { makeItemId, parseItemId, type ItemType, type UnifiedItem } from '@/types/UnifiedItem';
 
@@ -38,6 +39,8 @@ export const youtubeMusicProvider: MusicProvider = {
     if (item.type !== 'track' || nativeId.includes(':')) return [];
     return proxyAttempts(nativeId, quality);
   },
+
+  diagnostics: poTokenDiagnostics,
 
   getArtist: (artistId) => getYtArtist(channelOf(artistId)),
   getArtistReleases: (artistId, kind) => getYtArtistReleases(channelOf(artistId), kind),

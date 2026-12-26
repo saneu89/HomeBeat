@@ -68,7 +68,7 @@ async function testProvider(provider: MusicProvider): Promise<string[]> {
   for (const attempt of attempts) {
     lines.push(isAttemptDisabled(remoteConfig(), attempt.key) ? `  – ${attempt.key}: per Fern-Konfiguration abgeschaltet` : await runAttempt(attempt, track.isLive));
   }
-  return lines;
+  return [...lines, ...(provider.diagnostics?.() ?? [])];
 }
 
 /** App-Version, aktives Update und Fern-Konfiguration (Diagnose, Master-Prompt v8.7). */
@@ -179,6 +179,6 @@ export async function testYouTubeLong(): Promise<string> {
   );
   const results = await Promise.all(attempts.map(longTest));
   return withoutToken(
-    [`HomeBeat ${Constants.expoConfig?.version ?? '–'} – YouTube-Dauertest ${new Date().toLocaleString('de-DE')}`, ...versionLines(), '', ...hints([...results.flat(), ...playbackErrorLines()]), `„${track.title}“ – ${track.artist} (${track.id})`, ...results.flat(), '', ...playbackErrorLines()].join('\n'),
+    [`HomeBeat ${Constants.expoConfig?.version ?? '–'} – YouTube-Dauertest ${new Date().toLocaleString('de-DE')}`, ...versionLines(), '', ...hints([...results.flat(), ...playbackErrorLines()]), `„${track.title}“ – ${track.artist} (${track.id})`, ...results.flat(), ...(yt.diagnostics?.() ?? []), '', ...playbackErrorLines()].join('\n'),
   );
 }

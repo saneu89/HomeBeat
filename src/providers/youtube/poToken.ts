@@ -13,12 +13,14 @@
  * Diese Datei ist UI-frei; die WebView meldet sich über registerPoTokenWebView an.
  */
 
+import { Platform } from 'react-native';
+
 import { fetchWithTimeout } from '@/services/streams/fetchUtils';
 
 /** Öffentliche Werte (BotGuard-Schlüssel der YouTube-Webseite, auch in BgUtils/NewPipe). */
 const GOOG_API_KEY = 'AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw';
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
-/** Desktop-Chrome wie NewPipe – für die WebView und die beiden Abrufe. */
+/** Desktop-Chrome wie NewPipe – für die WebView und die beiden Abrufe. Nicht unter iOS: Dort meldet die WebView ihre echte Kennung (WebKit). */
 export const PO_TOKEN_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -85,6 +87,7 @@ export const PO_TOKEN_HTML = `<!doctype html><html><head><meta charset="utf-8"><
       reply(id, true, null);
     } catch (e) { fail(id, e); }
   };
+  window.hbUserAgent = function (id) { reply(id, true, navigator.userAgent); };
   window.hbMint = async function (id, identifier) {
     try {
       if (!minter) throw new Error('Minter nicht bereit');
@@ -147,7 +150,7 @@ function waitForWebView(timeoutMs: number): Promise<Runner> {
   });
 }
 
-async function call<T>(fn: 'hbRunBotGuard' | 'hbSetIntegrityToken' | 'hbMint', arg: unknown, timeoutMs: number): Promise<T> {
+async function call<T>(fn: 'hbRunBotGuard' | 'hbSetIntegrityToken' | 'hbMint' | 'hbUserAgent', arg: unknown, timeoutMs: number): Promise<T> {
   const run = await waitForWebView(5000);
   const id = nextId++;
   return new Promise<T>((resolve, reject) => {
@@ -160,11 +163,31 @@ async function call<T>(fn: 'hbRunBotGuard' | 'hbSetIntegrityToken' | 'hbMint', a
   });
 }
 
-async function postJnn(method: 'Create' | 'GenerateIT', body: unknown[]): Promise<unknown[]> {
+/** Versuch 26.12.2026: Unter iOS lieferte die Chrome-Kennung nur PO-Token, die YouTube ablehnt; dort deshalb die echte der WebView. */
+let webViewUserAgent: string | null = null;
+async function userAgent(): Promise<string> {
+  if (Platform.OS !== 'ios') return PO_TOKEN_USER_AGENT;
+  webViewUserAgent ??= await call<string>('hbUserAgent', null, 2000);
+  return webViewUserAgent;
+}
+
+/** Für die Diagnose: Kennung, Länge des Integritäts-Tokens je Versuch der letzten Vorbereitung (nie die Token selbst). */
+let minterInfo: { userAgent: string; lengths: number[]; at: number; error?: string } | null = null;
+
+export function poTokenDiagnostics(): string[] {
+  if (!minterInfo) return ['  PO-Token: noch nicht vorbereitet'];
+  const { userAgent: ua, lengths, at, error } = minterInfo;
+  return [
+    `  PO-Token-Kennung: ${ua}`,
+    `  PO-Token: ${lengths.length} Versuch(e) um ${new Date(at).toLocaleTimeString('de-DE')}, Integritäts-Token ${lengths.join(', ') || '–'} Zeichen (gut: ${GOOD_INTEGRITY_LENGTH})${error ? ` – ${error}` : ''}`,
+  ];
+}
+
+async function postJnn(method: 'Create' | 'GenerateIT', body: unknown[], ua: string): Promise<unknown[]> {
   const res = await fetchWithTimeout(`https://www.youtube.com/api/jnn/v1/${method}`, {
     timeoutMs: 8000,
     method: 'POST',
-    headers: JNN_HEADERS,
+    headers: { ...JNN_HEADERS, 'User-Agent': ua },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`PO-Token: ${method} HTTP ${res.status}`);
@@ -203,17 +226,20 @@ const TRY_MS = 6000;
 const DOUBTFUL_MS = 5 * 60_000;
 
 /** Ein neuer Minter in einer frischen Seite (wie NewPipe). */
-async function createMinter(): Promise<{ good: boolean; ttl: number }> {
+async function createMinter(lengths: number[]): Promise<{ good: boolean; ttl: number }> {
   if (!freshPage && reloadWebView) {
     runner = null;
     reloadWebView();
   }
   await waitForWebView(10_000);
   freshPage = false;
-  const challenge = parseChallenge(await postJnn('Create', [REQUEST_KEY]));
+  const ua = await userAgent();
+  minterInfo = { userAgent: ua, lengths, at: Date.now() };
+  const challenge = parseChallenge(await postJnn('Create', [REQUEST_KEY], ua));
   const bgResponse = await call<string>('hbRunBotGuard', challenge, 15_000);
-  const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse]);
+  const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse], ua);
   if (typeof it[0] !== 'string') throw new Error('PO-Token: GenerateIT ohne Integritäts-Token');
+  lengths.push(it[0].length);
   await call<null>('hbSetIntegrityToken', it[0], 10_000);
   return { good: it[0].length === GOOD_INTEGRITY_LENGTH, ttl: typeof it[1] === 'number' ? it[1] : 3600 };
 }
@@ -223,8 +249,12 @@ export async function ensureMinter(): Promise<void> {
   if (Date.now() < minterUntil) return;
   initPromise ??= (async () => {
     const started = Date.now();
-    let minter = await createMinter();
-    for (let i = 1; !minter.good && i < MAX_TRIES && Date.now() - started < TRY_MS; i++) minter = await createMinter();
+    const lengths: number[] = [];
+    let minter = await createMinter(lengths).catch((e: unknown) => {
+      if (minterInfo) minterInfo.error = e instanceof Error ? e.message : String(e);
+      throw e;
+    });
+    for (let i = 1; !minter.good && i < MAX_TRIES && Date.now() - started < TRY_MS; i++) minter = await createMinter(lengths);
     // 10 Minuten vor Ablauf erneuern (NewPipe), mindestens 5 Minuten verwenden.
     minterUntil = Date.now() + (minter.good ? Math.max(300, minter.ttl - 600) * 1000 : DOUBTFUL_MS);
   })().finally(() => {

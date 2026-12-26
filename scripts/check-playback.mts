@@ -188,6 +188,36 @@ const now = () => player.queue[0]?.url as string;
   ok('PO-Token: hängende WebView wird sofort ersetzt, die schlechte Sorte verworfen');
 }
 
+// PO-Token-Kennung: Android Desktop-Chrome (unverändert), iOS die echte der WebView; Diagnose nennt nur Längen.
+{
+  const { Platform } = await import('react-native');
+  const agents: string[] = [];
+  pot.registerPoTokenWebView((js) => {
+    const [, fn, id] = /window\.(\w+)\((\d+)/.exec(js)!;
+    setTimeout(() => pot.handlePoTokenMessage(JSON.stringify({ id: Number(id), ok: true, value: fn === 'hbUserAgent' ? 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15' : fn })), 1);
+  });
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (u: string, init: RequestInit) => {
+    agents.push((init.headers as Record<string, string>)['User-Agent']);
+    return Response.json(u.endsWith('Create') ? [[null, ['js'], null, null, 'programm', 'name']] : ['g'.repeat(84), 3600]);
+  }) as typeof fetch;
+  pot.resetPoToken();
+  await pot.getPoToken('a');
+  assert.deepEqual(agents, [pot.PO_TOKEN_USER_AGENT, pot.PO_TOKEN_USER_AGENT]);
+  (Platform as { OS: string }).OS = 'ios';
+  pot.resetPoToken();
+  await pot.getPoToken('b');
+  (Platform as { OS: string }).OS = 'android';
+  assert.deepEqual(agents.slice(2), ['Mozilla/5.0 (iPhone) AppleWebKit/605.1.15', 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15']);
+  const lines = pot.poTokenDiagnostics().join('\n');
+  assert.match(lines, /Kennung: Mozilla\/5\.0 \(iPhone\)/);
+  assert.match(lines, /1 Versuch\(e\).*Integritäts-Token 84 Zeichen/);
+  assert.ok(!lines.includes('g'.repeat(20)));
+  pot.registerPoTokenWebView(null);
+  globalThis.fetch = before;
+  ok('PO-Token-Kennung: Android Chrome, iOS die der WebView; Diagnose ohne Token');
+}
+
 // Tote Wege kosten beim dritten Song keine Zeit mehr.
 {
   ['yt-direct:YTMUSIC', 'yt-direct:TV'].forEach((w) => broken.add(w));
