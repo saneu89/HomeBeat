@@ -11,7 +11,7 @@ const { player, emit } = (await import('@rntp/player')) as unknown as {
   player: { playing: boolean; position: number; duration: number; volume: number; seeks: number[]; state: string };
   emit: (event: string, data?: object) => unknown[];
 };
-const { native } = (await import('expo')) as unknown as { native: { emit: (event: string, data?: object) => void; served?: { uri: string; mime: string }; server?: string | null } };
+const { native } = (await import('expo')) as unknown as { native: { emit: (event: string, data?: object) => void; served?: { uri: string; mime: string }; renewed?: { path: string; uri: string }; server?: string | null } };
 const { dlnaMedia, escapeXml, formatTime, parseDevice, parseTime, syncAction, unescapeXml } = await import('../src/services/dlna/protocol.ts');
 const { DlnaService } = await import('../src/services/dlna/DlnaService.ts');
 const { dlnaStore } = await import('../src/services/dlna/store.ts');
@@ -138,7 +138,12 @@ AudioPlayerService.setup();
   assert.equal(device.uri, 'http://handy:1/lied.m4a');
   assert.ok(device.meta.includes('<dc:creator>Rock &amp; Band</dc:creator>'), device.meta);
   assert.equal(player.volume, 0, 'Handy ist stumm');
-  ok('Gerät finden, verbinden, laufenden Song im passenden Format übergeben');
+  // Der Webserver meldet eine abgelaufene Adresse: frisch auflösen und dieselbe Stelle weiter beliefern.
+  native.emit('onMediaExpired', { path: '/unbekannt.m4a' });
+  native.emit('onMediaExpired', { path: '/lied.m4a' });
+  await until(() => native.renewed?.path === '/lied.m4a', 'Adresse erneuert');
+  assert.equal(native.renewed?.uri, 'https://test/aac');
+  ok('Gerät finden, verbinden, laufenden Song im passenden Format übergeben, Adresse erneuern');
 }
 
 // ── 3 Steuern ────────────────────────────────────────

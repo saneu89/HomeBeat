@@ -14,6 +14,7 @@ const { createPlaylist, deletePlaylist, getPlaylistEntries, listPlaylists } = aw
 const { getFavoriteStations, getFavoriteTracks } = await import('../src/database/libraryRepo.ts');
 const { recordPlay, toggleFavorite } = await import('../src/database/trackRepo.ts');
 const { getDb, transaction } = await import('../src/database/db.ts');
+const { addRecognized, listRecognized } = await import('../src/database/recognizedRepo.ts');
 const { getSetting, setSetting } = await import('../src/database/settingsRepo.ts');
 const { parseBackup, pickBackup, restoreBackup, saveBackup } = await import('../src/services/BackupService.ts');
 const { getProvider } = await import('../src/providers/index.ts');
@@ -164,6 +165,7 @@ const station = (id: string): UnifiedItem => ({
 for (const s of ['b', 'a']) await toggleFavorite(station(s));
 await setSetting('radioView', '{"sort":"nameDesc"}');
 await setSetting('remoteConfig', 'nicht sichern');
+await addRecognized({ title: 'Erkannt', artist: 'Band', isrc: 'DE1' }, 5);
 const before = {
   playlists: await Promise.all((await listPlaylists()).map(async (p) => [p.name, p.icon, (await getPlaylistEntries(p.id)).map((e) => e.item.id)])),
   favorites: await getFavoriteTracks(),
@@ -180,11 +182,12 @@ assert.ok(!saved.text.includes('nicht sichern'));
 picker.files = [{ uri: 'content://x/msf%3A12', bytes: strToU8(saved.text) }];
 
 // Auf demselben Handy: nichts doppelt
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0 });
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0, recognized: 0 });
 // Neues Handy: alles weg, dann wiederherstellen
 for (const p of await listPlaylists()) await deletePlaylist(p.id);
-for (const t of ['favorites', 'favorite_stations', 'history', 'tracks', 'settings']) await db.runAsync(`DELETE FROM ${t}`);
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2, artists: 0 });
+for (const t of ['favorites', 'favorite_stations', 'history', 'tracks', 'settings', 'recognized']) await db.runAsync(`DELETE FROM ${t}`);
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2, artists: 0, recognized: 1 });
+assert.deepEqual((await listRecognized()).map((e) => [e.title, e.isrc, e.recognizedAt]), [['Erkannt', 'DE1', 5]], '„Erkannt“ mit Datum');
 assert.deepEqual(
   {
     playlists: await Promise.all((await listPlaylists()).map(async (p) => [p.name, p.icon, (await getPlaylistEntries(p.id)).map((e) => e.item.id)])),

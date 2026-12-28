@@ -20,6 +20,20 @@ const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-28-songerkennung',
+    date: '28.12.2026',
+    title: 'Songs erkennen',
+    items: [
+      'Neu: Mikrofon in der Suche erkennt laufende Songs',
+      'Neu: Erkannte Songs sammelt die Bibliothek unter „Erkannt“',
+      ...android(
+        'Neu: Android Auto mit Reitern Start, Bibliothek, Radio, Suchen',
+        'Neu: Im Auto letzte Suchen, Erkanntes und Künstler A–Z',
+        'Besser: Spulen auf dem Fernseher (DLNA) bricht seltener ab',
+      ),
+    ],
+  },
+  {
     id: '2026-12-18-suche',
     date: '18.12.2026',
     title: 'Kein Ruckeln mehr, bessere Suche',

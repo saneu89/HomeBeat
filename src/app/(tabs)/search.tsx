@@ -11,6 +11,7 @@ import { SearchField } from '@/components/ui/SearchField';
 import { StateView } from '@/components/ui/StateView';
 import { TopHitCard } from '@/components/ui/TopHitCard';
 import { TrackCard } from '@/components/ui/TrackCard';
+import { songRecognitionAvailable } from '@/providers/shazam';
 import { addRecentSearch, clearRecentSearches, deleteRecentSearch, listRecentSearches, type RecentSearch } from '@/database/searchRepo';
 import { searchAll } from '@/services/AggregatorService';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
@@ -215,6 +216,7 @@ export default function SearchScreen() {
           onLayout={(e) => setInputBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}
           placeholder="Songs, Künstler, Alben, Hörbücher …"
           accessibilityLabel="Suche"
+          onMicrophone={songRecognitionAvailable() ? () => router.push('/recognize') : undefined}
         />
         {resultsOpen ? (
           <View style={styles.resultsHead}>

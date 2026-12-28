@@ -59,7 +59,7 @@ class DevicesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Devices")
 
-    Events("onCastChange", "onBluetoothConnected", "onDlnaFound", "onDlnaTick")
+    Events("onCastChange", "onBluetoothConnected", "onDlnaFound", "onDlnaTick", "onMediaExpired")
 
     // Ohne sichtbare App hält React Native alle Timer an, außer es läuft ein Headless-Task. `HomeBeatWork` (background.ts)
     // endet, sobald die Arbeit mit dieser Nummer fertig ist.
@@ -99,13 +99,22 @@ class DevicesModule : Module() {
     // Webserver für das verbundene DLNA-Gerät; läuft bis stopMediaServer.
     AsyncFunction("startMediaServer") { deviceHost: String ->
       stopServer()
-      mediaServer = MediaServer(requireContext().applicationContext, deviceHost)
+      mediaServer = MediaServer(requireContext().applicationContext, deviceHost) { sendEvent("onMediaExpired", mapOf("path" to it)) }
       handler.postDelayed(dlnaTick, DLNA_TICK_MS)
     }
 
     AsyncFunction("serveMedia") { uri: String, headers: Map<String, String>, mime: String, extension: String ->
       val server = mediaServer ?: throw IllegalStateException("Nicht verbunden")
       server.add(MediaSource(uri, headers, mime), extension)
+    }
+
+    // Antwort auf onMediaExpired: frische Adresse für denselben Song (ab APK 0.7.0).
+    AsyncFunction("renewMedia") { path: String, uri: String, headers: Map<String, String> ->
+      mediaServer?.renew(path, uri, headers)
+    }
+
+    Function("mediaServerLog") {
+      mediaServer?.recentLog() ?: emptyList()
     }
 
     AsyncFunction("stopMediaServer") {

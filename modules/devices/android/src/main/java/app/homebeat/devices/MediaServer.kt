@@ -12,8 +12,13 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 private const val CONNECT_MS = 10_000
@@ -21,16 +26,24 @@ private const val READ_MS = 30_000
 /** Aktueller und nächster Song, dazu etwas Reserve für Geräte, die noch am vorigen lesen. */
 private const val KEEP = 4
 private const val DLNA = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+/** So lange wartet eine Anfrage des Geräts auf eine erneuerte Adresse aus der App. */
+private const val RENEW_WAIT_S = 10L
+private const val LOG_SIZE = 40
 
-internal class MediaSource(val uri: String, val headers: Map<String, String>, val mime: String)
+/** Adresse und Kopfzeilen kann die App ersetzen, wenn die alte abläuft; `total` = Dateigröße laut Quelle. */
+internal class MediaSource(@Volatile var uri: String, @Volatile var headers: Map<String, String>, val mime: String) {
+  @Volatile var total: String? = null
+}
 
 /**
  * Kleiner Webserver im WLAN für DLNA-Geräte: reicht den Song durch – aus dem Internet oder als Datei vom Handy. Nötig,
  * weil viele Geräte weder https noch fremde Kopfzeilen können. Läuft nur, solange ein Gerät verbunden ist, und gibt
  * nur her, was gerade unter einer zufälligen Adresse angemeldet ist.
  */
-internal class MediaServer(private val context: Context, deviceHost: String) {
+internal class MediaServer(private val context: Context, deviceHost: String, private val onExpired: (String) -> Unit) {
   private val sources = ConcurrentHashMap<String, MediaSource>()
+  private val renewals = ConcurrentHashMap<String, CountDownLatch>()
+  private val log = ArrayDeque<String>()
   private val order = ArrayDeque<String>()
   private val address = localAddress(deviceHost)
   private val server = ServerSocket(0, 16, address)
@@ -73,6 +86,33 @@ internal class MediaServer(private val context: Context, deviceHost: String) {
   fun stop() {
     server.close()
     sources.clear()
+    renewals.values.forEach { it.countDown() }
+  }
+
+  /** Neue Adresse aus der App für einen angemeldeten Pfad (Antwort auf `onExpired`). */
+  fun renew(path: String, uri: String, headers: Map<String, String>) {
+    sources[path]?.let {
+      it.uri = uri
+      it.headers = headers
+    }
+    renewals.remove(path)?.countDown()
+  }
+
+  @Synchronized
+  fun recentLog(): List<String> = log.toList()
+
+  @Synchronized
+  private fun remember(line: String) {
+    log.addLast("${SimpleDateFormat("HH:mm:ss", Locale.GERMANY).format(Date())} $line")
+    while (log.size > LOG_SIZE) log.removeFirst()
+  }
+
+  /** Meldet der App, dass die Adresse abgelaufen ist, und wartet auf die neue. Mehrere Anfragen teilen sich eine Meldung. */
+  private fun awaitRenewal(path: String): Boolean {
+    var asked = false
+    val latch = renewals.computeIfAbsent(path) { asked = true; CountDownLatch(1) }
+    if (asked) onExpired(path)
+    return latch.await(RENEW_WAIT_S, TimeUnit.SECONDS) && sources.containsKey(path)
   }
 
   private fun answer(client: Socket) {
@@ -89,24 +129,54 @@ internal class MediaServer(private val context: Context, deviceHost: String) {
     val source = sources[path]
     if (source == null) return head(out, 404, "Not Found", emptyMap())
     if (method != "GET" && method != "HEAD") return head(out, 405, "Method Not Allowed", emptyMap())
-    if (source.uri.startsWith("http")) remote(source, range, method == "HEAD", out) else local(source, range, method == "HEAD", out)
+    if (source.uri.startsWith("http")) remote(path, source, range, method, out) else local(source, range, method == "HEAD", out)
   }
 
-  private fun remote(source: MediaSource, range: String?, headOnly: Boolean, out: OutputStream) {
-    val connection = URL(source.uri).openConnection() as HttpURLConnection
+  private fun open(source: MediaSource, range: String): HttpURLConnection =
+    (URL(source.uri).openConnection() as HttpURLConnection).apply {
+      connectTimeout = CONNECT_MS
+      readTimeout = READ_MS
+      source.headers.forEach { (name, value) -> setRequestProperty(name, value) }
+      setRequestProperty("Accept-Encoding", "identity")
+      setRequestProperty("Range", range)
+    }
+
+  private fun remote(path: String, source: MediaSource, range: String?, method: String, out: OutputStream) {
+    // Ohne Range bremst YouTube auf rund 31 KB/s – deshalb immer mit Bereich fragen, auch wenn das Gerät keinen nennt.
+    val asked = range ?: "bytes=0-"
+    var connection = open(source, asked)
+    var status = connection.responseCode
+    var note = ""
+    // Abgelaufen oder gesperrt: Die App holt eine neue Adresse, das Gerät merkt davon nichts.
+    if ((status == 403 || status == 410) && awaitRenewal(path)) {
+      connection.disconnect()
+      connection = open(source, asked)
+      status = connection.responseCode
+      note = ", neue Adresse"
+    }
     try {
-      connection.connectTimeout = CONNECT_MS
-      connection.readTimeout = READ_MS
-      source.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-      connection.setRequestProperty("Accept-Encoding", "identity")
-      if (range != null) connection.setRequestProperty("Range", range)
-      val status = connection.responseCode
-      if (status >= 400) return head(out, if (status == 416) 416 else 502, "Error", emptyMap())
+      val total = connection.getHeaderField("Content-Range")?.substringAfterLast('/', "")?.takeIf { it.isNotEmpty() && it != "*" }
+      // Eine neue Adresse zu einer anderen Datei (andere Größe) passt nicht zu den Bytes, die das Gerät schon hat.
+      val other = total != null && source.total != null && total != source.total
+      if (total != null && source.total == null) source.total = total
+      val answer = when {
+        other -> 502
+        status >= 400 -> if (status == 416) 416 else 502
+        range == null -> 200
+        else -> 206
+      }
+      remember("$method ${range ?: "ohne Bereich"} → Quelle $status$note → $answer${if (other) " (andere Datei)" else ""}")
+      if (answer >= 400) return head(out, answer, "Error", emptyMap())
       val headers = media(source)
-      connection.getHeaderField("Content-Length")?.let { headers["Content-Length"] = it }
-      connection.getHeaderField("Content-Range")?.let { headers["Content-Range"] = it }
-      head(out, if (status == 206) 206 else 200, "OK", headers)
-      if (!headOnly) connection.inputStream.use { it.copyTo(out, 64 * 1024) }
+      if (range == null) {
+        // Das Gerät wollte die ganze Datei: einfache Antwort ohne Content-Range.
+        (total ?: connection.getHeaderField("Content-Length"))?.let { headers["Content-Length"] = it }
+      } else {
+        connection.getHeaderField("Content-Length")?.let { headers["Content-Length"] = it }
+        connection.getHeaderField("Content-Range")?.let { headers["Content-Range"] = it }
+      }
+      head(out, answer, "OK", headers)
+      if (method != "HEAD") connection.inputStream.use { it.copyTo(out, 64 * 1024) }
     } finally {
       connection.disconnect()
     }

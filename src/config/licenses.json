@@ -30,6 +30,11 @@
     "license": "MIT"
   },
   {
+    "name": "expo-audio",
+    "version": "58.0.12",
+    "license": "MIT"
+  },
+  {
     "name": "expo-background-task",
     "version": "58.0.14",
     "license": "MIT"

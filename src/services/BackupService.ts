@@ -100,6 +100,12 @@ export function parseBackup(content: string): Backup {
       const known = id && Object.hasOwn(SOURCE_BADGE, id.slice(0, id.indexOf(':')));
       return known && name ? [{ id, name, artworkUrl: webUrl(o.artworkUrl), addedAt: num(o.addedAt) ?? 0 }] : [];
     }),
+    recognized: objects(data.recognized).flatMap((o) => {
+      const [title, artist] = [text(o.title), text(o.artist)];
+      return title && artist
+        ? [{ title, artist, album: text(o.album), artworkUrl: webUrl(o.artworkUrl), isrc: text(o.isrc), key: text(o.key), at: num(o.at) ?? 0 }]
+        : [];
+    }),
     settings: Object.fromEntries(Object.entries(isObject(data.settings) ? data.settings : {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
   };
 }

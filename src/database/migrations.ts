@@ -171,6 +171,19 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE recent_searches ADD COLUMN item TEXT;
   `,
+  // 11 – Songerkennung (Plan v9.2): erkannte Songs mit Datum; derselbe Song (Künstler|Titel ohne Schreibweise) rückt nach oben.
+  `
+  CREATE TABLE recognized (
+    song_key      TEXT PRIMARY KEY NOT NULL,
+    title         TEXT NOT NULL,
+    artist        TEXT NOT NULL,
+    album         TEXT,
+    artwork_url   TEXT,
+    isrc          TEXT,
+    shazam_key    TEXT,
+    recognized_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

@@ -36,6 +36,7 @@ const stubs: Record<string, string> = {
       searchDlna: async (on) => { native.searching = on; },
       startMediaServer: async (host) => { native.server = host; },
       serveMedia: async (uri, headers, mime, extension) => { native.served = { uri, mime }; return 'http://handy:1/lied.' + extension; },
+      renewMedia: async (path, uri) => { native.renewed = { path, uri }; },
       stopMediaServer: async () => { native.server = null; },
       disconnectCast: async () => undefined,
       addListener: (event, l) => { native.on[event] = l; },
@@ -47,7 +48,9 @@ const stubs: Record<string, string> = {
       systemColors: () => null,
       sdCard: () => system.card,
     };
-    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
+    /** Mikrofon von expo-audio: \`audio.module\` vor dem Import setzen (check-shazam), sonst fehlt es wie in älteren APKs. */
+    export const audio = { module: null };
+    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : name === 'ExpoAudio' ? audio.module : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
   // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen.

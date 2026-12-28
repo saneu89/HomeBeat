@@ -9,6 +9,7 @@
     "timeoutsMs": "Zeitlimits in Millisekunden (1000–60000): streamAttempt = je Abrufweg beim Abspielen (eingebaut 12000, YouTube direkt immer mindestens 25000), search = je Quelle bei der Suche (eingebaut 10000).",
     "app": "Hinweis auf eine neue APK: latestVersion (z. B. 0.3.0), downloadUrl (https), message (kurzer Text). minimumVersion: Ist die App älter, erscheint der Hinweis bei jedem Start.",
     "news": "Optional: kurze Mitteilung ohne Update, z. B. {\"id\": \"2026-12-20\", \"text\": \"YouTube hakt gerade, Fix kommt.\"}. Erscheint einmal je id im Fenster „Was ist neu“ (höchstens 500 Zeichen).",
+    "shazam": "Songerkennung: enabled false blendet den Mikrofon-Knopf überall aus. Optional (nur wenn der Dienst etwas ändert): endpoint (https, Platzhalter {language} {country} {tag} {installation}), userAgent, language (z. B. de), country (z. B. DE), timeoutMs je Abfrage (eingebaut 8000). Eingebaute Werte: src/providers/shazam/client.ts.",
     "hinweis": "Felder, die mit _ beginnen, und unbekannte Felder werden ignoriert. Keine Schlüssel oder Passwörter eintragen – die Datei ist öffentlich."
   },
   "schemaVersion": 1,
@@ -21,6 +22,7 @@
     "piped": { "add": [], "block": [] }
   },
   "timeoutsMs": { "streamAttempt": 12000, "search": { "yt": 10000 } },
+  "shazam": { "enabled": true },
   "app": {
     "latestVersion": "0.2.0",
     "downloadUrl": "https://expo.dev/accounts/DEIN-KONTO/projects/homebeat/builds",

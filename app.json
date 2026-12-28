@@ -70,7 +70,16 @@
           "enableRemoteNotifications": false
         }
       ],
-      "./plugins/withAppIcons"
+      "./plugins/withAppIcons",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "HomeBeat hört nur zu, solange du auf „Song erkennen“ tippst.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

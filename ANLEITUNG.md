@@ -22,6 +22,7 @@ Eine neue Version installierst du einfach darüber. Deine Playlists und Favorite
 ## Musik hören
 
 - **Suchen:** Tab „Suche“, Song oder Künstler eintippen, antippen, fertig.
+- **Song erkennen:** In der Suche aufs Mikrofon tippen und das Handy zur Musik halten. HomeBeat hört nur zu, solange „Hört zu …“ zu sehen ist. Erkannte Songs findest du in der Bibliothek unter „Erkannt“.
 - **Stöbern:** Im leeren Such-Tab findest du Charts, Stimmungen, Genres und mehr.
 - **Radio:** Tab „Radio“. Mit „Filtern“ wählst du Land und Musikrichtung, mit ♡ merkst du dir einen Sender.
 - **Favorit:** ♡ neben dem Song. Du findest alle unter „Bibliothek“.
@@ -41,7 +42,7 @@ Im Flugzeug hilft der **Offline-Modus** (Einstellungen → Downloads & Speicher)
 - **Fernseher und Lautsprecher im WLAN:** Tippe im Player auf das Lautsprecher-Symbol und wähle das Gerät. Handy und Gerät müssen im selben WLAN sein, nicht im Gäste-WLAN.
 - Bei Geräten mit dem Zusatz „DLNA“ muss HomeBeat auf dem Handy weiterlaufen.
 - **Bluetooth und Kopfhörer:** wie gewohnt in Android verbinden.
-- **Android Auto:** Einstellungen → Auto & Geräte erklärt, was du einmal einstellen musst.
+- **Android Auto:** Einstellungen → Auto & Geräte erklärt, was du einmal einstellen musst. Oben im Auto gibt es die Reiter Start, Bibliothek, Radio und Suchen. Unter „Suchen“ stehen deine letzten Suchen vom Handy, erkannte Songs und deine Künstler von A bis Z.
 
 ## Updates
 

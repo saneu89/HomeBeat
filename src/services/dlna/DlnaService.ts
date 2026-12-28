@@ -5,6 +5,7 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 import Devices from '../../../modules/devices/index';
 import { keepAwake } from '../background';
 import { castStore } from '../castStore';
+import { StreamResolver } from '../StreamResolver';
 import { fetchWithTimeout } from '../streams/fetchUtils';
 import { playerStore } from '../playerStore';
 import type { ResolvedStream } from '../streams/types';
@@ -38,6 +39,24 @@ let wantPlaying = false;
 let quietUntil = 0;
 let misses = 0;
 let ticking = false;
+/** Pfad beim Webserver → Song, damit eine abgelaufene Adresse erneuert werden kann (wie KEEP in MediaServer.kt, etwas mehr). */
+const served = new Map<string, UnifiedItem>();
+const SERVED_KEEP = 8;
+
+/** Der Webserver meldet 403/410 von der Quelle: frische Adresse holen; er wartet darauf höchstens 10 s. */
+async function renew(path: string) {
+  const item = served.get(path);
+  if (!item || !Devices?.renewMedia) return;
+  StreamResolver.invalidate(item.id);
+  const { stream } = await StreamResolver.resolve(item);
+  await Devices.renewMedia(path, stream.url, stream.headers ?? {});
+}
+
+/** Für Diagnose und Bericht: die letzten Anfragen des Geräts (ab APK 0.7.0). */
+export function dlnaServerLog(): string[] {
+  const lines = Devices?.mediaServerLog?.() ?? [];
+  return lines.length > 0 ? ['DLNA-Webserver (letzte Anfragen des Geräts):', ...lines.map((l) => `  ${l}`)] : [];
+}
 
 async function command(device: DlnaDevice, service: typeof AV_TRANSPORT | typeof RENDERING, action: string, args: Record<string, string | number> = {}): Promise<string> {
   const res = await fetchWithTimeout(service === RENDERING ? device.volume! : device.control, {
@@ -129,6 +148,7 @@ function listen() {
   listening = true;
   Devices.addListener('onDlnaFound', ({ location }) => void found(location));
   Devices.addListener('onDlnaTick', () => void keepAwake(tick()));
+  Devices.addListener('onMediaExpired', ({ path }) => void keepAwake(renew(path)).catch(() => undefined));
 }
 
 export const DlnaService = {
@@ -186,6 +206,8 @@ export const DlnaService = {
       if (!device || !media || !Devices || song !== current) return;
       try {
         const url = await Devices.serveMedia(stream.url, stream.headers ?? {}, media.mime, media.extension);
+        served.set(new URL(url).pathname, item);
+        for (const old of [...served.keys()].slice(0, Math.max(0, served.size - SERVED_KEEP))) served.delete(old);
         const set = () => command(device, AV_TRANSPORT, 'SetAVTransportURI', { CurrentURI: url, CurrentURIMetaData: didl(item, url, media.mime) });
         // Manche Geräte nehmen einen neuen Song erst nach „Stop“ an.
         await set().catch(async () => {

@@ -3,8 +3,10 @@ import Constants from 'expo-constants';
 import { isAttemptDisabled } from '@/config/remote';
 import { isProviderActive, PROVIDERS } from '@/providers';
 import type { MusicProvider } from '@/providers/MusicProvider';
+import { songRecognitionDiagnostics, testSongRecognition } from '@/providers/shazam';
 import { withoutToken } from '@/utils/redact';
 
+import { dlnaServerLog } from './dlna/DlnaService';
 import { playbackErrorLines } from './errorLog';
 import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
 import { updateInfo } from './UpdateService';
@@ -82,9 +84,19 @@ export function versionLines(): string[] {
   return [...updateInfo(), `Fern-Konfiguration: ${remote}`];
 }
 
+/** Schickt den eingebauten Fingerabdruck an den Dienst; braucht kein Mikrofon. */
+async function testRecognition(): Promise<string[]> {
+  const started = Date.now();
+  const line = await testSongRecognition().then(
+    (r) => `  ${r.ok ? '✓' : '✗'} ${r.detail} (${Date.now() - started} ms)`,
+    (e: unknown) => `  ✗ ${errorOf(e)} nach ${Date.now() - started} ms`,
+  );
+  return [...songRecognitionDiagnostics().slice(0, 1), line, ...songRecognitionDiagnostics().slice(1)];
+}
+
 /** Testet alle Quellen gleichzeitig und liefert den Bericht als Text. */
 export async function testSources(): Promise<string> {
-  const results = await Promise.all(PROVIDERS.filter((p) => p.id !== 'local').map(testProvider));
+  const results = await Promise.all([...PROVIDERS.filter((p) => p.id !== 'local').map(testProvider), testRecognition()]);
   const report = [
     `HomeBeat ${Constants.expoConfig?.version ?? '–'} – Quellentest ${new Date().toLocaleString('de-DE')}`,
     ...versionLines(),
@@ -92,6 +104,7 @@ export async function testSources(): Promise<string> {
     ...hints([...results.flat(), ...playbackErrorLines()]),
     ...results.flatMap((lines) => [...lines, '']),
     ...playbackErrorLines(),
+    ...dlnaServerLog(),
   ].join('\n');
   return withoutToken(report);
 }

@@ -7,6 +7,7 @@ import { Platform, Share, Text, View } from 'react-native';
 import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
 import licenses from '@/config/licenses.json';
+import { songRecognitionAvailable, songRecognitionDiagnostics } from '@/providers/shazam';
 import { versionLines } from '@/services/DiagnosticsService';
 import { playbackErrorLines } from '@/services/errorLog';
 import { fonts, radius, spacing } from '@/theme/theme';
@@ -41,7 +42,7 @@ export default function AboutScreen() {
         '—',
         `HomeBeat ${version}${date ? ` (Stand ${date})` : ''}`,
         `Gerät: ${deviceText()}`,
-        ...(withReport ? ['', ...versionLines(), '', ...playbackErrorLines()] : []),
+        ...(withReport ? ['', ...versionLines(), '', ...playbackErrorLines(), ...songRecognitionDiagnostics()] : []),
       ].join('\n'),
     });
 
@@ -78,6 +79,15 @@ export default function AboutScreen() {
             'Zum Suchen und Abspielen fragt die App die Musikquellen direkt an – ohne eigenen Server dazwischen.'
           }
         />
+        {songRecognitionAvailable() ? (
+          <Row
+            label="Songerkennung"
+            desc={
+              'Das Mikrofon läuft nur, solange „Hört zu …“ zu sehen ist. Der Ton bleibt auf dem Handy; an den Erkennungsdienst von Shazam ' +
+              'geht nur ein Fingerabdruck der Musik (Frequenzspitzen, keine Aufnahme) mit Uhrzeit und Zeitzone, kein Standort.'
+            }
+          />
+        ) : null}
       </Group>
 
       <Group title="Musikquellen">

@@ -42,18 +42,21 @@ export interface LibraryCounts {
   downloads: number;
   downloadBytes: number;
   playlists: number;
+  /** Liste „Erkannt“ der Songerkennung. */
+  recognized: number;
 }
 
 export async function getLibraryCounts(): Promise<LibraryCounts> {
   const db = await getDb();
-  const row = await db.getFirstAsync<{ favorites: number; stations: number; artists: number; downloads: number; download_bytes: number | null; playlists: number }>(
+  const row = await db.getFirstAsync<{ favorites: number; stations: number; artists: number; downloads: number; download_bytes: number | null; playlists: number; recognized: number }>(
     `SELECT
        (SELECT COUNT(*) FROM favorites) AS favorites,
        (SELECT COUNT(*) FROM favorite_stations) AS stations,
        (SELECT COUNT(*) FROM followed_artists) AS artists,
        (SELECT COUNT(*) FROM downloads WHERE status = 'done') AS downloads,
        (SELECT SUM(bytes_done) FROM downloads WHERE status = 'done') AS download_bytes,
-       (SELECT COUNT(*) FROM playlists) AS playlists`,
+       (SELECT COUNT(*) FROM playlists) AS playlists,
+       (SELECT COUNT(*) FROM recognized) AS recognized`,
   );
   return {
     favorites: row?.favorites ?? 0,
@@ -62,6 +65,7 @@ export async function getLibraryCounts(): Promise<LibraryCounts> {
     downloads: row?.downloads ?? 0,
     downloadBytes: row?.download_bytes ?? 0,
     playlists: row?.playlists ?? 0,
+    recognized: row?.recognized ?? 0,
   };
 }
 

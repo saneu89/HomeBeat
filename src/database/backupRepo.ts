@@ -4,6 +4,7 @@ import { addFollowedArtist, artistItem, listFollowedArtists } from './artistRepo
 import { getDb } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
 import { appendToPlaylist } from './playlistRepo';
+import { addRecognized, listRecognized } from './recognizedRepo';
 import { getSetting, setSetting } from './settingsRepo';
 import { upsertTrack } from './trackRepo';
 
@@ -15,6 +16,8 @@ export interface LibraryData {
   stations: { id: string; addedAt: number; streamUrl?: string }[];
   /** Lieblingskünstler; fehlt in Sicherungen vor Paket B. */
   artists: { id: string; name: string; artworkUrl?: string; addedAt: number }[];
+  /** Liste „Erkannt“ der Songerkennung; fehlt in Sicherungen vor Plan v9.2. */
+  recognized: { title: string; artist: string; album?: string; artworkUrl?: string; isrc?: string; key?: string; at: number }[];
   settings: Record<string, string>;
 }
 
@@ -24,6 +27,7 @@ export interface RestoreCounts {
   favorites: number;
   stations: number;
   artists: number;
+  recognized: number;
 }
 
 /** Einstellungen des Nutzers. Zwischenspeicher wie die Fern-Konfiguration gehören nicht in die Sicherung. */
@@ -57,6 +61,7 @@ export async function exportLibrary(): Promise<LibraryData> {
     favorites,
     artists: (await listFollowedArtists()).map(({ item, addedAt }) => ({ id: item.id, name: item.title, artworkUrl: item.artworkUrl, addedAt })),
     stations: stations.map((s) => ({ ...s, streamUrl: s.streamUrl ?? undefined })),
+    recognized: (await listRecognized(Number.MAX_SAFE_INTEGER)).map(({ songKey: _, recognizedAt, ...song }) => ({ ...song, at: recognizedAt })),
     settings,
   };
 }
@@ -68,7 +73,7 @@ export async function exportLibrary(): Promise<LibraryData> {
  */
 export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
   const db = await getDb();
-  const counts: RestoreCounts = { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0 };
+  const counts: RestoreCounts = { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0, recognized: 0 };
   const items = new Map(data.items.map((i) => [i.id, i]));
   for (const p of data.playlists) {
     const same = await db.getFirstAsync<{ id: number }>('SELECT id FROM playlists WHERE name = ? AND created_at = ?', p.name, p.createdAt);
@@ -96,6 +101,7 @@ export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
     ).changes;
   }
   for (const a of data.artists) if (await addFollowedArtist(artistItem(a.id, a.name, a.artworkUrl), a.addedAt)) counts.artists++;
+  for (const { at, ...song } of data.recognized) if (await addRecognized(song, at, false)) counts.recognized++;
   for (const key of SETTINGS) if (data.settings[key] !== undefined) await setSetting(key, data.settings[key]);
   return counts;
 }

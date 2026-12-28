@@ -36,7 +36,7 @@ export default function LibrarySettingsScreen() {
       const c = await restoreBackup(chosen);
       reloadTheme(); // Die Akzentfarbe gehört zur Sicherung.
       toast.show(
-        `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`, `${c.artists} Lieblingskünstler`].join(', ')}`,
+        `✅ Ergänzt: ${[pluralize(c.playlists, 'Playlist', 'Playlists'), pluralize(c.songs, 'Playlist-Song', 'Playlist-Songs'), pluralize(c.favorites, 'Favorit', 'Favoriten'), `${c.stations} Lieblingssender`, `${c.artists} Lieblingskünstler`, pluralize(c.recognized, 'erkannter Song', 'erkannte Songs')].join(', ')}`,
         5000,
       );
     });
