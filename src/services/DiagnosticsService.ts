@@ -7,6 +7,7 @@ import { songRecognitionDiagnostics, testSongRecognition } from '@/providers/sha
 import { withoutToken } from '@/utils/redact';
 
 import { dlnaServerLog } from './dlna/DlnaService';
+import { startLogLines } from './startLog';
 import { playbackErrorLines } from './errorLog';
 import { remoteConfig, remoteConfigStatus } from './RemoteConfigService';
 import { updateInfo } from './UpdateService';
@@ -105,6 +106,8 @@ export async function testSources(): Promise<string> {
     ...results.flatMap((lines) => [...lines, '']),
     ...playbackErrorLines(),
     ...dlnaServerLog(),
+    '',
+    ...(await startLogLines()),
   ].join('\n');
   return withoutToken(report);
 }

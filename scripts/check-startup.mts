@@ -1,0 +1,87 @@
+// Selbsttest v9.3, Block 2: Start ohne Oberfläche richtet den Player nicht ein, leere Sitzung wird beendet.
+// `node scripts/check-startup.mts`
+import assert from 'node:assert/strict';
+
+import './ts-hooks.mjs';
+import './native-stubs.mts';
+import type { UnifiedItem } from '../src/types/UnifiedItem.ts';
+
+type Cmd = { performDefault: () => void };
+const { player, emit } = (await import('@rntp/player')) as unknown as {
+  player: { queue: { mediaId: string; url: string }[]; position: number; seeks: number[]; setups?: number; destroyed?: number; menu?: unknown[]; remote: Record<string, (cmd: Cmd) => unknown> };
+  emit: (event: string, data?: object) => unknown[];
+};
+const { AppState } = (await import('react-native')) as unknown as { AppState: { change: (s: string) => void } };
+const { tasks } = (await import('expo-task-manager')) as unknown as { tasks: Record<string, () => Promise<number>> };
+
+let n = 0;
+const ok = (msg: string) => console.log(`✓ ${++n} ${msg}`);
+const until = async (what: string, done: () => boolean) => {
+  for (let i = 0; i < 300 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(done(), `Zeitüberschreitung: ${what}`);
+};
+const song = (name: string): UnifiedItem => ({ id: `yt:${name}`, type: 'track', title: name, artist: 'Band', durationSec: 200, source: 'yt', isLive: false, isExplicit: false });
+
+// Wie index.ts: Sitzung und Update-Prüfung laden, aber (noch) keine Oberfläche.
+const { startUi } = await import('../src/services/playbackSession.ts');
+await import('../src/services/updateNotice.ts');
+const { AudioPlayerService } = await import('../src/services/AudioPlayerService.ts');
+const { startLogLines } = await import('../src/services/startLog.ts');
+const { getProvider } = await import('../src/providers/index.ts');
+const { getDb } = await import('../src/database/db.ts');
+const { toggleFavorite } = await import('../src/database/trackRepo.ts');
+await getDb();
+await toggleFavorite(song('Favorit'));
+globalThis.fetch = (async () => new Response(new Uint8Array(1), { status: 206 })) as typeof fetch;
+getProvider('yt')!.streamAttempts = (item) => [
+  { key: 'test', resolve: async () => ({ url: `https://test/${item.title}`, source: 'yt', via: 'Test', isLocal: false, mimeType: 'audio/mp4', expiresAt: Date.now() + 60_000 }) },
+];
+getProvider('yt')!.fallbackStreamAttempts = undefined;
+
+// ── 1 Hintergrundprüfung, Android-Auto-Menü, fremde Ereignisse ──
+{
+  AppState.change('background');
+  await tasks['homebeat-updates']();
+  assert.equal(player.setups, undefined, 'Update-Prüfung richtet den Player nicht ein');
+  await Promise.all(emit('BrowseRefreshRequested', { source: 'android-auto' }));
+  assert.ok(player.menu?.length, 'Auto-Menü steht ohne Player');
+  emit('PlaybackStateChanged', { state: 'Ready' });
+  emit('IsPlayingChanged', {});
+  emit('MediaItemTransition', { item: null, reason: 'playlistChanged' });
+  assert.equal(player.setups, undefined, 'Ereignisse ohne neuen Titel richten ihn nicht ein');
+  const log = (await startLogLines()).join('\n');
+  assert.match(log, /Hintergrundprüfung → Android Auto – ohne Player/, log);
+  ok('Hintergrundprüfung und Auto-Menü ohne Player, Startprotokoll mit Auslösern');
+}
+
+// ── 2 Ein Titel im Auto richtet ihn ein, die Oberfläche nicht noch einmal ──
+{
+  emit('MediaItemTransition', { item: { mediaId: 'car:x|yt:a' }, reason: 'seek' });
+  assert.equal(player.setups, 1, 'angetippt im Auto → eingerichtet');
+  startUi();
+  startUi();
+  assert.equal(player.setups, 1, 'setup wirkt nur einmal');
+  assert.match((await startLogLines())[1], /Android Auto → Wiedergabe → Oberfläche – Player eingerichtet \(Wiedergabe\)/);
+  ok('Ein Titel im Auto richtet den Player ein, mehrfacher Aufruf wirkt einmal');
+}
+
+// ── 3 Stopp im Hintergrund beendet die Sitzung, Play setzt an der Stelle fort ──
+{
+  AppState.change('active');
+  await AudioPlayerService.playItems([song('Eins')]);
+  await until('spielt', () => player.queue.some((m) => m.mediaId) && player.queue[0].url === 'https://test/Eins');
+  player.position = 42;
+  await player.remote.stop({ performDefault: () => undefined });
+  assert.equal(player.destroyed, undefined, 'App sichtbar: Sitzung bleibt');
+  AppState.change('background');
+  assert.equal(player.destroyed, 1, 'App unsichtbar und Player leer → Sitzung beendet');
+  player.seeks = [];
+  await player.remote.play({ performDefault: () => undefined });
+  await until('wieder geladen', () => player.queue[0]?.url === 'https://test/Eins');
+  assert.equal(player.setups, 2, 'neu eingerichtet');
+  assert.deepEqual(player.seeks, [42], 'an der gemerkten Stelle');
+  ok('Stopp bei unsichtbarer App beendet die Sitzung, Play setzt an derselben Stelle fort');
+}
+
+console.log(`Alle ${n} Tests für den Start bestanden.`);
+process.exit(0);

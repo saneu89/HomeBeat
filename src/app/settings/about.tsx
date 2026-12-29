@@ -9,6 +9,7 @@ import { ABOUT } from '@/config/about';
 import licenses from '@/config/licenses.json';
 import { songRecognitionAvailable, songRecognitionDiagnostics } from '@/providers/shazam';
 import { versionLines } from '@/services/DiagnosticsService';
+import { startLogLines } from '@/services/startLog';
 import { playbackErrorLines } from '@/services/errorLog';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
@@ -32,7 +33,7 @@ export default function AboutScreen() {
   const date = Updates.createdAt ? Updates.createdAt.toLocaleDateString('de-DE') : null;
   const [withReport, setWithReport] = useState(true);
 
-  const feedback = () =>
+  const feedback = async () =>
     Share.share({
       message: [
         'Feedback zu HomeBeat:',
@@ -42,7 +43,7 @@ export default function AboutScreen() {
         '—',
         `HomeBeat ${version}${date ? ` (Stand ${date})` : ''}`,
         `Gerät: ${deviceText()}`,
-        ...(withReport ? ['', ...versionLines(), '', ...playbackErrorLines(), ...songRecognitionDiagnostics()] : []),
+        ...(withReport ? ['', ...versionLines(), '', ...playbackErrorLines(), ...songRecognitionDiagnostics(), '', ...(await startLogLines())] : []),
       ].join('\n'),
     });
 

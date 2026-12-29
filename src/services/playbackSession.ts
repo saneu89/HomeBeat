@@ -2,6 +2,7 @@ import TrackPlayer from '@rntp/player';
 
 import { AudioPlayerService } from './AudioPlayerService';
 import { AutoService } from './AutoService';
+import { noteStart } from './startLog';
 
 /**
  * Wiedergabe-Sitzung von @rntp/player: läuft einmal beim Start, vor dem Router.
@@ -11,6 +12,14 @@ import { AutoService } from './AutoService';
  * Wichtig: Diese Datei und alles, was sie importiert, darf keine UI-Komponenten laden.
  */
 TrackPlayer.registerPlaybackSession(() => {
-  AudioPlayerService.setup();
+  // Nur Listener: Den Player richtet erst ein, wer ihn braucht. Sonst entstünde z. B. bei der
+  // Update-Prüfung im Hintergrund eine leere Mediensitzung („HomeBeat wird ausgeführt“, v9.3 Block 2).
+  AudioPlayerService.listen();
   AutoService.setup();
 });
+
+/** Die Oberfläche startet (aus index.ts): jetzt den Player einrichten. */
+export function startUi() {
+  void noteStart('Oberfläche');
+  AudioPlayerService.setup('Oberfläche');
+}

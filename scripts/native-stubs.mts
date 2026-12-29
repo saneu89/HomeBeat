@@ -18,7 +18,13 @@ const stubs: Record<string, string> = {
   'react-native': js(`
     export const device = { granted: false, answer: 'granted' };
     export const AppRegistry = { tasks: {}, registerHeadlessTask: (name, provider) => { AppRegistry.tasks[name] = provider(); } };
-    export const AppState = { addEventListener: (_, l) => { AppState.change = l; return { remove() {} }; } };
+    export const AppState = {
+      currentState: 'active',
+      listeners: [],
+      /** AppState.change('background') meldet allen Listenern den neuen Zustand. */
+      change: (state) => { AppState.currentState = state; AppState.listeners.forEach((l) => l(state)); },
+      addEventListener: (_, l) => { AppState.listeners.push(l); return { remove() {} }; },
+    };
     export const Platform = { OS: 'android', Version: 34 };
     export const PermissionsAndroid = {
       PERMISSIONS: { READ_MEDIA_AUDIO: 'audio', READ_EXTERNAL_STORAGE: 'storage' },
@@ -95,7 +101,9 @@ const stubs: Record<string, string> = {
       addEventListener: (event, l) => { (player.on[event] ??= []).push(l); },
       getActiveMediaItem: () => player.queue[player.active],
       isPlaying: () => player.playing,
-      setupPlayer: (config) => { player.config = config; },
+      setupPlayer: (config) => { player.config = config; player.setups = (player.setups ?? 0) + 1; },
+      destroy: () => { player.destroyed = (player.destroyed ?? 0) + 1; player.queue = []; player.playing = false; },
+      registerPlaybackSession: (session) => session(),
       registerRemoteHandlers: (h) => { player.remote = h; },
       setBrowseTree: (menu) => { player.menu = menu; },
       updateMetadata: (i, m) => Object.assign(player.queue[i], m),

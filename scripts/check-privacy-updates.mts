@@ -87,3 +87,4 @@ assert.equal(await history(), 0);
 ok(3, 'Private Sitzung speichert keinen Verlauf; „Verlauf löschen“');
 
 console.log('Alle 3 Tests für Paket A bestanden.');
+process.exit(0);

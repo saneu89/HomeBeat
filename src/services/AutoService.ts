@@ -24,6 +24,7 @@ import { allowedItems, playbackSettings } from './playbackSettings';
 import { DEFAULT_FILTER } from './radioView';
 import { recognizedItem } from './recognition';
 import { RecommendationService } from './RecommendationService';
+import { noteStart } from './startLog';
 
 /**
  * Android Auto (Abschnitt „Android Auto“ im Master-Prompt): Menü für @rntp/player (`setBrowseTree`).
@@ -306,7 +307,11 @@ export const AutoService = {
       if (e.item?.mediaId?.startsWith(CAR_PREFIX)) void keepAwake(select(e.item.mediaId));
     });
     // Das Auto öffnet HomeBeat: Menü auf den neuesten Stand bringen. Das Versprechen hält die App so lange wach.
-    TrackPlayer.addEventListener(Event.BrowseRefreshRequested, () => publish().catch(() => undefined));
+    // Das Menü braucht keinen eingerichteten Player (setBrowseTree geht an den Dienst); erst ein angetippter Eintrag richtet ihn ein.
+    TrackPlayer.addEventListener(Event.BrowseRefreshRequested, () => {
+      void noteStart('Android Auto');
+      return publish().catch(() => undefined);
+    });
     // Sonst genügt es, wenn die App verlassen wird: Vorher schaut niemand ins Auto-Menü.
     AppState.addEventListener('change', (state) => {
       if (state === 'background') keepAwake(publish()).catch(() => undefined);

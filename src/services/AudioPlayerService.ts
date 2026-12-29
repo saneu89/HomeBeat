@@ -7,7 +7,7 @@ import TrackPlayer, {
 } from '@rntp/player';
 
 import { getNetworkStateAsync } from 'expo-network';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { getCachedPlay, listCachedPlays } from '@/database/playCacheRepo';
 import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
@@ -20,7 +20,7 @@ import { formatDuration } from '@/utils/format';
 import { shuffled } from '@/utils/shuffle';
 
 import { keepAwake } from './background';
-import { castStore } from './castStore';
+import { castStore, isCasting } from './castStore';
 import { DlnaService } from './dlna/DlnaService';
 import { dlnaStore, isDlna } from './dlna/store';
 import { applyEqualizer } from './equalizer';
@@ -36,6 +36,7 @@ import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
 import { privateSession } from './privacy';
 import { similarSongs } from './similarSongs';
+import { notePlayerSetup, type StartReason } from './startLog';
 import { toast } from './toastStore';
 
 /**
@@ -97,6 +98,8 @@ let loadToken = 0;
 /** Zählt jede neu gestartete Liste; wer im Hintergrund nachlädt, erkennt so, dass er überholt ist. */
 let session = 0;
 let setupDone = false;
+let listening = false;
+let subscribed = false;
 /** Player geleert, damit die Benachrichtigung verschwindet; „Play“ lädt den Song an dieser Stelle neu. */
 let closed: { uid: string; position: number } | undefined;
 /** Der Sleep-Timer des Players misst gerade die Pause (er zählt auch, wenn Android die Timer der App anhält). */
@@ -302,6 +305,7 @@ async function load(options: LoadOptions): Promise<void> {
   const s = playerStore.get();
   const entry = currentEntry(s);
   if (!entry) return;
+  AudioPlayerService.setup('Wiedergabe'); // nach releaseWhenHidden oder beim ersten Abspielen
   playerStore.set({ loading: true, error: null, errorDetails: [] });
   closed = undefined;
   stall = undefined;
@@ -472,6 +476,18 @@ function close(position: number) {
   DownloadService.setPlaying(false);
   TrackPlayer.pause();
   TrackPlayer.clear();
+  releaseWhenHidden();
+}
+
+/**
+ * Leerer Player bei unsichtbarer App: Sitzung ganz beenden. Sonst bleibt bei Samsung eine leere Player-Kachel
+ * („HomeBeat wird ausgeführt“) in den Schnelleinstellungen. Das nächste Abspielen richtet den Player neu ein,
+ * `closed` merkt sich Song und Stelle.
+ */
+function releaseWhenHidden() {
+  if (!setupDone || !closed || AppState.currentState === 'active' || isDlna() || isCasting()) return;
+  TrackPlayer.destroy();
+  setupDone = false;
 }
 
 /** Warteschlange zu Ende und nichts Ähnliches mehr gefunden. */
@@ -667,14 +683,76 @@ const streamingKey = () => {
 // ─── Öffentliche API ─────────────────────────────────
 
 export const AudioPlayerService = {
-  /** Einmalig beim App-Start (im Vordergrund) aus der Wiedergabe-Sitzung aufrufen. */
-  setup() {
+  /**
+   * Sofort in der Wiedergabe-Sitzung: nur die Listener (verlangt @rntp/player, damit Ereignisse im Hintergrund ankommen).
+   * Den Player selbst richtet erst `setup` ein. Ereignisse vorher stammen aus einer laufenden Sitzung ohne uns
+   * (Android Auto spielt etwas) – ein neuer Titel richtet den Player dann ein, alles andere wird übergangen.
+   */
+  listen() {
+    if (listening) return;
+    listening = true;
+    const ready =
+      <T,>(handle: (e: T) => unknown) =>
+      (e: T) =>
+        setupDone ? handle(e) : undefined;
+    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => {
+      if (!setupDone && e.item?.mediaId) AudioPlayerService.setup('Wiedergabe');
+      if (setupDone) onTransition(e.item?.mediaId, e.reason === 'auto');
+    });
+    if (IOS) TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, ready(onProgressTick));
+    TrackPlayer.addEventListener(Event.PlaybackError, ready((e) => keepAwake(onPlaybackError(e.code, e.message))));
+    TrackPlayer.addEventListener(
+      Event.PlaybackStateChanged,
+      ready((e) => {
+        noteBuffering(e.state);
+        if (e.state === PlaybackState.Ended) onEnded();
+        if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
+      }),
+    );
+    TrackPlayer.addEventListener(
+      Event.IsPlayingChanged,
+      ready(() => {
+        rememberPosition();
+        // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
+        if (TrackPlayer.isPlaying()) {
+          stopPauseTimer();
+          noteStart();
+          DlnaService.setPlaying(true);
+          DownloadService.setPlaying(true);
+          void applyEqualizer();
+        } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) {
+          DlnaService.setPlaying(false);
+          DownloadService.setPlaying(false);
+          startPauseTimer();
+        }
+      }),
+    );
+    TrackPlayer.addEventListener(
+      Event.SleepTimerTriggered,
+      ready(() => {
+        if (pauseTimer) {
+          pauseTimer = false;
+          close(TrackPlayer.getProgress().position);
+          return;
+        }
+        playerStore.set({ sleepTimer: 'off' });
+        startPauseTimer();
+      }),
+    );
+  },
+
+  /**
+   * Richtet den Player ein (nur einmal wirksam; nach `releaseWhenHidden` wieder). Aufgerufen beim Start der Oberfläche,
+   * vor jedem Laden eines Songs und wenn Android Auto etwas abspielt – nie von der Update-Prüfung im Hintergrund.
+   */
+  setup(reason: StartReason = 'Wiedergabe') {
+    AudioPlayerService.listen();
     if (setupDone) return;
     setupDone = true;
+    notePlayerSetup(reason);
     // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
     // Ohne das Modul fehlt die Anruf-Erkennung und auch der Schalter (iOS, Einstellung aus einer Android-Sicherung).
     const mixWithOthers = !!LocalMusic && playbackSettings.get().mixWithOthers;
-    if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     TrackPlayer.setupPlayer({
       contentType: 'music',
       handleAudioBecomingNoisy: true,
@@ -716,29 +794,9 @@ export const AudioPlayerService = {
       stop: () => close(TrackPlayer.getProgress().position),
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
-    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
-    if (IOS) TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, onProgressTick);
-    TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
-    TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
-      noteBuffering(e.state);
-      if (e.state === PlaybackState.Ended) onEnded();
-      if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
-    });
-    TrackPlayer.addEventListener(Event.IsPlayingChanged, () => {
-      rememberPosition();
-      // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
-      if (TrackPlayer.isPlaying()) {
-        stopPauseTimer();
-        noteStart();
-        DlnaService.setPlaying(true);
-        DownloadService.setPlaying(true);
-        void applyEqualizer();
-      } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) {
-        DlnaService.setPlaying(false);
-        DownloadService.setPlaying(false);
-        startPauseTimer();
-      }
-    });
+    if (subscribed) return;
+    subscribed = true;
+    if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     castStore.subscribe(onCastChange);
     dlnaStore.subscribe(onDlnaChange);
     Devices?.addListener('onBluetoothConnected', () => {
@@ -762,14 +820,8 @@ export const AudioPlayerService = {
       const s = playerStore.get();
       if (currentEntry(s) && !s.loading && !s.error) void prepareNext(++loadToken);
     });
-    TrackPlayer.addEventListener(Event.SleepTimerTriggered, () => {
-      if (pauseTimer) {
-        pauseTimer = false;
-        close(TrackPlayer.getProgress().position);
-        return;
-      }
-      playerStore.set({ sleepTimer: 'off' });
-      startPauseTimer();
+    AppState.addEventListener('change', (state) => {
+      if (state === 'background') releaseWhenHidden();
     });
   },
 

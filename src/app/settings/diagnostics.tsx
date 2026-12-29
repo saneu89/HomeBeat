@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { Group, Row, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
 import { testSources, testYouTubeLong } from '@/services/DiagnosticsService';
 import { recentPlaybackErrors, recentStarts, type PlaybackErrorEntry } from '@/services/errorLog';
+import { startLogLines } from '@/services/startLog';
 import { toast } from '@/services/toastStore';
 
 /** Diagnose: Quellen testen, letzte Abspielfehler, Bericht teilen. */
@@ -13,6 +14,10 @@ export default function DiagnosticsScreen() {
   const settingsStyles = useSettingsStyles();
   const [report, setReport] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [starts, setStarts] = useState<string[]>([]);
+  useEffect(() => {
+    startLogLines().then(setStarts, () => undefined);
+  }, []);
 
   const run = async (test: () => Promise<string>) => {
     setTesting(true);
@@ -51,6 +56,13 @@ export default function DiagnosticsScreen() {
       </Group>
       <Entries title="Letzte Abspielfehler" entries={recentPlaybackErrors()} empty="Seit dem Start der App gab es keine Abspielfehler." />
       <Entries title="Ladezeiten" entries={recentStarts()} empty="Seit dem Start der App wurde noch nichts abgespielt." />
+      <Group title="Starts der App">
+        <Row desc="Wann und wodurch HomeBeat zuletzt gestartet wurde und ob dabei der Player eingerichtet wurde.">
+          <Text style={settingsStyles.report} selectable>
+            {starts.slice(1).join('\n')}
+          </Text>
+        </Row>
+      </Group>
     </SettingsPage>
   );
 }
