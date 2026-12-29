@@ -27,7 +27,7 @@ Eine neue Version installierst du einfach darüber. Deine Playlists und Favorite
 - **Radio:** Tab „Radio“. Mit „Filtern“ wählst du Land und Musikrichtung, mit ♡ merkst du dir einen Sender.
 - **Favorit:** ♡ neben dem Song. Du findest alle unter „Bibliothek“.
 - **Mehr zu einem Song:** Halte ihn gedrückt. So legst du ihn in eine Playlist, lädst ihn herunter oder öffnest den Künstler.
-- **Eigene Playlist:** Bibliothek → „+“ oben rechts. Dort kannst du auch Playlists importieren und deine Bibliothek sichern. Als Bild nimmt HomeBeat das Cover des ersten Songs. Stattdessen gehen ein Symbol, ein eigenes Emoji oder ein Foto vom Handy: beim Erstellen oder später auf der Playlist-Seite über „Bearbeiten“, dort auch der Name.
+- **Eigene Playlist:** Bibliothek → „+“ oben rechts. Dort kannst du auch Playlists importieren und deine Bibliothek sichern. Als Bild nimmt HomeBeat das Cover des ersten Songs. Stattdessen gehen ein Symbol, 1 bis 3 eigene Emojis (z. B. 🎉🎄 oder 👨‍👩‍👧🇩🇪) oder ein Foto vom Handy: beim Erstellen oder später auf der Playlist-Seite über „Bearbeiten“, dort auch der Name.
 
 **Musik ausmachen:** Wischst du HomeBeat aus der Liste der offenen Apps, stoppt die Musik. Das ist Absicht. Drückst du nur die Home-Taste, läuft sie weiter.
 

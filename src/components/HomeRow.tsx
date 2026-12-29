@@ -3,13 +3,14 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ReminderButton } from '@/components/ReminderButton';
 import { Artwork } from '@/components/ui/Artwork';
+import { EmojiIcon } from '@/components/ui/EmojiIcon';
 import { PillButton } from '@/components/ui/PillButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { sectionTitle } from '@/services/home';
 import type { HomeEntry, HomeSection } from '@/services/HomeService';
 import { longPressMenu } from '@/services/playlistStore';
 import { fonts, radius, spacing } from '@/theme/theme';
-import { themedStyles } from '@/theme/ThemeContext';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { TYPE_ICON } from '@/types/UnifiedItem';
 
 const PREVIEW = 10;
@@ -40,6 +41,7 @@ export function HomeRow({ section }: { section: HomeSection }) {
 
 function HomeCard({ entry: { item, sub, progress, onPress, upcoming } }: { entry: HomeEntry }) {
   const styles = useStyles();
+  const { design } = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -48,7 +50,7 @@ function HomeCard({ entry: { item, sub, progress, onPress, upcoming } }: { entry
       accessibilityLabel={[item.title, sub, progress !== undefined ? `${Math.round(progress * 100)} Prozent gehört` : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={[styles.cover, item.type === 'artist' && styles.round]}>
-        <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} recyclingKey={item.artworkUrl} fallback={<Text style={styles.emoji}>{item.icon ?? TYPE_ICON[item.type]}</Text>} />
+        <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} recyclingKey={item.artworkUrl} fallback={<EmojiIcon icon={item.icon ?? TYPE_ICON[item.type]} box={design.smallTiles ? 100 : 132} single={44} />} />
         {upcoming ? <ReminderButton release={upcoming} style={styles.bell} /> : null}
       </View>
       {progress !== undefined ? (
@@ -82,7 +84,6 @@ const useStyles = themedStyles(({ colors, corner, design }) => ({
   },
   round: { borderRadius: radius.pill },
   bell: { position: 'absolute', right: spacing.sm, bottom: spacing.sm, padding: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.card },
-  emoji: { fontSize: 44 },
   track: { height: 4, borderRadius: radius.pill, backgroundColor: colors.track, overflow: 'hidden' },
   fill: { height: 4, backgroundColor: colors.accent },
   title: { color: colors.text, fontSize: fonts.size.body, fontWeight: fonts.weight.semibold },

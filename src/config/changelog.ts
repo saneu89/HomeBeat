@@ -25,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2026-12-29-0.7.1-update1',
     date: '29.12.2026',
     title: 'Hilfe bei der Fehlersuche',
-    items: ['Neu: Auf Wunsch tägliche Wiedergabe-Zahlen an Sascha', 'Neu: Warnung an Sascha, wenn YouTube Songs ablehnt'],
+    items: ['Neu: Auf Wunsch tägliche Wiedergabe-Zahlen an Sascha', 'Neu: Warnung an Sascha, wenn YouTube Songs ablehnt', 'Neu: Bis zu drei Emojis als Playlist-Symbol'],
   },
   {
     id: '2026-12-29-0.7.1',

@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { Artwork } from '@/components/ui/Artwork';
 import { Chip } from '@/components/ui/Chip';
+import { EmojiIcon } from '@/components/ui/EmojiIcon';
 import { PillButton } from '@/components/ui/PillButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { renamePlaylist, setPlaylistCover, type PlaylistSummary } from '@/database/playlistRepo';
@@ -12,7 +13,7 @@ import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { errorText } from '@/utils/errorText';
-import { DEFAULT_ICON, isSingleEmoji, PLAYLIST_ICONS, type CoverKind, type PlaylistCover } from '@/utils/playlistCover';
+import { cleanIcon, DEFAULT_ICON, isPlaylistIcon, MAX_ICONS, PLAYLIST_ICONS, type CoverKind, type PlaylistCover } from '@/utils/playlistCover';
 
 /** Bild einer Playlist, quadratisch; ohne Bild (oder wenn es nicht lädt) das Symbol. */
 export function PlaylistArt({ art, size }: { art: PlaylistSummary['art']; size: number }) {
@@ -24,7 +25,7 @@ export function PlaylistArt({ art, size }: { art: PlaylistSummary['art']; size: 
         style={styles.artImage}
         contentFit="cover"
         recyclingKey={art.uri}
-        fallback={<Text style={[styles.artEmoji, { fontSize: Math.round(size * 0.5), lineHeight: Math.round(size * 0.7) }]}>{art.icon}</Text>}
+        fallback={<EmojiIcon icon={art.icon} box={size} single={Math.round(size * 0.5)} />}
       />
     </View>
   );
@@ -76,7 +77,7 @@ export function CoverPicker({ draft, firstCover }: { draft: ReturnType<typeof us
   const styles = useStyles();
   const { cover, setCover } = draft;
   const [custom, setCustom] = useState('');
-  const customOk = isSingleEmoji(custom);
+  const customOk = isPlaylistIcon(custom);
   const preview: PlaylistSummary['art'] =
     cover.kind === 'image' && cover.image
       ? { uri: playlistImages.uri(cover.image), icon: DEFAULT_ICON }
@@ -123,17 +124,17 @@ export function CoverPicker({ draft, firstCover }: { draft: ReturnType<typeof us
             <TextInput
               value={custom}
               onChangeText={setCustom}
-              placeholder="Eigenes Emoji"
+              placeholder={`1 bis ${MAX_ICONS} eigene Emojis`}
               placeholderTextColor={colors.textMuted}
               style={[styles.input, styles.fill]}
-              accessibilityLabel="Eigenes Emoji"
+              accessibilityLabel="Eigene Emojis"
               maxLength={32}
               returnKeyType="done"
-              onSubmitEditing={() => customOk && setCover((c) => ({ ...c, icon: custom.trim() }))}
+              onSubmitEditing={() => customOk && setCover((c) => ({ ...c, icon: cleanIcon(custom) }))}
             />
-            <PillButton label="Übernehmen" onPress={() => setCover((c) => ({ ...c, icon: custom.trim() }))} disabled={!customOk} style={styles.button} />
+            <PillButton label="Übernehmen" onPress={() => setCover((c) => ({ ...c, icon: cleanIcon(custom) }))} disabled={!customOk} style={styles.button} />
           </View>
-          {custom.trim() && !customOk ? <Text style={styles.hint}>Bitte genau ein Emoji eingeben.</Text> : null}
+          {custom.trim() && !customOk ? <Text style={styles.hint}>Bitte 1 bis {MAX_ICONS} Emojis eingeben, ohne Buchstaben oder Zahlen.</Text> : null}
         </>
       ) : null}
       {cover.kind === 'image' ? (
@@ -201,7 +202,6 @@ export function EditPlaylistSheet({ playlist, visible, onClose }: { playlist: Pl
 const useStyles = themedStyles(({ colors, corner }) => ({
   art: { borderRadius: corner(radius.md), backgroundColor: colors.iconTile, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   artImage: { width: '100%', height: '100%' },
-  artEmoji: { textAlign: 'center' },
   picker: { gap: spacing.md },
   label: { color: colors.textMuted, fontSize: fonts.size.caption, fontWeight: fonts.weight.semibold },
   hint: { color: colors.textMuted, fontSize: fonts.size.sm, lineHeight: 16 },

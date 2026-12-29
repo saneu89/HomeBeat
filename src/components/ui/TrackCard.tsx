@@ -3,9 +3,10 @@ import { Pressable, Text, View } from 'react-native';
 
 import { useDownload } from '@/services/DownloadService';
 import { fonts, radius, sizes } from '@/theme/theme';
-import { themedStyles } from '@/theme/ThemeContext';
+import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
 import { Artwork } from './Artwork';
+import { EmojiIcon } from './EmojiIcon';
 import { SourceBadge } from './SourceBadge';
 
 interface Props {
@@ -42,6 +43,7 @@ export function TrackCard({
   downloadId,
 }: Props) {
   const styles = useStyles();
+  const { design } = useTheme();
   const download = useDownload(downloadId);
   const offline = download?.status === 'done';
   const cover = (offline && download.artworkUri) || artworkUrl;
@@ -54,7 +56,7 @@ export function TrackCard({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.info}>
         <View style={[styles.icon, round && styles.round]}>
-          <Artwork uri={cover} style={styles.artwork} recyclingKey={cover} fallback={<Text style={styles.emoji}>{fallbackIcon}</Text>} />
+          <Artwork uri={cover} style={styles.artwork} recyclingKey={cover} fallback={<EmojiIcon icon={fallbackIcon} box={design.compact ? 32 : sizes.trackIcon} single={17} />} />
         </View>
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>
@@ -107,7 +109,6 @@ const useStyles = themedStyles(({ colors, corner, design }) => ({
   },
   round: { borderRadius: radius.pill },
   artwork: { width: '100%', height: '100%' },
-  emoji: { fontSize: 17 },
   texts: { flex: 1, minWidth: 0 },
   title: { color: colors.text, fontSize: fonts.size.md, fontWeight: fonts.weight.semibold },
   subRow: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },

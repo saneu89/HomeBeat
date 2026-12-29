@@ -174,4 +174,30 @@ ok('Standardname überspringt vergebene Nummern');
   ok('Playlist-Bilder: Migration, erster Song, Symbol, eigenes Bild, Sicherung');
 }
 
+// ── 1 bis 3 Emojis als Symbol (Teil 3, nach v9.3) ──
+{
+  const { splitEmojis, isPlaylistIcon, cleanIcon, iconLayout } = await import('../src/utils/playlistCover.ts');
+  assert.deepEqual(splitEmojis(' 🔥 🚗 '), ['🔥', '🚗'], 'Leerzeichen fallen weg');
+  assert.deepEqual(splitEmojis('👨‍👩‍👧🇩🇪👍🏽'), ['👨‍👩‍👧', '🇩🇪', '👍🏽'], 'Familie, Flagge, Hautton zählen je als eins');
+  assert.deepEqual(splitEmojis('❤️'), ['❤️']);
+  assert.equal(splitEmojis('🔥🔥🔥🔥'), null, 'höchstens drei');
+  for (const bad of ['', '  ', 'a', '🔥a', '12', '🔥 1']) assert.equal(isPlaylistIcon(bad), false, bad);
+  assert.equal(cleanIcon(' 🎉 🎄 '), '🎉🎄');
+  // Passt in jedes Playlist-Bild: kleinste Liste (32), Liste (38), Auswahl (56), Startseite (100, 132).
+  for (const [box, single] of [[32, 17], [38, 17], [56, 28], [100, 44], [132, 44]]) {
+    for (const icon of ['🔥', '🔥🚗', '👨‍👩‍👧🇩🇪👍🏽']) {
+      const { parts, perRow, fontSize } = iconLayout(icon, box, single);
+      const rows = Math.ceil(parts.length / perRow);
+      assert.ok(Math.min(parts.length, perRow) * fontSize * 1.3 <= box && rows * fontSize * 1.3 <= box, `${icon} in ${box}`);
+      assert.ok(fontSize >= 9, `${icon} in ${box} noch erkennbar (${fontSize})`);
+    }
+  }
+  // Speichern, Liste, Sicherung und Android Auto nehmen das Symbol als Text unverändert.
+  const p = await repo.createPlaylist('Drei', '🎉🎄🔥');
+  assert.deepEqual([p.coverKind, p.art.icon], ['icon', '🎉🎄🔥']);
+  const backup = await exportLibrary();
+  assert.equal(backup.playlists.find((x) => x.name === 'Drei')!.icon, '🎉🎄🔥');
+  ok('Symbol aus 1–3 Emojis: zusammengesetzte zählen als eins, passt in alle Bilder, übersteht die Sicherung');
+}
+
 console.log(`Alle ${n} Playlist-Tests bestanden.`);
