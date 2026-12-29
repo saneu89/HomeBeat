@@ -2,6 +2,7 @@ import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
+import { listPlaylists } from './playlistRepo';
 
 /**
  * Woraus gespielt wurde (Album, Playlist, Künstler, Hörbuch, Podcast) und wie weit: `play_contexts` und
@@ -34,14 +35,16 @@ export async function getRecentItems(limit = 50): Promise<UnifiedItem[]> {
     limit,
   );
   const contexts = await db.getAllAsync<{ item: string; played_at: number }>('SELECT item, played_at FROM play_contexts ORDER BY played_at DESC LIMIT ?', limit);
-  const playlists = new Map((await db.getAllAsync<{ id: number; name: string }>('SELECT id, name FROM playlists')).map((p) => [p.id, p.name]));
+  const playlists = new Map((await listPlaylists()).map((p) => [p.id, p]));
   return [
     ...songs.map((r) => ({ item: rowToItem(r), at: r.last_played_at })),
     ...contexts.flatMap((c) => {
       const item = JSON.parse(c.item) as UnifiedItem;
       const own = ownPlaylistId(item);
-      const name = own ? playlists.get(own) : item.title;
-      return name ? [{ item: { ...item, title: name }, at: c.played_at }] : []; // gelöschte Playlist
+      if (!own) return [{ item, at: c.played_at }];
+      const p = playlists.get(own);
+      // Name und Bild immer frisch aus der Playlist; gelöschte fallen weg.
+      return p ? [{ item: { ...item, title: p.name, artworkUrl: p.art.uri, icon: p.art.icon }, at: c.played_at }] : [];
     }),
   ]
     .sort((a, b) => b.at - a.at)

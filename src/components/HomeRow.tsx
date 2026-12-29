@@ -48,7 +48,7 @@ function HomeCard({ entry: { item, sub, progress, onPress, upcoming } }: { entry
       accessibilityLabel={[item.title, sub, progress !== undefined ? `${Math.round(progress * 100)} Prozent gehört` : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={[styles.cover, item.type === 'artist' && styles.round]}>
-        <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} recyclingKey={item.artworkUrl} fallback={<Text style={styles.emoji}>{TYPE_ICON[item.type]}</Text>} />
+        <Artwork uri={item.artworkUrl} style={StyleSheet.absoluteFill} recyclingKey={item.artworkUrl} fallback={<Text style={styles.emoji}>{item.icon ?? TYPE_ICON[item.type]}</Text>} />
         {upcoming ? <ReminderButton release={upcoming} style={styles.bell} /> : null}
       </View>
       {progress !== undefined ? (

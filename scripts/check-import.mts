@@ -209,7 +209,7 @@ const odd = parseBackup(JSON.stringify({
   playlists: [{ songs: ['yt:1', 'yt:2', 3] }, 'x'], favorites: [{ id: 'fehlt' }, { id: 'yt:2' }], stations: 'x',
 }));
 assert.deepEqual([odd.items.map((i) => [i.id, i.artworkUrl]), odd.playlists, odd.favorites.length, odd.stations, odd.settings], [
-  [['yt:2', undefined]], [{ name: 'Playlist ohne Namen', icon: '🎶', createdAt: 0, songs: ['yt:2'] }], 1, [], {},
+  [['yt:2', undefined]], [{ name: 'Playlist ohne Namen', icon: '🎶', coverKind: undefined, image: undefined, createdAt: 0, songs: ['yt:2'] }], 1, [], {},
 ]);
 ok('Sicherung prüfen: fremde, neuere und beschädigte Dateien');
 
@@ -222,6 +222,14 @@ await assert.rejects(transaction(async () => {
 assert.equal((await listPlaylists()).length, count);
 await createPlaylist('danach', '🎶', [catalog[0]]);
 ok('Transaktion: Fehler macht alles rückgängig');
+
+{
+  const wrap = (image: unknown) => parseBackup(JSON.stringify({ app: 'HomeBeat', backupVersion: 1, items: [], playlists: [{ name: 'P', icon: '🎶', coverKind: 'image', image }] })).playlists[0].image;
+  assert.deepEqual(wrap({ file: 'bild-5.png', data: 'AA==' }), { file: 'bild-5.png', data: 'AA==' });
+  for (const file of ['../bild-5.png', 'bild-5.png/../x', '/sdcard/x.jpg', 'bild-5.exe']) assert.equal(wrap({ file, data: 'AA==' }), undefined, file);
+  assert.equal(parseBackup(JSON.stringify({ app: 'HomeBeat', items: [], playlists: [{ name: 'P', coverKind: 'kaputt' }] })).playlists[0].coverKind, undefined);
+  ok('Sicherung: Playlist-Bild nur mit schlichtem Dateinamen');
+}
 
 console.log(`Alle ${n} Import-Tests bestanden.`);
 process.exit(0);

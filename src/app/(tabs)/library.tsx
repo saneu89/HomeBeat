@@ -132,7 +132,8 @@ export default function LibraryScreen() {
             {playlists.map((p) => (
               <TrackCard
                 key={p.id}
-                fallbackIcon={p.icon}
+                fallbackIcon={p.art.icon}
+                artworkUrl={p.art.uri}
                 title={p.name}
                 subtitleIcon={<OfflineIcon total={p.downloadable} done={p.offline} saving={p.saving} />}
                 subtitle={[pluralize(p.songCount, 'Song', 'Songs'), offlineText({ total: p.downloadable, done: p.offline, saving: p.saving })].filter(Boolean).join(' • ')}

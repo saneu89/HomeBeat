@@ -184,6 +184,13 @@ export const MIGRATIONS: readonly string[] = [
     recognized_at INTEGER NOT NULL
   );
   `,
+  // 12 – Playlist-Bilder (v9.3, Block 5): Bild des ersten Songs (Standard), Symbol (Emoji in `icon`) oder eigenes Bild.
+  //      Bisher hatte jede Playlist ein Symbol; 🎶 war die Vorgabe und wird zum Bild des ersten Songs.
+  `
+  ALTER TABLE playlists ADD COLUMN cover_kind TEXT NOT NULL DEFAULT 'first';
+  ALTER TABLE playlists ADD COLUMN cover_image TEXT;
+  UPDATE playlists SET cover_kind = 'icon' WHERE icon <> '🎶';
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

@@ -3,6 +3,7 @@ import { exportLibrary, importLibrary, type LibraryData, type RestoreCounts } fr
 import { SOURCE_BADGE, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 
 import { parseDesign, type Design } from '@/theme/design';
+import { isCoverKind } from '@/utils/playlistCover';
 
 import { readDesignImage, restoreDesignImage } from './designImage';
 import { DownloadService } from './DownloadService';
@@ -42,6 +43,12 @@ const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null 
 const objects = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+/** Eigenes Playlist-Bild: nur ein schlichter Dateiname (kein Pfad), wie ihn `imageStore` vergibt. */
+const coverImage = (v: unknown) => {
+  if (!isObject(v)) return undefined;
+  const [file, data] = [text(v.file), text(v.data)];
+  return file && data && /^bild-\d+\.(?:jpg|png|webp|gif|heic)$/.test(file) ? { file, data } : undefined;
+};
 /** Nur Adressen aus dem Netz – eine veränderte Datei soll nichts auf dem Handy öffnen können. */
 const webUrl = (v: unknown) => (/^https?:\/\//i.test(text(v) ?? '') ? text(v) : undefined);
 
@@ -90,6 +97,8 @@ export function parseBackup(content: string): Backup {
     playlists: objects(data.playlists).map((p) => ({
       name: text(p.name) ?? 'Playlist ohne Namen',
       icon: text(p.icon) ?? '🎶',
+      coverKind: isCoverKind(p.coverKind) ? p.coverKind : undefined,
+      image: coverImage(p.image),
       createdAt: num(p.createdAt) ?? 0,
       songs: Array.isArray(p.songs) ? p.songs.filter((id): id is string => typeof id === 'string' && known.has(id)) : [],
     })),

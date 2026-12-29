@@ -45,6 +45,8 @@ export interface UnifiedItem {
   durationSec?: number;
   /** Höchste verfügbare Auflösung. */
   artworkUrl?: string;
+  /** Emoji statt Cover (eigene Playlists in „Kürzlich gehört“). */
+  icon?: string;
   source: SourceId;
   isLive: boolean;
   isExplicit: boolean;

@@ -1,4 +1,6 @@
+import { playlistImages } from '@/services/designImage';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import { DEFAULT_ICON, type CoverKind, type PlaylistCover } from '@/utils/playlistCover';
 
 import { getDb, transaction } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
@@ -8,7 +10,15 @@ import { upsertTrack } from './trackRepo';
 export interface PlaylistSummary {
   id: number;
   name: string;
+  /** Gewähltes Symbol; gezeigt nur bei `coverKind` 'icon'. */
   icon: string;
+  coverKind: CoverKind;
+  /** Dateiname des eigenen Bilds (`playlistImages`). */
+  coverImage: string | null;
+  /** Was überall gezeigt wird: Bild (fehlt es oder lädt nicht, das Symbol). */
+  art: { uri?: string; icon: string };
+  /** Cover des ersten Songs mit Bild (Vorschau in „Bearbeiten“). */
+  firstCover?: string;
   songCount: number;
   /** Herunterladbare Songs (wie `canDownload`: keine eigenen Dateien, nichts Live, mit Quelle). */
   downloadable: number;
@@ -23,11 +33,14 @@ export interface PlaylistEntry {
   item: UnifiedItem;
 }
 
-export const PLAYLIST_ICONS = ['🎶', '🚗', '🔥', '🏡', '🎉'] as const;
-
 /** Eine Abfrage für alle Playlists, auch für die Offline-Zahlen (v9.3, Block 4). */
 const DOWNLOADABLE = `(t.source <> 'local' AND t.is_live = 0 AND t.type IN ('track', 'mix', 'podcast_episode') AND COALESCE(t.unresolved, 0) = 0)`;
-const summarySql = (where = '') => `SELECT p.id, p.name, p.icon, COUNT(i.id) AS songCount,
+// Bild des ersten Songs in eigener Reihenfolge, der eins hat; bei Downloads das gespeicherte (geht auch offline).
+const FIRST_COVER = `(SELECT COALESCE(fd.artwork_uri, ft.artwork_url) FROM playlist_items fi
+    JOIN tracks ft ON ft.id = fi.track_id LEFT JOIN downloads fd ON fd.track_id = fi.track_id AND fd.status = 'done'
+    WHERE fi.playlist_id = p.id AND COALESCE(fd.artwork_uri, ft.artwork_url) IS NOT NULL ORDER BY fi.position, fi.id LIMIT 1)`;
+const summarySql = (where = '') => `SELECT p.id, p.name, p.icon, p.cover_kind AS coverKind, p.cover_image AS coverImage,
+    ${FIRST_COVER} AS firstCover, COUNT(i.id) AS songCount,
     COALESCE(SUM(${DOWNLOADABLE}), 0) AS downloadable,
     COALESCE(SUM(${DOWNLOADABLE} AND d.status = 'done'), 0) AS offline,
     COALESCE(SUM(${DOWNLOADABLE} AND d.status IN ('queued', 'downloading', 'paused')), 0) AS saving
@@ -40,12 +53,29 @@ const summarySql = (where = '') => `SELECT p.id, p.name, p.icon, COUNT(i.id) AS 
 /** Neueste zuerst – eine neue Playlist steht sofort oben. */
 export async function listPlaylists(): Promise<PlaylistSummary[]> {
   const db = await getDb();
-  return db.getAllAsync<PlaylistSummary>(`${summarySql()} ORDER BY p.created_at DESC, p.id DESC`);
+  return (await db.getAllAsync<SummaryRow>(`${summarySql()} ORDER BY p.created_at DESC, p.id DESC`)).map(toSummary);
 }
 
 export async function getPlaylist(id: number): Promise<PlaylistSummary | null> {
   const db = await getDb();
-  return db.getFirstAsync<PlaylistSummary>(summarySql('WHERE p.id = ?'), id);
+  const row = await db.getFirstAsync<SummaryRow>(summarySql('WHERE p.id = ?'), id);
+  return row ? toSummary(row) : null;
+}
+
+type SummaryRow = Omit<PlaylistSummary, 'art' | 'firstCover'> & { firstCover: string | null };
+function toSummary(row: SummaryRow): PlaylistSummary {
+  const firstCover = row.firstCover ?? undefined;
+  const uri = row.coverKind === 'image' && row.coverImage ? playlistImages.uri(row.coverImage) : row.coverKind === 'first' ? firstCover : undefined;
+  return { ...row, firstCover, art: { uri, icon: row.coverKind === 'icon' ? row.icon : DEFAULT_ICON } };
+}
+
+/** Bild der Playlist ändern; ein nicht mehr genutztes eigenes Bild wird gelöscht. */
+export async function setPlaylistCover(id: number, cover: PlaylistCover): Promise<void> {
+  const db = await getDb();
+  const old = await db.getFirstAsync<{ cover_image: string | null }>('SELECT cover_image FROM playlists WHERE id = ?', id);
+  const image = cover.kind === 'image' ? cover.image : null;
+  await db.runAsync('UPDATE playlists SET cover_kind = ?, icon = ?, cover_image = ?, updated_at = ? WHERE id = ?', cover.kind, cover.icon, image, Date.now(), id);
+  if (old?.cover_image && old.cover_image !== image) playlistImages.delete(old.cover_image);
 }
 
 export async function getPlaylistEntries(id: number): Promise<PlaylistEntry[]> {
@@ -67,15 +97,19 @@ export async function defaultPlaylistName(): Promise<string> {
   return `Meine Playlist #${n}`;
 }
 
-/** Legt eine Playlist an; leerer Name → „Meine Playlist #<n>“. */
-export async function createPlaylist(name: string, icon: string, items: UnifiedItem[] = []): Promise<PlaylistSummary> {
+/**
+ * Legt eine Playlist an; leerer Name → „Meine Playlist #<n>“. Ohne `cover`: 🎶 = Bild des ersten Songs, sonst das Symbol.
+ */
+export async function createPlaylist(name: string, icon: string, items: UnifiedItem[] = [], cover?: PlaylistCover): Promise<PlaylistSummary> {
   const db = await getDb();
   const finalName = name.trim() || (await defaultPlaylistName());
   const now = Date.now();
   const res = await db.runAsync(
-    'INSERT INTO playlists (name, icon, created_at, updated_at) VALUES (?, ?, ?, ?)',
+    'INSERT INTO playlists (name, icon, cover_kind, cover_image, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     finalName,
-    icon,
+    cover?.icon ?? icon,
+    cover?.kind ?? (icon === DEFAULT_ICON ? 'first' : 'icon'),
+    cover?.kind === 'image' ? cover.image : null,
     now,
     now,
   );
@@ -134,5 +168,7 @@ export async function renamePlaylist(id: number, name: string): Promise<void> {
 /** Löscht die Playlist samt Einträgen (ON DELETE CASCADE); die Songs selbst bleiben in Favoriten/Verlauf. */
 export async function deletePlaylist(id: number): Promise<void> {
   const db = await getDb();
+  const row = await db.getFirstAsync<{ cover_image: string | null }>('SELECT cover_image FROM playlists WHERE id = ?', id);
   await db.runAsync('DELETE FROM playlists WHERE id = ?', id);
+  if (row?.cover_image) playlistImages.delete(row.cover_image);
 }

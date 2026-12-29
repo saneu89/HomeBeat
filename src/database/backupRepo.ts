@@ -1,4 +1,6 @@
+import { playlistImages } from '@/services/designImage';
 import type { UnifiedItem } from '@/types/UnifiedItem';
+import type { CoverKind } from '@/utils/playlistCover';
 
 import { addFollowedArtist, artistItem, listFollowedArtists } from './artistRepo';
 import { getDb } from './db';
@@ -11,7 +13,8 @@ import { upsertTrack } from './trackRepo';
 /** Inhalt einer Sicherung; `items` enthält jeden Eintrag einmal, die Listen verweisen über die ID darauf. */
 export interface LibraryData {
   items: UnifiedItem[];
-  playlists: { name: string; icon: string; createdAt: number; songs: string[] }[];
+  /** `coverKind`/`image` fehlen in Sicherungen vor v9.3 (dann wie bisher: 🎶 = erster Song, sonst Symbol). */
+  playlists: { name: string; icon: string; coverKind?: CoverKind; image?: { file: string; data: string }; createdAt: number; songs: string[] }[];
   favorites: { id: string; addedAt: number }[];
   stations: { id: string; addedAt: number; streamUrl?: string }[];
   /** Lieblingskünstler; fehlt in Sicherungen vor Paket B. */
@@ -39,7 +42,15 @@ export async function exportLibrary(): Promise<LibraryData> {
     `SELECT * FROM tracks WHERE id IN
       (SELECT track_id FROM playlist_items UNION SELECT track_id FROM favorites UNION SELECT track_id FROM favorite_stations)`,
   );
-  const playlists = await db.getAllAsync<{ id: number; name: string; icon: string; created_at: number }>('SELECT * FROM playlists ORDER BY created_at, id');
+  const playlists = await db.getAllAsync<{ id: number; name: string; icon: string; cover_kind: CoverKind; cover_image: string | null; created_at: number }>(
+    'SELECT * FROM playlists ORDER BY created_at, id',
+  );
+  // Eigene Bilder bis 3 MB, wie das Hintergrundbild; größere fehlen, die Playlist zeigt dann den ersten Song.
+  const images = new Map<number, { file: string; data: string }>();
+  for (const p of playlists) {
+    const data = p.cover_kind === 'image' && p.cover_image ? await playlistImages.read(p.cover_image).catch(() => null) : null;
+    if (data) images.set(p.id, { file: p.cover_image!, data });
+  }
   const entries = await db.getAllAsync<{ playlist_id: number; track_id: string }>('SELECT playlist_id, track_id FROM playlist_items ORDER BY position, id');
   const favorites = await db.getAllAsync<{ id: string; addedAt: number }>('SELECT track_id AS id, added_at AS addedAt FROM favorites ORDER BY added_at DESC');
   const stations = await db.getAllAsync<{ id: string; addedAt: number; streamUrl: string | null }>(
@@ -55,6 +66,8 @@ export async function exportLibrary(): Promise<LibraryData> {
     playlists: playlists.map((p) => ({
       name: p.name,
       icon: p.icon,
+      coverKind: p.cover_kind === 'image' && !images.has(p.id) ? 'first' : p.cover_kind,
+      image: images.get(p.id),
       createdAt: p.created_at,
       songs: entries.filter((e) => e.playlist_id === p.id).map((e) => e.track_id),
     })),
@@ -79,7 +92,19 @@ export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
     const same = await db.getFirstAsync<{ id: number }>('SELECT id FROM playlists WHERE name = ? AND created_at = ?', p.name, p.createdAt);
     let id = same?.id;
     if (id === undefined) {
-      id = (await db.runAsync('INSERT INTO playlists (name, icon, created_at, updated_at) VALUES (?, ?, ?, ?)', p.name, p.icon, p.createdAt, Date.now())).lastInsertRowId;
+      const image = p.coverKind === 'image' && p.image && (await playlistImages.restore(p.image.file, p.image.data).then(() => p.image!.file, () => null));
+      const kind: CoverKind = p.coverKind === 'image' ? (image ? 'image' : 'first') : (p.coverKind ?? (p.icon === '🎶' ? 'first' : 'icon'));
+      id = (
+        await db.runAsync(
+          'INSERT INTO playlists (name, icon, cover_kind, cover_image, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+          p.name,
+          p.icon,
+          kind,
+          image || null,
+          p.createdAt,
+          Date.now(),
+        )
+      ).lastInsertRowId;
       counts.playlists++;
     }
     counts.songs += await appendToPlaylist(id, p.songs.flatMap((s) => items.get(s) ?? []));

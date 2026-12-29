@@ -12,9 +12,10 @@ import {
   createPlaylist,
   defaultPlaylistName,
   listPlaylists,
-  PLAYLIST_ICONS,
   type PlaylistSummary,
 } from '@/database/playlistRepo';
+import { CoverPicker, PlaylistArt, useCoverDraft } from '@/components/PlaylistCover';
+import { DEFAULT_ICON } from '@/utils/playlistCover';
 import { DownloadService, useDownload } from '@/services/DownloadService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { toggleFollow, useIsFollowed } from '@/services/followStore';
@@ -184,7 +185,7 @@ function AddToPlaylistSheet({ item }: { item: UnifiedItem | null }) {
           <ActivityIndicator color={colors.accent} />
         ) : (
           playlists.map((p) => (
-            <Row key={p.id} icon={p.icon} label={p.name} sub={pluralize(p.songCount, 'Song', 'Songs')} onPress={() => add(p)} />
+            <Row key={p.id} icon={p.art} label={p.name} sub={pluralize(p.songCount, 'Song', 'Songs')} onPress={() => add(p)} />
           ))
         )}
       </View>
@@ -192,7 +193,19 @@ function AddToPlaylistSheet({ item }: { item: UnifiedItem | null }) {
   );
 }
 
-function Row({ icon, label, sub, onPress, accent }: { icon: string; label: string; sub?: string; onPress: () => void; accent?: boolean }) {
+function Row({
+  icon,
+  label,
+  sub,
+  onPress,
+  accent,
+}: {
+  icon: string | PlaylistSummary['art'];
+  label: string;
+  sub?: string;
+  onPress: () => void;
+  accent?: boolean;
+}) {
   const styles = useStyles();
   return (
     <Pressable
@@ -200,7 +213,7 @@ function Row({ icon, label, sub, onPress, accent }: { icon: string; label: strin
       accessibilityRole="button"
       accessibilityLabel={[label, sub].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}>
-      <Text style={styles.rowIcon}>{icon}</Text>
+      {typeof icon === 'string' ? <Text style={styles.rowIcon}>{icon}</Text> : <PlaylistArt art={icon} size={28} />}
       <Text style={[styles.itemText, accent && styles.accentText]} numberOfLines={1}>
         {label}
       </Text>
@@ -214,7 +227,7 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
   const styles = useStyles();
   const [name, setName] = useState('');
   const [placeholderName, setPlaceholderName] = useState('');
-  const [icon, setIcon] = useState<string>(PLAYLIST_ICONS[0]);
+  const draft = useCoverDraft();
   const [songs, setSongs] = useState<UnifiedItem[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -222,7 +235,7 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
   useEffect(() => {
     if (!visible) return;
     setName('');
-    setIcon(PLAYLIST_ICONS[0]);
+    draft.reset({ kind: 'first', icon: DEFAULT_ICON, image: null });
     setSongs(null);
     setChecked(new Set(preselect ? [preselect.id] : []));
     defaultPlaylistName().then(setPlaceholderName, () => setPlaceholderName(''));
@@ -246,7 +259,9 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
   const save = async () => {
     setSaving(true);
     try {
-      const created = await createPlaylist(name, icon, (songs ?? []).filter((s) => checked.has(s.id)));
+      const cover = draft.cover.kind === 'image' && !draft.cover.image ? { ...draft.cover, kind: 'first' as const } : draft.cover;
+      const created = await createPlaylist(name, cover.icon, (songs ?? []).filter((s) => checked.has(s.id)), cover);
+      draft.finish(cover.kind === 'image' ? cover.image : null);
       playlistSheets.close();
       playlistSheets.changed();
       toast.show(`✅ Playlist „${created.name}“ erstellt`);
@@ -258,7 +273,13 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
   };
 
   return (
-    <Sheet visible={visible} title="Neue Playlist erstellen" onClose={playlistSheets.close}>
+    <Sheet
+      visible={visible}
+      title="Neue Playlist erstellen"
+      onClose={() => {
+        draft.finish(null);
+        playlistSheets.close();
+      }}>
       <View>
         <Text style={styles.label}>Playlist-Name</Text>
         <TextInput
@@ -273,23 +294,7 @@ function CreatePlaylistSheet({ visible, preselect }: { visible: boolean; presele
           maxLength={80}
         />
       </View>
-      <View>
-        <Text style={styles.label}>Symbol</Text>
-        <View style={styles.emojiRow}>
-          {PLAYLIST_ICONS.map((e) => (
-            <Pressable
-              key={e}
-              onPress={() => setIcon(e)}
-              accessibilityRole="button"
-              accessibilityLabel={`Symbol ${e}`}
-              accessibilityState={{ selected: icon === e }}
-              hitSlop={3}
-              style={[styles.emojiOpt, icon === e && styles.emojiOptOn]}>
-              <Text style={styles.emoji}>{e}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <CoverPicker draft={draft} firstCover={songs?.find((x) => checked.has(x.id) && x.artworkUrl)?.artworkUrl} />
       <View>
         <Text style={styles.label}>Songs direkt hinzufügen</Text>
         {!songs ? (
@@ -343,19 +348,6 @@ const useStyles = themedStyles(({ colors }) => ({
     fontSize: fonts.size.md,
     minHeight: 44,
   },
-  emojiRow: { flexDirection: 'row', gap: spacing.sm + 2 },
-  emojiOpt: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.md + 1,
-    backgroundColor: colors.field,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emojiOptOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-  emoji: { fontSize: 18 },
   list: { gap: 7 },
   item: {
     flexDirection: 'row',

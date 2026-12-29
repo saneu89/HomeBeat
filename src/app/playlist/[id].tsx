@@ -1,16 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { DetailScreen } from '@/components/DetailScreen';
 import { DragList } from '@/components/ui/DragList';
 import { PillButton } from '@/components/ui/PillButton';
 import { canDownload, SaveOfflineButton } from '@/components/ui/DownloadButton';
 import { OfflineLine } from '@/components/ui/OfflineStatus';
+import { EditPlaylistSheet, PlaylistArt } from '@/components/PlaylistCover';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { setPlaylistKeepOffline } from '@/database/downloadRepo';
 import { DownloadService, useDownloadSummary } from '@/services/DownloadService';
-import { ConfirmDialog, Sheet } from '@/components/ui/Sheet';
+import { ConfirmDialog } from '@/components/ui/Sheet';
 import { SongCard } from '@/components/ui/SongCard';
 import { SortChips } from '@/components/ui/SortChips';
 import { StateView } from '@/components/ui/StateView';
@@ -19,7 +20,6 @@ import {
   getPlaylist,
   getPlaylistEntries,
   removeFromPlaylist,
-  renamePlaylist,
   setPlaylistOrder,
   type PlaylistEntry,
   type PlaylistSummary,
@@ -30,7 +30,7 @@ import { retryImports } from '@/services/importMatcher';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
 import { toast } from '@/services/toastStore';
 import { fonts, radius, spacing } from '@/theme/theme';
-import { themedStyles, useTheme } from '@/theme/ThemeContext';
+import { themedStyles } from '@/theme/ThemeContext';
 import { errorText } from '@/utils/errorText';
 import { formatDuration, pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
@@ -46,14 +46,13 @@ type LoadState =
 
 /** Eigene Playlist: abspielen, Reihenfolge ziehen, Songs entfernen, umbenennen, löschen (mit Rückfrage). */
 export default function PlaylistScreen() {
-  const { colors } = useTheme();
   const styles = useStyles();
   const { id: idParam, name: nameParam } = useLocalSearchParams<{ id: string; name?: string }>();
   const id = Number(idParam);
   const version = usePlaylistsVersion();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [order, setOrder] = useState<'own' | NameOrder>('own');
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const load = useCallback(() => {
@@ -109,18 +108,6 @@ export default function PlaylistScreen() {
     }
   };
 
-  const saveName = async () => {
-    if (!renaming?.trim()) return;
-    try {
-      await renamePlaylist(playlist.id, renaming);
-      setRenaming(null);
-      playlistSheets.changed();
-      toast.show('✏️ Playlist umbenannt');
-    } catch (e) {
-      toast.show(`Umbenennen fehlgeschlagen: ${errorText(e)}`, 4000);
-    }
-  };
-
   const removePlaylist = async () => {
     setConfirmDelete(false);
     try {
@@ -143,7 +130,7 @@ export default function PlaylistScreen() {
         header={
           <View style={styles.header}>
             <View style={styles.hero}>
-              <Text style={styles.heroIcon}>{playlist.icon}</Text>
+              <PlaylistArt art={playlist.art} size={64} />
               <OfflineLine counts={{ total: offline.total, done: offline.done, saving: offline.pending }}>
                 {`${pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist`}
               </OfflineLine>
@@ -163,7 +150,7 @@ export default function PlaylistScreen() {
             />
             {entries.length > 1 ? <SortChips orders={ORDERS} value={order} onChange={setOrder} /> : null}
             <View style={styles.actions}>
-              <PillButton label="✏️ Umbenennen" onPress={() => setRenaming(playlist.name)} style={styles.action} />
+              <PillButton label="✏️ Bearbeiten" onPress={() => setEditing(true)} style={styles.action} />
               <PillButton label="🗑 Löschen" variant="danger" onPress={() => setConfirmDelete(true)} style={styles.action} />
             </View>
             {searching > 0 ? (
@@ -209,22 +196,7 @@ export default function PlaylistScreen() {
         )}
       />
 
-      <Sheet visible={renaming !== null} title="Playlist umbenennen" onClose={() => setRenaming(null)}>
-        <TextInput
-          value={renaming ?? ''}
-          onChangeText={setRenaming}
-          placeholder="Neuer Name"
-          placeholderTextColor={colors.textMuted}
-          style={styles.input}
-          accessibilityLabel="Playlist-Name"
-          autoFocus
-          selectTextOnFocus
-          returnKeyType="done"
-          onSubmitEditing={saveName}
-          maxLength={80}
-        />
-        <PillButton label="Speichern" variant="primary" onPress={saveName} disabled={!renaming?.trim()} style={styles.save} />
-      </Sheet>
+      <EditPlaylistSheet playlist={playlist} visible={editing} onClose={() => setEditing(false)} />
 
       <ConfirmDialog
         visible={confirmDelete}
@@ -244,7 +216,6 @@ const useStyles = themedStyles(({ colors }) => ({
   header: { gap: spacing.lg, marginBottom: spacing.lg },
   missing: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  heroIcon: { fontSize: 34 },
   count: { color: colors.textMuted, fontSize: fonts.size.caption },
   actions: { flexDirection: 'row', gap: spacing.md },
   action: { minHeight: 44, justifyContent: 'center' },
@@ -261,16 +232,4 @@ const useStyles = themedStyles(({ colors }) => ({
   },
   removePressed: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
   removeText: { color: colors.textMuted, fontSize: fonts.size.caption },
-  input: {
-    backgroundColor: colors.field,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md + 1,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.lg,
-    color: colors.text,
-    fontSize: fonts.size.md,
-    minHeight: 44,
-  },
-  save: { minHeight: 44, justifyContent: 'center' },
 }));

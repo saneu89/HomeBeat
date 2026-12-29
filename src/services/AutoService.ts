@@ -187,9 +187,9 @@ function entries(key: string, { items }: CarList): BrowseItem[] {
 
 /** Eine Liste, die sich nicht laden lässt, fehlt im Menü – die übrigen bleiben. */
 const songs = async (key: string) => entries(key, await loadList(key).catch(() => ({ items: [] })));
-const folder = async (key: string, title: string, artist?: string): Promise<BrowseItem[]> => {
+const folder = async (key: string, title: string, artist?: string, artworkUrl?: string): Promise<BrowseItem[]> => {
   const children = await songs(key);
-  return children.length > 0 ? [{ mediaId: key, title, artist, artworkUrl: children[0].artworkUrl, children }] : [];
+  return children.length > 0 ? [{ mediaId: key, title, artist, artworkUrl: artworkUrl ?? children[0].artworkUrl, children }] : [];
 };
 
 /**
@@ -214,7 +214,7 @@ async function buildCategories(artistsPromise: ReturnType<typeof artistLists>): 
     listRecentSearches().catch(() => []),
     artistsPromise.catch(() => new Map<string, { name: string }>()),
   ]);
-  const playlistFolders = (await Promise.all(playlists.slice(0, MAX_FOLDERS).map((p) => folder(`playlist:${p.id}`, `${p.icon} ${p.name}`)))).flat();
+  const playlistFolders = (await Promise.all(playlists.slice(0, MAX_FOLDERS).map((p) => folder(`playlist:${p.id}`, p.coverKind === 'icon' ? `${p.icon} ${p.name}` : p.name, undefined, p.art.uri)))).flat();
   const searchEntries = (
     await Promise.all(
       searches.slice(0, MAX_SEARCHES).map(async (search) => {
