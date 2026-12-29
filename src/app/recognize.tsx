@@ -9,7 +9,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { DetailScreen } from '@/components/DetailScreen';
 import { Artwork } from '@/components/ui/Artwork';
 import { PillButton } from '@/components/ui/PillButton';
-import { listRecognized } from '@/database/recognizedRepo';
+import { listRecognized, RECENT_MS } from '@/database/recognizedRepo';
 import { microphoneAccess, recognizeSong, requestMicrophone, type RecognizedSong } from '@/providers/shazam';
 import { AudioPlayerService } from '@/services/AudioPlayerService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
@@ -42,7 +42,7 @@ export default function RecognizeScreen() {
   const pausedMusic = useRef(false);
 
   const loadCount = useCallback(() => {
-    listRecognized().then((l) => setCount(l.length), () => undefined);
+    listRecognized(500, Date.now() - RECENT_MS).then((l) => setCount(l.length), () => undefined);
   }, []);
 
   const stopListening = useCallback(() => {

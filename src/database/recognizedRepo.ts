@@ -2,6 +2,36 @@ import type { RecognizedSong } from '@/providers/shazam/query';
 import { foldText } from '@/services/matching';
 
 import { getDb } from './db';
+import { getSetting, setSetting } from './settingsRepo';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Die Bibliothek zeigt nur, was in den letzten 24 Stunden erkannt wurde (v9.3, Block 3). */
+export const RECENT_MS = DAY_MS;
+
+/** Aufbewahrung in Tagen, 0 = nie löschen. Eintrag in `SETTINGS` der Sicherung. */
+export const KEEP_KEY = 'recognizedKeep';
+export const KEEP_CHOICES = [7, 30, 90, 0] as const;
+export type KeepDays = (typeof KEEP_CHOICES)[number];
+export const DEFAULT_KEEP_DAYS: KeepDays = 30;
+
+export function parseKeepDays(raw: string | null | undefined): KeepDays {
+  const n = raw == null ? NaN : Number(raw);
+  return (KEEP_CHOICES as readonly number[]).includes(n) ? (n as KeepDays) : DEFAULT_KEEP_DAYS;
+}
+
+export const getKeepDays = async () => parseKeepDays(await getSetting(KEEP_KEY));
+export const setKeepDays = (days: KeepDays) => setSetting(KEEP_KEY, String(days));
+
+/** Wann ein Eintrag gelöscht wird; Infinity bei „Nie“. */
+export const expiresAt = (recognizedAt: number, days: KeepDays) => (days ? recognizedAt + days * DAY_MS : Infinity);
+
+/** Abgelaufenes löschen (beim App-Start). Ergebnis: Anzahl gelöschter Einträge. */
+export async function purgeRecognized(now = Date.now()): Promise<number> {
+  const days = await getKeepDays();
+  if (!days) return 0;
+  const db = await getDb();
+  return (await db.runAsync('DELETE FROM recognized WHERE recognized_at < ?', now - days * DAY_MS)).changes;
+}
 
 /** Liste „Erkannt“ (Plan v9.2, S1): Songs aus der Songerkennung mit Datum, neueste oben. */
 export interface RecognizedEntry extends RecognizedSong {
@@ -51,9 +81,10 @@ export async function addRecognized(song: RecognizedSong, at = Date.now(), repla
   return result.changes > 0;
 }
 
-export async function listRecognized(limit = 500): Promise<RecognizedEntry[]> {
+/** `since`: nur ab diesem Zeitpunkt (Bibliothek: letzte 24 Stunden). */
+export async function listRecognized(limit = 500, since = 0): Promise<RecognizedEntry[]> {
   const db = await getDb();
-  return (await db.getAllAsync<Row>('SELECT * FROM recognized ORDER BY recognized_at DESC LIMIT ?', limit)).map(toEntry);
+  return (await db.getAllAsync<Row>('SELECT * FROM recognized WHERE recognized_at >= ? ORDER BY recognized_at DESC LIMIT ?', since, limit)).map(toEntry);
 }
 
 export async function deleteRecognized(songKey: string): Promise<void> {

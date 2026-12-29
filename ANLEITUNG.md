@@ -22,7 +22,7 @@ Eine neue Version installierst du einfach darüber. Deine Playlists und Favorite
 ## Musik hören
 
 - **Suchen:** Tab „Suche“, Song oder Künstler eintippen, antippen, fertig.
-- **Song erkennen:** In der Suche aufs Mikrofon tippen und das Handy zur Musik halten. HomeBeat hört nur zu, solange „Hört zu …“ zu sehen ist. Erkannte Songs findest du in der Bibliothek unter „Erkannt“.
+- **Song erkennen:** In der Suche aufs Mikrofon tippen und das Handy zur Musik halten. HomeBeat hört nur zu, solange „Hört zu …“ zu sehen ist. Was du in den letzten 24 Stunden erkannt hast, steht in der Bibliothek unter „Erkannt“. Alle älteren findest du unter Einstellungen → Bibliothek → „Erkannte Songs“; dort stellst du auch ein, wann sie endgültig gelöscht werden (7, 30 oder 90 Tage oder nie). Was du in Favoriten oder eine Playlist übernommen hast, bleibt dort immer.
 - **Stöbern:** Im leeren Such-Tab findest du Charts, Stimmungen, Genres und mehr.
 - **Radio:** Tab „Radio“. Mit „Filtern“ wählst du Land und Musikrichtung, mit ♡ merkst du dir einen Sender.
 - **Favorit:** ♡ neben dem Song. Du findest alle unter „Bibliothek“.

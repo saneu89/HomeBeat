@@ -10,7 +10,6 @@ import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { getLibraryCounts, type LibraryCounts } from '@/database/libraryRepo';
 import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
-import { songRecognitionAvailable } from '@/providers/shazam';
 import { useFavoritesVersion } from '@/services/favoritesStore';
 import { useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
@@ -113,11 +112,11 @@ export default function LibraryScreen() {
             meta="›"
             onPress={() => router.push('/downloads')}
           />
-          {counts.recognized > 0 || songRecognitionAvailable() ? (
+          {counts.recognized > 0 ? (
             <TrackCard
               fallbackIcon="🎙"
               title={`Erkannt (${counts.recognized})`}
-              subtitle={counts.recognized > 0 ? 'Songs aus der Songerkennung' : 'Tippe in der Suche auf das Mikrofon'}
+              subtitle="In den letzten 24 Stunden erkannt"
               meta="›"
               onPress={() => router.push('/recognized')}
             />

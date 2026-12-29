@@ -15,6 +15,7 @@ import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
 import { DownloadService } from '@/services/DownloadService';
 import { matchImports } from '@/services/importMatcher';
+import { purgeRecognized } from '@/database/recognizedRepo';
 import { scanLocalMusic } from '@/services/localMusic';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
 import { showVersionHintIfNeeded } from '@/services/UpdateService';
@@ -50,6 +51,7 @@ function App() {
         // Im Hintergrund, verzögert den Start nicht.
         void scanLocalMusic();
         DownloadService.init().catch(() => undefined);
+        purgeRecognized().catch(() => undefined);
         initRemoteConfig()
           .then(showVersionHintIfNeeded)
           .catch(() => undefined)

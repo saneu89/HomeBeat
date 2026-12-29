@@ -2,6 +2,7 @@ import { foldText } from '@/services/matching';
 import type { ItemType, SourceId, UnifiedItem } from '@/types/UnifiedItem';
 
 import { getDb, transaction } from './db';
+import { RECENT_MS } from './recognizedRepo';
 
 export interface TrackRow {
   id: string;
@@ -42,7 +43,7 @@ export interface LibraryCounts {
   downloads: number;
   downloadBytes: number;
   playlists: number;
-  /** Liste „Erkannt“ der Songerkennung. */
+  /** Liste „Erkannt“ der Songerkennung, nur die letzten 24 Stunden. */
   recognized: number;
 }
 
@@ -56,7 +57,8 @@ export async function getLibraryCounts(): Promise<LibraryCounts> {
        (SELECT COUNT(*) FROM downloads WHERE status = 'done') AS downloads,
        (SELECT SUM(bytes_done) FROM downloads WHERE status = 'done') AS download_bytes,
        (SELECT COUNT(*) FROM playlists) AS playlists,
-       (SELECT COUNT(*) FROM recognized) AS recognized`,
+       (SELECT COUNT(*) FROM recognized WHERE recognized_at >= ?) AS recognized`,
+    Date.now() - RECENT_MS,
   );
   return {
     favorites: row?.favorites ?? 0,

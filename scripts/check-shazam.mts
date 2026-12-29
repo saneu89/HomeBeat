@@ -35,7 +35,9 @@ const { shazamClient } = await import('../src/providers/shazam/client.ts');
 const { recognizeSong, songRecognitionAvailable, CHECKPOINTS_MS } = await import('../src/providers/shazam/index.ts');
 const { parseRemoteConfig } = await import('../src/config/remote.ts');
 const { getDb } = await import('../src/database/db.ts');
-const { addRecognized, listRecognized, clearRecognized } = await import('../src/database/recognizedRepo.ts');
+const { addRecognized, listRecognized, clearRecognized, purgeRecognized, setKeepDays, getKeepDays, RECENT_MS, KEEP_KEY } = await import('../src/database/recognizedRepo.ts');
+const { getLibraryCounts } = await import('../src/database/libraryRepo.ts');
+const { exportLibrary, importLibrary } = await import('../src/database/backupRepo.ts');
 const { rememberRecognized, recognizedItem } = await import('../src/services/recognition.ts');
 const { privateSession } = await import('../src/services/privacy.ts');
 
@@ -229,6 +231,36 @@ globalThis.fetch = (async (_url: string, init: RequestInit) => {
   const item = recognizedItem({ title: 'Eins', artist: 'Band', isrc: 'X' });
   assert.deepEqual([item.id, item.source, item.type, item.isrc], ['import:band|eins', 'import', 'track', 'X'], 'spielt über den Abgleich wie ein importierter Song');
   ok('Liste „Erkannt“, private Sitzung, Abspielen über den Abgleich');
+}
+
+// ── 6 „Erkannt“ räumt sich auf (v9.3, Block 3) ───────────────
+{
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  await clearRecognized();
+  assert.equal(await getKeepDays(), 30, 'Standard: 30 Tage');
+  await addRecognized({ title: 'Heute', artist: 'Band' }, now - 60_000);
+  await addRecognized({ title: 'Vorgestern', artist: 'Band' }, now - 2 * DAY);
+  await addRecognized({ title: 'Alt', artist: 'Band' }, now - 31 * DAY);
+  assert.deepEqual((await listRecognized(500, now - RECENT_MS)).map((e) => e.title), ['Heute'], 'Bibliothek: nur die letzten 24 Stunden');
+  assert.equal((await getLibraryCounts()).recognized, 1, 'Zahl in der Bibliothek ebenso');
+  const backup = await exportLibrary();
+  assert.equal(await purgeRecognized(now), 1, 'nach 30 Tagen gelöscht');
+  assert.deepEqual((await listRecognized()).map((e) => e.title), ['Heute', 'Vorgestern'], 'Einstellungen: alle noch gespeicherten');
+  await addRecognized({ title: 'Vorgestern', artist: 'Band' }, now + DAY); // morgen erneut erkannt
+  await setKeepDays(7);
+  assert.equal(await purgeRecognized(now + 7.5 * DAY), 1, 'erneut erkannt: Frist beginnt neu');
+  assert.deepEqual((await listRecognized()).map((e) => e.title), ['Vorgestern']);
+  await setKeepDays(0);
+  assert.equal(await purgeRecognized(now + 999 * DAY), 0, '„Nie“ löscht nichts');
+  // Wiederherstellen: Aufbewahrung gehört dazu, Abgelaufenes kommt nicht zurück.
+  await clearRecognized();
+  assert.equal(backup.settings[KEEP_KEY], undefined);
+  const counts = await importLibrary({ ...backup, settings: { ...backup.settings, [KEEP_KEY]: '7' } });
+  assert.equal(counts.recognized, 2, 'nur die nicht abgelaufenen');
+  assert.equal(await getKeepDays(), 7);
+  assert.equal((await exportLibrary()).settings[KEEP_KEY], '7', 'in der Sicherung');
+  ok('„Erkannt“: 24 Stunden in der Bibliothek, Aufbewahrung, Aufräumen, Sicherung');
 }
 
 console.log(`Alle ${n} Tests für die Songerkennung bestanden.`);

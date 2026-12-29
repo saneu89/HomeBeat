@@ -4,7 +4,7 @@ import { addFollowedArtist, artistItem, listFollowedArtists } from './artistRepo
 import { getDb } from './db';
 import { rowToItem, type TrackRow } from './libraryRepo';
 import { appendToPlaylist } from './playlistRepo';
-import { addRecognized, listRecognized } from './recognizedRepo';
+import { addRecognized, expiresAt, KEEP_KEY, listRecognized, parseKeepDays } from './recognizedRepo';
 import { getSetting, setSetting } from './settingsRepo';
 import { upsertTrack } from './trackRepo';
 
@@ -31,7 +31,7 @@ export interface RestoreCounts {
 }
 
 /** Einstellungen des Nutzers. Zwischenspeicher wie die Fern-Konfiguration gehören nicht in die Sicherung. */
-const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'design', 'localMusic', 'home', 'updateNotify'];
+const SETTINGS = ['radioView', 'downloads', 'playback', 'accent', 'design', 'localMusic', 'home', 'updateNotify', KEEP_KEY];
 
 export async function exportLibrary(): Promise<LibraryData> {
   const db = await getDb();
@@ -101,7 +101,11 @@ export async function importLibrary(data: LibraryData): Promise<RestoreCounts> {
     ).changes;
   }
   for (const a of data.artists) if (await addFollowedArtist(artistItem(a.id, a.name, a.artworkUrl), a.addedAt)) counts.artists++;
-  for (const { at, ...song } of data.recognized) if (await addRecognized(song, at, false)) counts.recognized++;
+  // Abgelaufene nicht zurückholen; maßgeblich ist die Aufbewahrung, die nach dem Wiederherstellen gilt.
+  const keep = parseKeepDays(data.settings[KEEP_KEY] ?? (await getSetting(KEEP_KEY)));
+  for (const { at, ...song } of data.recognized) {
+    if (expiresAt(at, keep) > Date.now() && (await addRecognized(song, at, false))) counts.recognized++;
+  }
   for (const key of SETTINGS) if (data.settings[key] !== undefined) await setSetting(key, data.settings[key]);
   return counts;
 }
