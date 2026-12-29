@@ -63,7 +63,7 @@ export function DirectReportSheet({ visible, onClose, diagnosis }: { visible: bo
     }
   };
 
-  const blocked = isPrivate ? 'In der privaten Sitzung sendet HomeBeat nichts.' : consent === 'restart' ? 'Du hast die Fehlerberichte gerade ausgeschaltet. Senden geht erst wieder nach einem Neustart der App.' : null;
+  const blocked = isPrivate ? 'In der privaten Sitzung sendet HomeBeat nichts.' : consent === 'restart' ? 'Die Fehlerberichte waren in dieser Sitzung aus (ausgeschaltet oder private Sitzung). Senden geht erst wieder nach einem Neustart der App.' : null;
 
   return (
     <Sheet visible={visible} title="Bericht direkt senden" onClose={onClose}>

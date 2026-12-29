@@ -25,7 +25,7 @@ await getDb();
 // ── 1 Einrichten: nur Fehler, keine Metriken, eigener bereinigter Handler ──
 {
   obs.setupObserve();
-  assert.deepEqual(observe.config, { sampleRate: 0, errorSampleRate: 1, errorHandlingEnabled: false, networkTraces: false });
+  assert.deepEqual(observe.config, { sampleRate: 0, errorSampleRate: 1, errorHandlingEnabled: false, networkTraces: false, ignoredMetrics: ['expo.app_startup.tti'] });
   const boom = new TypeError(`Abruf ${URL_WITH_TOKEN} fehlgeschlagen`);
   boom.stack = `TypeError: ${boom.message}\n    at x (${URL_WITH_TOKEN})`;
   handler(boom, true);
@@ -93,6 +93,29 @@ await getDb();
   const saved = JSON.parse((await getSetting('errorLog')) ?? '{}') as { errors: { song: string }[] };
   assert.equal(saved.errors[0].song, 'Neu');
   ok('Fehlerprotokoll gespeichert (50 Einträge, 14 Tage, ohne private Sitzung)');
+}
+
+// ── 5 Zwei Stufen: alte Zustimmung nur Fehler und neu fragen, neue mit Messwerten; private Sitzung setzt aus ──
+{
+  const tick = () => new Promise((r) => setTimeout(r, 20));
+  const { setSetting } = await import('../src/database/settingsRepo.ts');
+  const changes: boolean[] = [];
+  obs.onConsentChange((full) => changes.push(full));
+  await setSetting('observeConsent', 'granted');
+  assert.deepEqual([await obs.getConsent(), await obs.needsNewConsent()], ['granted', true], 'alte Zustimmung zählt, wird aber neu erfragt');
+  await obs.setConsent('granted');
+  assert.equal(await obs.needsNewConsent(), false);
+  assert.equal(obs.metricsAllowed(), true);
+  assert.equal((observe.config as { sampleRate: number }).sampleRate, 1, 'mit neuer Zustimmung auch Messwerte');
+  privateSession.set(true);
+  await tick();
+  assert.deepEqual([obs.metricsAllowed(), (observe.config as { sampleRate: number }).sampleRate, observe.consent], [false, 0, 'not-granted'], 'private Sitzung: Observe sammelt nichts');
+  privateSession.set(false);
+  await tick();
+  assert.deepEqual([obs.metricsAllowed(), observe.consent], [true, 'granted']);
+  await obs.setConsent('not-granted');
+  assert.deepEqual([obs.metricsAllowed(), (observe.config as { sampleRate: number }).sampleRate, changes], [false, 0, [true, false]]);
+  ok('Zustimmung in zwei Stufen, Messwerte nur mit neuer Zustimmung und nie in der privaten Sitzung');
 }
 
 console.log(`Alle ${n} Tests für Fehlerberichte bestanden.`);

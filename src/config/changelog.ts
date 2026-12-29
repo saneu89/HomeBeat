@@ -22,6 +22,12 @@ const ios = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? items : []);
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-29-0.7.1-update1',
+    date: '29.12.2026',
+    title: 'Hilfe bei der Fehlersuche',
+    items: [...android('Neu: Auf Wunsch tägliche Wiedergabe-Zahlen an Sascha')],
+  },
+  {
     id: '2026-12-29-0.7.1',
     date: '29.12.2026',
     title: 'Playlist-Bilder und Lautstärke',

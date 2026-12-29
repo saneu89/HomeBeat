@@ -83,7 +83,7 @@ export default function PrivacySettingsScreen() {
         />
       </Group>
       <Group title="Fehlerberichte">
-        <SwitchRow label="Fehlerberichte senden" desc={CONSENT_TEXT.replace(/ Ändern kannst du.*$/, '')} value={reports} onChange={changeReports} />
+        <SwitchRow label="Fehlerberichte und Wiedergabe-Zahlen senden" desc={CONSENT_TEXT.replace(/ Ändern kannst du.*$/, '')} value={reports} onChange={changeReports} />
       </Group>
       <Group title="Löschen">
         <ActionRow label="Verlauf löschen" desc="Gehörte Songs – auch die Grundlage für „Für dich“ und „Kürzlich gehört“" onPress={() => setPending('history')} danger />

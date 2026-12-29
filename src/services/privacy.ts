@@ -13,6 +13,11 @@ export const privateSession = {
     active = on;
     listeners.forEach((l) => l());
   },
+  /** Für Dienste ohne Oberfläche (z. B. Fehlerberichte). */
+  subscribe: (l: () => void) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
 };
 
 const subscribe = (l: () => void) => {

@@ -6,16 +6,23 @@ import { withoutToken } from '@/utils/redact';
 import { privateSession } from './privacy';
 
 /**
- * Fehlerberichte über Expo Observe (v9.3, Block 7). Nur `reportError`, keine Metriken (`sampleRate: 0`), keine
- * Netzwerk-Spuren, nichts mit Abo. Gesammelt wird erst nach Zustimmung (Config-Plugin `consent: 'not-granted'`,
- * danach `Observe.setConsent`). Alles läuft durch `withoutToken`; Playlists und Verlauf gehen nie mit.
- * In der privaten Sitzung wird nichts gemeldet. UI-frei: wird in index.ts als Erstes nach den Polyfills geladen.
+ * Fehlerberichte und Messwerte über Expo Observe (v9.3). Gesammelt wird erst nach Zustimmung (Config-Plugin
+ * `consent: 'not-granted'`, danach `Observe.setConsent`). Zwei Stufen: Wer der ersten Fassung (APK 0.7.1) zugestimmt hat
+ * (`granted`), bekommt nur Fehler (`sampleRate: 0`), bis er der größeren Fassung zustimmt (`granted-2`: dazu
+ * Startzeiten der App und die Tageszusammenfassung der Wiedergabe, `sampleRate: 1`). Keine Netzwerk-Spuren; `tti`
+ * fällt weg, weil Observe daran den langsamsten Server-Namen hängt. Alles läuft durch `withoutToken`; Playlists,
+ * Verlauf, Titel und Adressen gehen nie mit. Private Sitzung: Observe nimmt die Zustimmung zurück (sammelt nichts,
+ * löscht Ungesendetes), ab dem nächsten Start gilt wieder die gespeicherte Wahl.
+ * UI-frei: wird in index.ts als Erstes nach den Polyfills geladen.
  */
 
 export type Consent = 'granted' | 'not-granted';
+/** Gespeicherte Wahl: `granted` = alte Fassung (nur Fehler), `granted-2` = mit Messwerten. */
+type StoredConsent = Consent | 'granted-2';
 
 /** Eigene Kopie der Wahl (Observe nennt sie nicht); fehlt = noch nie gefragt. */
 const CONSENT_KEY = 'observeConsent';
+const FULL: StoredConsent = 'granted-2';
 const THROTTLE_KEY = 'observeSent';
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -35,6 +42,50 @@ export function cleanError(error: unknown): Error {
 
 const allowed = () => !privateSession.get();
 
+/** Gespeicherte Wahl, nach `setupObserve` synchron lesbar (null = noch nicht gelesen oder nie gefragt). */
+let stored: StoredConsent | null = null;
+const consentListeners = new Set<(full: boolean) => void>();
+
+/** Messwerte (Startzeiten, Wiedergabe-Zusammenfassung) dürfen gezählt und gesendet werden. */
+export const metricsAllowed = (): boolean => stored === FULL && allowed();
+/** Meldet jede Änderung der Zustimmung (`true` = Messwerte erlaubt); beim Widerruf löschen Zähler ihre Daten. */
+export const onConsentChange = (l: (full: boolean) => void): (() => boolean) => {
+  consentListeners.add(l);
+  return () => consentListeners.delete(l);
+};
+
+function applyConfig() {
+  Observe.configure({
+    sampleRate: metricsAllowed() ? 1 : 0,
+    errorSampleRate: 1,
+    errorHandlingEnabled: false,
+    networkTraces: false,
+    ignoredMetrics: ['expo.app_startup.tti'],
+  });
+}
+
+async function loadConsent() {
+  const value = await getSetting(CONSENT_KEY).catch(() => null);
+  stored = value === 'granted' || value === 'not-granted' || value === FULL ? value : null;
+  applyConfig();
+  // Nach einer privaten Sitzung steht in Observe noch „nicht erlaubt“ – zurück auf die gespeicherte Wahl.
+  if (stored === 'granted' || stored === FULL) await Observe.setConsent('granted').catch(() => undefined);
+}
+
+let privateBefore = false;
+async function onPrivateChange() {
+  const on = privateSession.get();
+  if (on === privateBefore) return;
+  privateBefore = on;
+  applyConfig();
+  if (stored !== 'granted' && stored !== FULL) return;
+  if (on) {
+    await Observe.dispatchEvents().catch(() => undefined); // was vorher gesammelt wurde, darf noch raus
+    await Observe.setConsent('not-granted').catch(() => undefined);
+    revokedThisLaunch = true;
+  } else await Observe.setConsent('granted').catch(() => undefined); // wirkt erst beim nächsten Start
+}
+
 function report(error: Error, attributes: Record<string, string | number | boolean>) {
   if (!allowed()) return;
   const clean: Record<string, string | number | boolean> = {};
@@ -51,7 +102,9 @@ let installed = false;
 export function setupObserve(): void {
   if (installed) return;
   installed = true;
-  Observe.configure({ sampleRate: 0, errorSampleRate: 1, errorHandlingEnabled: false, networkTraces: false });
+  applyConfig(); // bis die Wahl gelesen ist: höchstens Fehler
+  void loadConsent();
+  privateSession.subscribe(() => void onPrivateChange());
   const previous = ErrorUtils.getGlobalHandler();
   ErrorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {
     try {
@@ -112,16 +165,25 @@ export async function reportPlaybackFailure(source: string, message: string, det
 
 export async function getConsent(): Promise<Consent | null> {
   const value = await getSetting(CONSENT_KEY);
-  return value === 'granted' || value === 'not-granted' ? value : null;
+  return value === 'granted' || value === FULL ? 'granted' : value === 'not-granted' ? value : null;
+}
+
+/** Hat nur der alten Fassung (nur Fehler) zugestimmt → einmal neu fragen. */
+export async function needsNewConsent(): Promise<boolean> {
+  return (await getSetting(CONSENT_KEY)) === 'granted';
 }
 
 let revokedThisLaunch = false;
 
-/** Ja/Nein beim ersten Start und der Schalter unter Privatsphäre. */
+/** Ja/Nein beim Start und der Schalter unter Privatsphäre; „Ja“ gilt immer für den ganzen Umfang. */
 export async function setConsent(consent: Consent): Promise<void> {
   await Observe.setConsent(consent);
   if (consent === 'not-granted') revokedThisLaunch = true;
-  await setSetting(CONSENT_KEY, consent);
+  const value: StoredConsent = consent === 'granted' ? FULL : consent;
+  await setSetting(CONSENT_KEY, value);
+  stored = value;
+  applyConfig();
+  consentListeners.forEach((l) => l(value === FULL));
 }
 
 /** Nach einem Widerruf startet Observe erst beim nächsten App-Start wieder (Doku „Ask for user consent“). */

@@ -79,8 +79,9 @@ export default function AboutScreen() {
           desc={
             'Keine Konten, keine Werbung, keine Nutzungsstatistik. Playlists, Favoriten, Verlauf und Einstellungen bleiben auf diesem Handy. ' +
             'Zum Suchen und Abspielen fragt die App die Musikquellen direkt an – ohne eigenen Server dazwischen. ' +
-            'Nur wenn du zustimmst (Einstellungen → Privatsphäre), gehen Meldungen zu Abstürzen und endgültigen Abspielfehlern über Expo an Sascha: ' +
-            'was schiefging, App-Version, Handy-Modell und ungefähres Land, ohne Playlists, Verlauf oder Songtitel. Dasselbe gilt für Berichte, die du selbst sendest.'
+            'Nur wenn du zustimmst (Einstellungen → Privatsphäre), gehen über Expo an Sascha: Meldungen zu Abstürzen und endgültigen Abspielfehlern, ' +
+            'einmal am Tag Zahlen zur Wiedergabe (Anzahl Songs, Ladezeiten, Abrufwege) und die Startzeit der App, dazu App-Version, Handy-Modell, Sprache und ungefähres Land – ' +
+            'ohne Playlists, Verlauf, Songtitel oder Suchen. In der privaten Sitzung geht nichts raus. Dasselbe gilt für Berichte, die du selbst sendest.'
           }
         />
         {songRecognitionAvailable() ? (
