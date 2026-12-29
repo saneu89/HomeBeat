@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, PanResponder, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +30,7 @@ import { codecLabel, formatDuration } from '@/utils/format';
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 export default function PlayerScreen() {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const entry = usePlayerState((s) => currentEntry(s));
@@ -37,6 +38,7 @@ export default function PlayerScreen() {
   const index = usePlayerState((s) => s.index);
   const nowPlaying = usePlayerState((s) => s.nowPlaying);
   const error = usePlayerState((s) => s.error);
+  const loading = usePlayerState((s) => s.loading);
   const errorDetails = usePlayerState((s) => s.errorDetails);
   const sleepTimer = usePlayerState((s) => s.sleepTimer);
   const speed = usePlayerState((s) => s.playbackSpeed);
@@ -61,6 +63,7 @@ export default function PlayerScreen() {
   if (!entry) {
     return (
       <View style={[styles.container, styles.center, { paddingTop: insets.top }]}>
+        <StatusBar style={dark ? 'light' : 'dark'} />
         <StateView kind="empty" icon="🎧" title="Gerade läuft nichts" message="Such nach einem Song und tippe ihn an." />
       </View>
     );
@@ -73,7 +76,9 @@ export default function PlayerScreen() {
     ? [info.codec && codecLabel(info.codec), info.bitrateKbps ? `${info.bitrateKbps} kbps` : null, info.via === 'Datei' ? 'Offline' : info.via]
         .filter(Boolean)
         .join(' · ')
-    : 'Stream wird gesucht …';
+    : loading
+      ? 'Stream wird gesucht …'
+      : null;
   const upcoming = queue.slice(index + 1);
 
   const header = (
@@ -230,6 +235,8 @@ export default function PlayerScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* iPhone: Das Vollbild-Fenster übernimmt die Statusleiste nicht vom Hauptfenster. */}
+      <StatusBar style={dark ? 'light' : 'dark'} />
       <PlayerBackground artworkUrl={item.artworkUrl} />
       <FlatList
         data={upcoming}

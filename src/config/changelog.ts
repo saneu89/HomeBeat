@@ -17,8 +17,20 @@ export interface ChangelogEntry {
 
 /** Was es auf dem iPhone nicht gibt, steht dort auch nicht im Verlauf. */
 const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
+/** Gegenstück: nur auf dem iPhone. */
+const ios = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? items : []);
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '2026-12-29-iphone',
+    date: '29.12.2026',
+    title: 'Kleine Fehler behoben',
+    items: [
+      ...ios('Behoben: Songs zeigen auf dem iPhone die richtige Länge'),
+      ...ios('Behoben: Uhrzeit und Akku im Player wieder lesbar'),
+      'Behoben: „Stream wird gesucht“ bleibt nach Fehlern nicht stehen',
+    ],
+  },
   {
     id: '2026-12-18-suche',
     date: '18.12.2026',

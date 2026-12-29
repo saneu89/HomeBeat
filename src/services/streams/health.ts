@@ -34,6 +34,16 @@ export const serverAnswered = (failures: string[]) => failures.some((f) => /HTTP
 export const HOST_UNREACHABLE = 'YouTube-Server nicht erreichbar';
 
 /** Hörprobe oder abgeschnittene Datei statt des ganzen Songs (z. B. 30 s statt 3:45). */
+/**
+ * Echte Länge: Der iPhone-Player meldet bei manchen YouTube-m4a die doppelte Dauer (7:14 statt 3:37).
+ * Liegt sie bei etwa dem Doppelten der bekannten Länge, gilt die bekannte.
+ */
+export function trueDuration(playerSec: number, knownSec: number | undefined, ios: boolean): number {
+  if (!(playerSec > 0)) return knownSec ?? 0;
+  if (ios && knownSec && knownSec > 0 && Math.abs(playerSec / knownSec - 2) < 0.1) return knownSec;
+  return playerSec;
+}
+
 export const isTooShort = (actualSec: number, expectedSec: number | undefined) => !!expectedSec && expectedSec >= 60 && actualSec > 0 && actualSec < expectedSec * 0.6;
 
 /**
