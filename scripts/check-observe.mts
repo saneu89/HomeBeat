@@ -131,7 +131,12 @@ await getDb();
       'Network request failed',
       'Zeitüberschreitung',
     ].map(stats.failCode),
-    ['403', 'Token-Zeitlimit', 'kein-Token', 'LOGIN_REQUIRED', 'angehalten', 'kein-Netz', 'Zeitlimit'],
+    ['403', 'Token-Zeitlimit', 'Token-sonst', 'LOGIN_REQUIRED', 'angehalten', 'kein-Netz', 'Zeitlimit'],
+  );
+  const token = (why: string) => stats.failCode(`YouTube (YTMUSIC): kein PO-Token – ${why}`);
+  assert.deepEqual(
+    ['Network request failed', 'PO-Token: WebView nicht bereit (App im Hintergrund?)', 'Aborted', 'PO-Token: Create HTTP 503', 'PO-Token: Create HTTP 403', 'PO-Token: GenerateIT HTTP 429', 'PO-Token: GenerateIT ohne Integritäts-Token', 'BotGuard nicht verfügbar'].map(token),
+    ['Token-kein-Netz', 'Token-Hintergrund', 'Token-Zeitlimit', 'Token-503', 'Token-403', 'Token-429', 'Token-abgelehnt', 'Token-BotGuard'],
   );
   const day1 = new Date(2027, 0, 5, 12).getTime();
   const later = (min: number) => day1 + min * 60_000;
@@ -169,16 +174,32 @@ await getDb();
   );
   assert.deepEqual([attrs['homebeat.netz.wlan'], attrs['homebeat.netz.mobil'], attrs['homebeat.nachladen'], attrs['homebeat.potoken.gut'], attrs['homebeat.potoken.403']], [4, 1, 1, 1, 1]);
   assert.equal(attrs[`homebeat.weg.${ytm}.ok`], 1);
-  assert.equal(attrs[`homebeat.weg.${ytm}.fehler`], '403:3,Zeitlimit:1,angehalten:1,Token-Zeitlimit:1,kein-Token:1');
+  assert.equal(attrs[`homebeat.weg.${ytm}.fehler`], '403:3,Zeitlimit:1,angehalten:1,Token-Zeitlimit:1,Token-sonst:1');
   const text = JSON.stringify([attrs, observe.reports]);
   assert.ok(!/geheim1|GEHEIMTOKEN|yt:\d|googlevideo/.test(text), 'keine Video-IDs, Song-IDs, Adressen oder Token');
+  // Token-Fehler ohne Ablehnung durch YouTube und Wege aus dem Abgleich (Vorsatz „match:yt:“) am nächsten Tag.
+  observe.reports.length = 0;
+  const next = (min: number) => day1 + 25 * 60 * 60 * 1000 + min * 60_000; // Ablehnungen vom Vortag sind dann älter als 24 h
+  ['Network request failed', 'PO-Token: WebView nicht bereit (App im Hintergrund?)', 'Aborted', 'PO-Token: Create HTTP 503'].forEach((why, i) =>
+    stats.noteWay('match:yt:yt-direct:YTMUSIC', false, `YouTube (YTMUSIC): kein PO-Token – ${why}`, `yt:t${i}`, next(i)),
+  );
+  assert.equal(observe.reports.length, 0, 'vier Songs ohne Token, aber nie von YouTube abgelehnt: keine Warnung');
+  stats.noteWay('match:yt:yt-direct:YTMUSIC', false, 'HTTP 403', 'yt:m1', next(10));
+  stats.noteWay('match:yt:yt-direct:frisch', false, 'YouTube (YTMUSIC): kein PO-Token – PO-Token: Create HTTP 403', 'yt:m2', next(11));
+  stats.noteWay('yt-direct:YTMUSIC', false, 'HTTP 403', 'yt:m3', next(12));
+  assert.deepEqual(
+    observe.reports.map((r) => [r.name, r.attributes['homebeat.songs'], r.attributes['homebeat.yt-direct:YTMUSIC'], r.attributes['homebeat.yt-direct:frisch']]),
+    [['YouTube-Ablehnung', 3, '403:2,Token-kein-Netz:1,Token-Hintergrund:1,Token-Zeitlimit:1,Token-503:1', 'Token-403:1']],
+    'Abgleich zählt mit, Codes ohne Vorsatz zusammengefasst',
+  );
   // Private Sitzung zählt nichts.
+  const before = stats.dailyAttributes(stats.statsState().current!)['homebeat.songs'];
   privateSession.set(true);
   await new Promise((r) => setTimeout(r, 20));
-  stats.noteSongStart('stream', 'wlan', 500, later(20));
+  stats.noteSongStart('stream', 'wlan', 500, next(20));
   privateSession.set(false);
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(stats.dailyAttributes(stats.statsState().current!)['homebeat.songs'], 6);
+  assert.equal(stats.dailyAttributes(stats.statsState().current!)['homebeat.songs'], before);
   // Nächster Tag, nächster Start: genau eine Zusammenfassung für den 5. Januar.
   observe.events.length = 0;
   await stats.saveStats();

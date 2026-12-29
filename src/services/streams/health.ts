@@ -8,7 +8,8 @@ const SONGS = 2;
 /** Nur Wege, neben denen es einen besseren gibt. YTMUSIC, „frisch“ und die einzigen Wege einer Quelle werden immer versucht. */
 const SKIPPABLE = /^(yt-direct:(?!YTMUSIC$|frisch$)|invidious:|piped:|jiosaavn:signed$)/;
 
-const wayOf = (key: string) => key.replace(/^match:[^:]+:/, '');
+/** Weg ohne Vorsatz des Künstler-Titel-Abgleichs: „match:yt:yt-direct:YTMUSIC“ → „yt-direct:YTMUSIC“. */
+export const wayOf = (key: string) => key.replace(/^match:[^:]+:/, '');
 
 const failed = new Map<string, { songs: Set<string>; until: number }>();
 

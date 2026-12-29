@@ -1,7 +1,7 @@
 import { getSetting, setSetting } from '@/database/settingsRepo';
 
 import { logMetrics, metricsAllowed, onConsentChange, reportWarning, whenConsentLoaded } from './observe';
-import { HOST_UNREACHABLE } from './streams/health';
+import { HOST_UNREACHABLE, wayOf } from './streams/health';
 
 /**
  * Tageszusammenfassung der Wiedergabe für Expo Observe (Ereignis `playback.daily`). Gezählt wird nur mit der
@@ -72,17 +72,35 @@ const newDay = (day: string): DayStats => ({
 export function failCode(reason: string): string {
   if (/App war angehalten/.test(reason)) return 'angehalten';
   if (reason.startsWith(HOST_UNREACHABLE)) return 'Server-nicht-erreichbar';
-  if (/kein PO-Token/.test(reason)) return /zeitüberschreitung|timed? ?out/i.test(reason) ? 'Token-Zeitlimit' : 'kein-Token';
+  if (/kein PO-Token/.test(reason)) return tokenCode(reason);
   const status = /HTTP (\d{3})/.exec(reason)?.[1];
   if (status) return status;
-  if (/network request failed|fetch failed|failed to fetch|unable to resolve host|failed to connect|connection (reset|refused|closed|abort)|offline/i.test(reason)) return 'kein-Netz';
+  if (NO_NET.test(reason)) return 'kein-Netz';
   if (/zeitüberschreitung|timed? ?out|\babort(ed)?\b/i.test(reason)) return 'Zeitlimit';
   if (/Hörprobe/.test(reason)) return 'Hörprobe';
   return /\b([A-Z][A-Z_]{3,})\b/.exec(reason.replace(/\([A-Z_]+\)/g, ''))?.[1] ?? 'sonst';
 }
 
-/** Zählt als Ablehnung durch YouTube (nicht: kein Internet, Zeitlimit, angehaltene App). */
-const isRejection = (code: string) => code === '403' || code === 'kein-Token';
+const NO_NET = /network request failed|fetch failed|failed to fetch|unable to resolve host|failed to connect|connection (reset|refused|closed|abort)|offline/i;
+
+/**
+ * Warum kein PO-Token kam. Abgelehnt hat YouTube nur, wenn es geantwortet hat: Create/GenerateIT mit HTTP 4xx
+ * (`Token-403` …) oder eine Antwort ohne brauchbaren Inhalt (`Token-abgelehnt`). Netz, Hintergrund, Zeitlimit,
+ * Serverstörung (5xx) und BotGuard in der WebView liegen nicht an einer Ablehnung.
+ */
+function tokenCode(reason: string): string {
+  const status = /PO-Token: \w+ HTTP (\d{3})/.exec(reason)?.[1];
+  if (status) return `Token-${status}`;
+  if (NO_NET.test(reason)) return 'Token-kein-Netz';
+  if (/WebView nicht bereit|im Hintergrund/i.test(reason)) return 'Token-Hintergrund';
+  if (/zeitüberschreitung|timed? ?out|\babort(ed)?\b/i.test(reason)) return 'Token-Zeitlimit';
+  if (/unerwartete Antwort|Challenge unlesbar|Challenge ohne|GenerateIT ohne/.test(reason)) return 'Token-abgelehnt';
+  if (/BotGuard|Minter|Token ungültig/.test(reason)) return 'Token-BotGuard';
+  return 'Token-sonst';
+}
+
+/** Zählt als Ablehnung durch YouTube: HTTP 403 beim Abruf oder ein Token, den YouTube verweigert hat. */
+const isRejection = (code: string) => code === '403' || code === 'Token-abgelehnt' || /^Token-4\d\d$/.test(code);
 
 function today(now: number): DayStats {
   const day = dayOf(now);
@@ -137,7 +155,7 @@ export function noteWay(key: string, ok: boolean, reason = '', songId = '', now 
     if (ok) way.ok++;
     else way.fail[code] = (way.fail[code] ?? 0) + 1;
   });
-  if (!ok && YTMUSIC_WAYS.has(key) && isRejection(code) && songId && loaded && metricsAllowed()) checkRejections(songId, now);
+  if (!ok && YTMUSIC_WAYS.has(wayOf(key)) && isRejection(code) && songId && loaded && metricsAllowed()) checkRejections(songId, now);
 }
 
 function checkRejections(songId: string, now: number) {
@@ -146,13 +164,18 @@ function checkRejections(songId: string, now: number) {
   const songs = Object.keys(state.rejects).length;
   const day = dayOf(now);
   if (songs < REJECT_SONGS || state.warned === day) return;
-  const reasons = state.current?.ways ?? {};
+  // Fehlercodes je Weg, auch aus dem Abgleich („match:yt:yt-direct:YTMUSIC“) zusammengezählt.
+  const fails: Record<string, Record<string, number>> = {};
+  for (const [key, way] of Object.entries(state.current?.ways ?? {})) {
+    const k = wayOf(key);
+    if (!YTMUSIC_WAYS.has(k)) continue;
+    const into = (fails[k] ??= {});
+    for (const [code, n] of Object.entries(way.fail)) into[code] = (into[code] ?? 0) + n;
+  }
   const sent = reportWarning('YouTube-Ablehnung', `YouTube lehnt YTMUSIC ab: ${songs} Songs in 24 h`, {
     'homebeat.art': 'youtube-ablehnung',
     'homebeat.songs': songs,
-    ...Object.fromEntries(
-      [...YTMUSIC_WAYS].filter((k) => reasons[k]).map((k) => [`homebeat.${k}`, codes(reasons[k].fail)]),
-    ),
+    ...Object.fromEntries(Object.entries(fails).map(([k, f]) => [`homebeat.${k}`, codes(f)])),
   });
   if (sent) state.warned = day;
   scheduleSave();
