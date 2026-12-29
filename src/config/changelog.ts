@@ -22,6 +22,25 @@ const ios = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? items : []);
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-29-0.7.1',
+    date: '29.12.2026',
+    title: 'Playlist-Bilder und Lautstärke',
+    items: [
+      'Neu: Eigenes Bild oder Emoji für jede Playlist',
+      'Neu: Pfeil an Playlists zeigt, ob alles offline ist',
+      'Neu: „Erkannt“ zeigt nur die letzten 24 Stunden',
+      'Neu: Ältere erkannte Songs unter Einstellungen → Bibliothek',
+      'Besser: Downloads verwaltest du jetzt in den Einstellungen',
+      ...android(
+        'Neu: Lautstärke direkt im Fenster „Wiedergabe auf“',
+        'Neu: Zeigt, über welchen Lautsprecher die Musik läuft',
+        'Neu: Fehlerberichte an Sascha, nur wenn du zustimmst',
+        'Neu: Bericht direkt aus der App an Sascha senden',
+        'Behoben: Keine leere HomeBeat-Anzeige mehr in der Benachrichtigung',
+      ),
+    ],
+  },
+  {
     id: '2026-12-28-songerkennung',
     date: '28.12.2026',
     title: 'Songs erkennen',
