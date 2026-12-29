@@ -2,6 +2,7 @@ import TrackPlayer from '@rntp/player';
 
 import { AudioPlayerService } from './AudioPlayerService';
 import { AutoService } from './AutoService';
+import { loadErrorLog } from './errorLog';
 import { noteStart } from './startLog';
 
 /**
@@ -16,6 +17,7 @@ TrackPlayer.registerPlaybackSession(() => {
   // Update-Prüfung im Hintergrund eine leere Mediensitzung („HomeBeat wird ausgeführt“, v9.3 Block 2).
   AudioPlayerService.listen();
   AutoService.setup();
+  void loadErrorLog();
 });
 
 /** Die Oberfläche startet (aus index.ts): jetzt den Player einrichten. */

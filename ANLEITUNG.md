@@ -167,8 +167,10 @@ Für alles außer neuen nativen Teilen (siehe [Neue APK](#neue-apk-bauen)).
 ```bash
 npx tsc --noEmit
 npm test
-npx eas-cli@latest update --channel preview --message "Kurz, was sich ändert" --environment preview
+npx eas-cli@latest update --channel preview --message "Kurz, was sich ändert" --environment preview --upload-source-maps
 ```
+
+`--upload-source-maps` (EAS CLI ab 24.9.0) sorgt dafür, dass Fehlerberichte aus diesem Update im Expo-Dashboard auf die richtige Stelle im Quelltext zeigen. Bei der APK erledigt das `eas.json` (`uploadSourceMaps`, `uploadDebugSymbols`; EAS CLI ab 28.3.0).
 
 Vorher in `src/config/changelog.ts` eintragen, was neu ist. Die Punkte erscheinen im Fenster „Was ist neu“.
 
@@ -218,6 +220,25 @@ Danach auf [expo.dev](https://expo.dev) → Projekt homebeat → Builds den iOS-
 **Updates:** `eas update` auf dem Kanal `preview` erreicht iPhone und Android zugleich, solange die `version` in `app.json` gleich ist. Erhöhst du sie, baue **beide** neu. Den Hinweis aus `app.latestVersion` sehen auch iPhones, dort ohne Link zur APK. Verteile die neue IPA dann selbst.
 
 Die Kennung `de.saschaneumann.homebeat` nie ändern, sonst gilt HomeBeat auf dem iPhone als neue, leere App.
+
+## Fehlerberichte (Expo Observe)
+
+Ab APK 0.7.1. Beim ersten Start fragt HomeBeat: „Fehlerberichte automatisch an Sascha senden?“ Nur bei „Ja“ gehen Meldungen raus, ändern lässt sich das unter Einstellungen → Privatsphäre → „Fehlerberichte senden“.
+
+- **Was gemeldet wird:** Abstürze (der Fehlertext ohne Token) und endgültige Abspielfehler, also Fehler, nach denen kein Weg mehr ging: Quelle, versuchte Wege und HTTP-Status, ohne Songtitel. Dieselbe Ursache höchstens einmal pro Stunde. Keine Playlists, kein Verlauf, keine Suchen, keine Nutzungsstatistik. In der privaten Sitzung geht nichts raus.
+- **Bericht direkt senden:** Einstellungen → Diagnose oder Über HomeBeat → „Bericht direkt senden“. Nachricht und freiwilliger Name, davor eine Vorschau. Ohne Internet bleibt der Bericht auf dem Handy und geht mit, sobald Internet da ist. Ob er angekommen ist, kann das Handy nicht sicher sagen; das zeigt nur das Dashboard.
+- **Ansehen:** [expo.dev](https://expo.dev) → Projekt homebeat → Observe → Errors. Ein Bericht heißt dort „Bericht“, ein Abspielfehler „Abspielfehler“; die Nachricht steht bei den Attributen (`homebeat.nachricht`).
+- **Nur Fehler:** HomeBeat schickt keine Metriken (`sampleRate: 0`) und keine Netzwerk-Spuren, kein Abo nötig. Wie viel das kostenlose Kontingent erlaubt, steht auf expo.dev unter Billing.
+
+**So prüfst du es mit der Test-APK:**
+1. APK installieren und öffnen. Nach „Was ist neu“ kommt die Frage nach den Fehlerberichten → „Ja“.
+2. Einstellungen → Diagnose → „Testfehler senden“. HomeBeat kurz in den Hintergrund schicken (Home-Taste), damit er abgeschickt wird.
+3. Nach ein paar Minuten steht „Testfehler“ im Dashboard unter Errors.
+4. „Bericht direkt senden“: Nachricht schreiben, Vorschau ansehen, senden. Danach erscheint „Bericht“ im Dashboard.
+5. Im Flugmodus senden → Hinweis „Wird gesendet, sobald Internet da ist“. Flugmodus aus, App in den Hintergrund → der Bericht kommt nach.
+6. Privatsphäre → „Fehlerberichte senden“ aus → „Testfehler senden“ ist in der Diagnose verschwunden.
+
+Auf dem iPhone gibt es die Fehlerberichte erst mit einer neuen IPA.
 
 ## Fern-Konfiguration ändern
 

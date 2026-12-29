@@ -34,18 +34,26 @@ export function ChangelogList({ entries }: { entries: readonly ChangelogEntry[] 
 }
 
 /** Fenster „Was ist neu in HomeBeat“: einmal nach einem Update (bzw. bei einer neuen Mitteilung). Liegt im RootLayout. */
-export function WhatsNewSheet({ ready }: { ready: boolean }) {
+/** `onDone`: geschlossen oder nichts zu zeigen – danach darf das nächste Fenster kommen. */
+export function WhatsNewSheet({ ready, onDone }: { ready: boolean; onDone?: () => void }) {
   const styles = useStyles();
   const [data, setData] = useState<WhatsNew | null>(null);
 
   useEffect(() => {
-    if (ready) pendingWhatsNew().then(setData).catch(() => undefined);
-  }, [ready]);
+    if (!ready) return;
+    pendingWhatsNew()
+      .catch(() => null)
+      .then((d) => {
+        setData(d);
+        if (!d) onDone?.();
+      });
+  }, [ready, onDone]);
 
   if (!data) return null;
   const close = () => {
     void markWhatsNewSeen(data).catch(() => undefined);
     setData(null);
+    onDone?.();
   };
   return (
     <Sheet visible title="Was ist neu in HomeBeat" onClose={close} closeButton={false}>

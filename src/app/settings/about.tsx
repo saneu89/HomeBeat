@@ -1,16 +1,15 @@
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import * as Updates from 'expo-updates';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
 
 import { ActionRow, Group, Row, SettingsPage, SwitchRow, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { ABOUT } from '@/config/about';
 import licenses from '@/config/licenses.json';
-import { songRecognitionAvailable, songRecognitionDiagnostics } from '@/providers/shazam';
-import { versionLines } from '@/services/DiagnosticsService';
-import { startLogLines } from '@/services/startLog';
-import { playbackErrorLines } from '@/services/errorLog';
+import { songRecognitionAvailable } from '@/providers/shazam';
+import { DirectReportSheet } from '@/components/DirectReportSheet';
+import { diagnosisReport } from '@/services/DiagnosticsService';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
 import { SOURCE_NAMES } from '@/types/UnifiedItem';
@@ -32,6 +31,8 @@ export default function AboutScreen() {
   // Bei der eingebauten Fassung ist das der Tag des APK-Builds, sonst der des Updates.
   const date = Updates.createdAt ? Updates.createdAt.toLocaleDateString('de-DE') : null;
   const [withReport, setWithReport] = useState(true);
+  const [direct, setDirect] = useState(false);
+  const diagnosis = useCallback(async () => (withReport ? diagnosisReport() : ''), [withReport]);
 
   const feedback = async () =>
     Share.share({
@@ -43,7 +44,7 @@ export default function AboutScreen() {
         '—',
         `HomeBeat ${version}${date ? ` (Stand ${date})` : ''}`,
         `Gerät: ${deviceText()}`,
-        ...(withReport ? ['', ...versionLines(), '', ...playbackErrorLines(), ...songRecognitionDiagnostics(), '', ...(await startLogLines())] : []),
+        ...(withReport ? ['', await diagnosisReport()] : []),
       ].join('\n'),
     });
 
@@ -76,8 +77,10 @@ export default function AboutScreen() {
       <Group title="Datenschutz">
         <Row
           desc={
-            'Keine Konten, kein Tracking, keine Werbung. Playlists, Favoriten, Verlauf und Einstellungen bleiben auf diesem Handy. ' +
-            'Zum Suchen und Abspielen fragt die App die Musikquellen direkt an – ohne eigenen Server dazwischen.'
+            'Keine Konten, keine Werbung, keine Nutzungsstatistik. Playlists, Favoriten, Verlauf und Einstellungen bleiben auf diesem Handy. ' +
+            'Zum Suchen und Abspielen fragt die App die Musikquellen direkt an – ohne eigenen Server dazwischen. ' +
+            'Nur wenn du zustimmst (Einstellungen → Privatsphäre), gehen Meldungen zu Abstürzen und endgültigen Abspielfehlern über Expo an Sascha: ' +
+            'was schiefging, App-Version, Handy-Modell und ungefähres Land, ohne Playlists, Verlauf oder Songtitel. Dasselbe gilt für Berichte, die du selbst sendest.'
           }
         />
         {songRecognitionAvailable() ? (
@@ -115,7 +118,9 @@ export default function AboutScreen() {
           onChange={setWithReport}
         />
         <ActionRow label="Feedback senden" desc="Öffnet das Teilen-Menü, z. B. für WhatsApp oder E-Mail" onPress={feedback} />
+        <ActionRow label="Bericht direkt senden" desc="Ohne Teilen-Menü, mit Vorschau. Geht an Sascha über Expo." onPress={() => setDirect(true)} />
       </Group>
+      <DirectReportSheet visible={direct} onClose={() => setDirect(false)} diagnosis={diagnosis} />
     </SettingsPage>
   );
 }

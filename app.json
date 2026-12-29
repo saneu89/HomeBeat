@@ -79,7 +79,8 @@
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
         }
-      ]
+      ],
+      ["expo-observe", { "consent": "not-granted" }]
     ],
     "experiments": {
       "typedRoutes": true,

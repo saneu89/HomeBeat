@@ -31,6 +31,7 @@ import { playerHeaders } from './streams/playerHeaders';
 import { deadWays, isTooShort, trueDuration } from './streams/health';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
+import { reportPlaybackFailure } from './observe';
 import { findLocalFile } from './localMusic';
 import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
@@ -343,6 +344,8 @@ async function load(options: LoadOptions): Promise<void> {
     if (token !== loadToken) return;
     const online = (await getNetworkStateAsync().catch(() => null))?.isConnected !== false;
     if (token !== loadToken) return;
+    // Ohne Internet oder im Offline-Modus ist nichts kaputt: nicht als Fehler melden.
+    const fault = online && !playbackSettings.get().offlineMode;
     failStop(
       entry,
       !(e instanceof StreamUnavailableError)
@@ -352,6 +355,7 @@ async function load(options: LoadOptions): Promise<void> {
           : online
             ? `„${entry.item.title}“ konnte über keine Quelle geladen werden.`
             : 'Keine Internetverbindung. Gerade spielen nur Songs, die auf dem Handy gespeichert sind.',
+      fault,
     );
   }
 }
@@ -364,11 +368,12 @@ function errorText(e: unknown): string {
  * Kein Weg hat funktioniert: Wiedergabe bei diesem Song anhalten – nie automatisch weiterspringen.
  * Der Fehler erscheint im Player und (über die Titel-Metadaten) in der Benachrichtigung/auf dem Sperrbildschirm.
  */
-function failStop(entry: QueueEntry, reason: string) {
+function failStop(entry: QueueEntry, reason: string, report = true) {
   const message = withoutToken(reason);
   const details = attemptState(entry.uid).log.map(withoutToken);
   playerStore.set({ loading: false, error: message, errorDetails: details });
   logPlaybackError({ song: songName(entry), message, details });
+  if (report) void reportPlaybackFailure(entry.item.source, message, details).catch(() => undefined);
   toast.show(message);
   TrackPlayer.pause();
   DlnaService.setPlaying(false);

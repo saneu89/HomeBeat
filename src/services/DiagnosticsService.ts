@@ -96,6 +96,11 @@ async function testRecognition(): Promise<string[]> {
 }
 
 /** Testet alle Quellen gleichzeitig und liefert den Bericht als Text. */
+/** Diagnose-Bericht ohne Test: Versionen, letzte Abspielfehler und Ladezeiten, Songerkennung, Starts der App. */
+export async function diagnosisReport(): Promise<string> {
+  return withoutToken([...versionLines(), '', ...playbackErrorLines(), ...songRecognitionDiagnostics(), '', ...(await startLogLines())].join('\n'));
+}
+
 export async function testSources(): Promise<string> {
   const results = await Promise.all([...PROVIDERS.filter((p) => p.id !== 'local').map(testProvider), testRecognition()]);
   const report = [
