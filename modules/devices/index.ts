@@ -12,7 +12,6 @@ export interface CastState {
 interface DevicesModule {
   beginWork(id: number): Promise<void>;
   endAllWork(): Promise<void>;
-  showOutputSwitcher(): Promise<boolean>;
   searchCast(on: boolean): Promise<void>;
   connectCast(id: string): Promise<boolean>;
   disconnectCast(): Promise<void>;

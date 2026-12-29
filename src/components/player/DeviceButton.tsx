@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 
 import { PillButton } from '@/components/ui/PillButton';
+import { Slider } from '@/components/ui/Slider';
+import { outputLabel, setVolume, useSound } from '@/services/sound';
 import { Sheet } from '@/components/ui/Sheet';
 import { useCast } from '@/services/castStore';
 import { DlnaService } from '@/services/dlna/DlnaService';
@@ -42,13 +44,8 @@ export function useConnectedDevice(): string | null {
   return cast.state === 'connected' ? cast.device : dlna.state === 'connected' ? (dlna.device?.name ?? null) : null;
 }
 
-async function openOutputSwitcher() {
-  const shown = await Devices?.showOutputSwitcher().catch(() => false);
-  if (shown) return;
-  // Vor Android 11 (und auf manchen Handys) gibt es die Auswahl nicht.
-  toast.show('Dein Handy hat keine Geräteauswahl. Verbinde das Gerät in den Bluetooth-Einstellungen.', 4000);
-  Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => undefined);
-}
+const openBluetoothSettings = () =>
+  Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => toast.show('Die Bluetooth-Einstellungen ließen sich nicht öffnen.'));
 
 export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
@@ -67,16 +64,27 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
   }, [visible]);
 
   const here = state === 'none' && dlna.state === 'none';
+  const sound = useSound(visible && here);
+  const output = sound ? outputLabel(sound.output) : null;
+  // DLNA: Wert vom Gerät; 'fixed' = es lässt sich von hier nicht einstellen.
+  const [dlnaVolume, setDlnaVolume] = useState<number | 'fixed' | null>(null);
+  const dlnaReady = visible && dlna.state === 'connected';
+  useEffect(() => {
+    setDlnaVolume(null);
+    if (!dlnaReady) return;
+    let live = true;
+    DlnaService.getVolume().then((v) => live && setDlnaVolume(v ?? 'fixed'));
+    return () => {
+      live = false;
+    };
+  }, [dlnaReady]);
   const disconnect = () => {
     if (state !== 'none') Devices?.disconnectCast().catch(() => undefined);
     void DlnaService.disconnect();
   };
   const connectDlna = (d: DlnaDevice) =>
     DlnaService.connect(d).catch((e: unknown) => toast.show(`„${d.name}“ antwortet nicht: ${errorText(e)}`, 4000));
-  const changeVolume = (step: number) =>
-    DlnaService.changeVolume(step)
-      .then((v) => v !== null && toast.show(`Lautstärke ${v} %`))
-      .catch(() => toast.show('Das Gerät lässt die Lautstärke nicht ändern.'));
+  const changeVolume = (step: number) => DlnaService.changeVolume(step).then((v) => setDlnaVolume(v ?? 'fixed'));
   const connect = async (id: string, name: string) => {
     await DlnaService.disconnect();
     const ok = await Devices?.connectCast(id).catch(() => false);
@@ -90,19 +98,28 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
     <Sheet visible={visible} title="Wiedergabe auf" onClose={onClose}>
       <View>
         <DeviceRow
-          icon="phone-portrait-outline"
-          name="Dieses Handy"
-          desc={here ? 'Samt verbundener Kopfhörer und Bluetooth' : 'Verbindung trennen und hier weiterhören'}
+          icon={output && sound?.output.kind === 'bluetooth' ? 'bluetooth' : output ? 'headset-outline' : 'phone-portrait-outline'}
+          name={output ?? 'Dieses Handy'}
+          desc={!here ? 'Verbindung trennen und hier weiterhören' : output ? 'Am Handy verbunden' : sound ? 'Lautsprecher des Handys' : undefined}
           active={here}
           onPress={() => (here ? onClose() : disconnect())}
         />
+        {sound ? (
+          <View style={styles.slider}>
+            <Ionicons name="volume-low-outline" size={18} color={colors.textMuted} />
+            <View style={styles.texts}>
+              <Slider label="Lautstärke" value={sound.volume} max={sound.max} onChange={(v) => void setVolume(v)} />
+            </View>
+            <Ionicons name="volume-high-outline" size={18} color={colors.textMuted} />
+          </View>
+        ) : null}
         <DeviceRow
           icon="bluetooth-outline"
-          name="Kopfhörer und Bluetooth"
-          desc="Auswahl von Android öffnen"
+          name="Bluetooth-Gerät verbinden"
+          desc="Öffnet die Bluetooth-Einstellungen"
           onPress={() => {
             onClose();
-            void openOutputSwitcher();
+            void openBluetoothSettings();
           }}
         />
       </View>
@@ -110,7 +127,10 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
       <View>
         <Text style={styles.label}>Lautsprecher und Fernseher im WLAN</Text>
         {device && state !== 'none' ? (
-          <DeviceRow icon="tv-outline" name={device} desc={state === 'connecting' ? 'Wird verbunden …' : 'Verbunden'} active={state === 'connected'} busy={state === 'connecting'} />
+          <>
+            <DeviceRow icon="tv-outline" name={device} desc={state === 'connecting' ? 'Wird verbunden …' : 'Verbunden'} active={state === 'connected'} busy={state === 'connecting'} />
+            {state === 'connected' ? <Text style={[styles.hint, styles.volume]}>Lautstärke bitte am Gerät einstellen.</Text> : null}
+          </>
         ) : null}
         {dlna.device ? (
           <DeviceRow
@@ -121,12 +141,14 @@ export function DeviceSheet({ visible, onClose }: { visible: boolean; onClose: (
             busy={dlna.state === 'connecting'}
           />
         ) : null}
-        {dlna.state === 'connected' && dlna.device?.volume ? (
+        {dlna.state === 'connected' && typeof dlnaVolume === 'number' ? (
           <View style={styles.volume}>
-            <Text style={[styles.hint, styles.texts]}>Lautstärke am Gerät</Text>
+            <Text style={[styles.hint, styles.texts]}>Lautstärke am Gerät: {dlnaVolume} %</Text>
             <PillButton label="Leiser" onPress={() => void changeVolume(-4)} />
             <PillButton label="Lauter" onPress={() => void changeVolume(4)} />
           </View>
+        ) : dlna.state === 'connected' && dlnaVolume === 'fixed' ? (
+          <Text style={[styles.hint, styles.volume]}>Lautstärke bitte am Gerät einstellen.</Text>
         ) : null}
         {others.map((d) => (
           <DeviceRow key={d.id} icon="tv-outline" name={d.name} desc={d.description ?? undefined} onPress={() => void connect(d.id, d.name)} />
@@ -207,6 +229,7 @@ const useStyles = themedStyles(({ colors }) => ({
     color: colors.accentTextSoft,
     marginBottom: spacing.sm,
   },
+  slider: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm },
   volume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
   searching: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   hint: { color: colors.textMuted, fontSize: fonts.size.caption, lineHeight: 17 },

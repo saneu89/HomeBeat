@@ -17,11 +17,26 @@ private val ICONS = listOf("Standard", "Dunkel", "Bunt")
 
 class SystemModule : Module() {
   private var equalizer: SoundEqualizer? = null
+  private var sound: SoundOutput? = null
+
+  private fun sound(): SoundOutput =
+    sound ?: SoundOutput(requireContext().applicationContext) { sendEvent("onSoundChange", it) }.also { sound = it }
 
   private fun requireContext(): Context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   override fun definition() = ModuleDefinition {
     Name("HomeBeatSystem")
+
+    Events("onSoundChange")
+
+    // Lautstärke der Musik (0 bis max) und Gerät, über das sie klingt: { volume, max, output: { name, kind } }.
+    Function("sound") { sound().state() }
+
+    AsyncFunction("setVolume") { value: Int -> sound().setVolume(value) }
+
+    OnStartObserving("onSoundChange") { sound().start() }
+
+    OnStopObserving("onSoundChange") { sound?.stop() }
 
     // Fünf Werte in dB (60 Hz bis 14 kHz), leer = aus; false = auf diesem Handy oder gerade nicht möglich.
     AsyncFunction("setEqualizer") { gains: List<Double>, promise: Promise ->
@@ -62,6 +77,8 @@ class SystemModule : Module() {
     }
 
     OnDestroy {
+      sound?.stop()
+      sound = null
       equalizer?.release()
       equalizer = null
     }

@@ -79,6 +79,12 @@ const seen = new Set<string>();
 /** Verbundenes Gerät; nach dem Trennen laufen wartende Befehle ins Leere. */
 const connected = () => (isDlna() ? dlnaStore.get().device : null);
 
+async function readVolume(device: DlnaDevice): Promise<number | null> {
+  const raw = xmlValue(await command(device, RENDERING, 'GetVolume', { Channel: 'Master' }), 'CurrentVolume')?.trim();
+  const value = raw ? Number(raw) : NaN; // Number('') wäre 0
+  return Number.isFinite(value) ? value : null;
+}
+
 async function found(location: string) {
   if (seen.has(location)) return;
   seen.add(location);
@@ -249,15 +255,28 @@ export const DlnaService = {
     }).catch(() => undefined);
   },
 
-  /** Lautstärke des Geräts um `step` (Prozentpunkte) ändern; liefert den neuen Wert. */
+  /** Lautstärke des Geräts (0–100); null = das Gerät nennt keine. */
+  async getVolume(): Promise<number | null> {
+    const device = connected();
+    if (!device?.volume) return null;
+    return inOrder(() => readVolume(device)).catch(() => null);
+  },
+
+  /**
+   * Lautstärke um `step` (Prozentpunkte) ändern; liefert den Wert, den das Gerät danach meldet. null = es lässt sich
+   * so nicht einstellen (Befehl abgelehnt oder Wert unverändert) – dann bitte am Gerät.
+   */
   async changeVolume(step: number): Promise<number | null> {
     const device = connected();
     if (!device?.volume) return null;
     return inOrder(async () => {
-      const now = Number(xmlValue(await command(device, RENDERING, 'GetVolume', { Channel: 'Master' }), 'CurrentVolume'));
-      const next = Math.max(0, Math.min(100, (Number.isFinite(now) ? now : 0) + step));
+      const now = await readVolume(device);
+      if (now === null) return null;
+      const next = Math.max(0, Math.min(100, now + step));
+      if (next === now) return now;
       await command(device, RENDERING, 'SetVolume', { Channel: 'Master', DesiredVolume: next });
-      return next;
-    });
+      const after = await readVolume(device);
+      return after !== null && after !== now ? after : null;
+    }).catch(() => null);
   },
 };

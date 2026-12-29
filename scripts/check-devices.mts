@@ -208,5 +208,16 @@ const cast = (state: string) => native.emit('onCastChange', { available: true, s
   ok('Arbeit im Hintergrund hält die App wach');
 }
 
+// ── Gerät, über das die Musik klingt (v9.3, Block 6) ──
+{
+  const { outputLabel } = await import('../src/services/sound.ts');
+  assert.equal(outputLabel({ kind: 'phone', name: 'SM-G991B' }), null, 'Handy selbst: „Dieses Handy“');
+  assert.equal(outputLabel({ kind: 'bluetooth', name: 'MEGABOOM 3' }), 'MEGABOOM 3 (Bluetooth)');
+  assert.equal(outputLabel({ kind: 'bluetooth', name: ' ' }), 'Bluetooth-Gerät (Bluetooth)');
+  assert.equal(outputLabel({ kind: 'wired', name: 'Headset' }), 'Kopfhörer mit Kabel');
+  assert.equal(outputLabel({ kind: 'usb', name: '' }), 'USB-Gerät (USB)');
+  ok('Name des Ausgabegeräts');
+}
+
 console.log(`Alle ${n} Tests für Auto & Geräte bestanden.`);
 process.exit(0);

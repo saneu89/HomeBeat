@@ -41,7 +41,7 @@ Im Flugzeug hilft der **Offline-Modus** (Einstellungen → Downloads & Speicher)
 
 - **Fernseher und Lautsprecher im WLAN:** Tippe im Player auf das Lautsprecher-Symbol und wähle das Gerät. Handy und Gerät müssen im selben WLAN sein, nicht im Gäste-WLAN.
 - Bei Geräten mit dem Zusatz „DLNA“ muss HomeBeat auf dem Handy weiterlaufen.
-- **Bluetooth und Kopfhörer:** wie gewohnt in Android verbinden.
+- **Bluetooth und Kopfhörer:** wie gewohnt in Android verbinden. Im Player öffnet das Lautsprecher-Symbol „Wiedergabe auf“: Dort steht, worüber die Musik gerade klingt (z. B. „MEGABOOM 3 (Bluetooth)“), mit einem Regler für die Lautstärke. „Bluetooth-Gerät verbinden“ öffnet die Bluetooth-Einstellungen. Bei Fernsehern und Lautsprechern im WLAN erscheint die Lautstärke nur, wenn sie sich von HomeBeat aus einstellen lässt, sonst „Lautstärke bitte am Gerät einstellen“.
 - **Android Auto:** Einstellungen → Auto & Geräte erklärt, was du einmal einstellen musst. Oben im Auto gibt es die Reiter Start, Bibliothek, Radio und Suchen. Unter „Suchen“ stehen deine letzten Suchen vom Handy, erkannte Songs und deine Künstler von A bis Z.
 
 ## Updates

@@ -10,7 +10,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
-import androidx.mediarouter.app.SystemOutputSwitcherDialogController
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
@@ -72,11 +71,6 @@ class DevicesModule : Module() {
 
     AsyncFunction("endAllWork") {
       if (wakeLock.isHeld) wakeLock.release()
-    }.runOnQueue(Queues.MAIN)
-
-    // Auswahl der Tonausgabe von Android (Handy, Kopfhörer, Bluetooth); false = gibt es auf diesem Handy nicht.
-    AsyncFunction("showOutputSwitcher") {
-      SystemOutputSwitcherDialogController.showDialog(appContext.currentActivity ?: requireContext())
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("searchCast") { on: Boolean ->
