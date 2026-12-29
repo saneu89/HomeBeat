@@ -33,7 +33,7 @@ const stubs: Record<string, string> = {
     };`),
   // Musikdateien des nativen Moduls „LocalMusic“; `fail` lässt das Lesen scheitern.
   'expo': js(`
-    export const music = { files: [], fail: false };
+    export const music = { files: [], fail: false, callListeners: [] };
     /** Modul „Devices“: native.emit('onCastChange', …), native.work = angefangene Arbeiten. */
     export const native = { on: {}, work: [], ended: 0, emit: (event, data) => native.on[event]?.(data) };
     const devices = {
@@ -56,7 +56,7 @@ const stubs: Record<string, string> = {
     };
     /** Mikrofon von expo-audio: \`audio.module\` vor dem Import setzen (check-shazam), sonst fehlt es wie in älteren APKs. */
     export const audio = { module: null };
-    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : name === 'ExpoAudio' ? audio.module : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
+    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : name === 'ExpoAudio' ? audio.module : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; }, addListener: (event, l) => { const entry = { event, l }; music.callListeners.push(entry); return { remove: () => { music.callListeners = music.callListeners.filter((e) => e !== entry); } }; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
   // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen.

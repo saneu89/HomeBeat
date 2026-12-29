@@ -122,6 +122,8 @@ const recordSkip = (item: UnifiedItem) => (privateSession.get() ? Promise.resolv
 
 /** Ohne Audio-Fokus pausiert Android bei Anrufen nicht mehr – das übernimmt die Anruf-Erkennung des Moduls local-music. */
 let pausedForCall = false;
+/** Anruf-Erkennung nur, solange der Player ohne Audio-Fokus läuft; je Einrichten neu, damit sie zur aktuellen Einstellung passt. */
+let callSubscription: { remove: () => void } | undefined;
 function onCallChange({ inCall }: { inCall: boolean }) {
   if (inCall && TrackPlayer.isPlaying()) {
     pausedForCall = true;
@@ -490,7 +492,9 @@ function close(position: number) {
  * `closed` merkt sich Song und Stelle.
  */
 function releaseWhenHidden() {
-  if (!setupDone || !closed || AppState.currentState === 'active' || isDlna() || isCasting()) return;
+  if (!setupDone || AppState.currentState === 'active' || isDlna() || isCasting() || isPlaceholder() || playerStore.get().loading) return;
+  // Geöffnet, nichts gespielt, verlassen: auch dann bleibt sonst die leere Sitzung.
+  if (!closed && currentEntry()) return;
   TrackPlayer.destroy();
   setupDone = false;
 }
@@ -755,7 +759,7 @@ export const AudioPlayerService = {
     if (setupDone) return;
     setupDone = true;
     notePlayerSetup(reason);
-    // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
+    // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App oder nach `releaseWhenHidden`.
     // Ohne das Modul fehlt die Anruf-Erkennung und auch der Schalter (iOS, Einstellung aus einer Android-Sicherung).
     const mixWithOthers = !!LocalMusic && playbackSettings.get().mixWithOthers;
     TrackPlayer.setupPlayer({
@@ -799,9 +803,10 @@ export const AudioPlayerService = {
       stop: () => close(TrackPlayer.getProgress().position),
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
+    callSubscription?.remove();
+    callSubscription = mixWithOthers ? LocalMusic?.addListener('onCallChange', onCallChange) : undefined;
     if (subscribed) return;
     subscribed = true;
-    if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     castStore.subscribe(onCastChange);
     dlnaStore.subscribe(onDlnaChange);
     Devices?.addListener('onBluetoothConnected', () => {

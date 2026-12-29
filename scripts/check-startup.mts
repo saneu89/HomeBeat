@@ -29,6 +29,9 @@ const { AudioPlayerService } = await import('../src/services/AudioPlayerService.
 const { startLogLines } = await import('../src/services/startLog.ts');
 const { getProvider } = await import('../src/providers/index.ts');
 const { getDb } = await import('../src/database/db.ts');
+const { playerStore } = await import('../src/services/playerStore.ts');
+const { playbackSettings } = await import('../src/services/playbackSettings.ts');
+const { music } = (await import('expo')) as unknown as { music: { callListeners: { event: string; l: (e: { inCall: boolean }) => void }[] } };
 const { toggleFavorite } = await import('../src/database/trackRepo.ts');
 await getDb();
 await toggleFavorite(song('Favorit'));
@@ -81,6 +84,47 @@ getProvider('yt')!.fallbackStreamAttempts = undefined;
   assert.equal(player.setups, 2, 'neu eingerichtet');
   assert.deepEqual(player.seeks, [42], 'an der gemerkten Stelle');
   ok('Stopp bei unsichtbarer App beendet die Sitzung, Play setzt an derselben Stelle fort');
+}
+
+// ── 4 Geöffnet, nichts gespielt, verlassen → Sitzung endet; nicht beim Laden ──
+{
+  AppState.change('active');
+  playerStore.set({ queue: [], index: 0, loading: false, error: null });
+  player.queue = [];
+  const before = player.destroyed ?? 0;
+  playerStore.set({ loading: true });
+  AppState.change('background');
+  assert.equal(player.destroyed ?? 0, before, 'während des Ladens bleibt sie');
+  playerStore.set({ loading: false });
+  AppState.change('active');
+  AppState.change('background');
+  assert.equal(player.destroyed, before + 1, 'ohne Titel → beendet');
+  ok('Ohne geladenen Titel endet die Sitzung beim Verlassen, nicht während des Ladens');
+}
+
+// ── 5 Anruf-Erkennung folgt der Einstellung bei jedem Einrichten, nie doppelt ──
+{
+  const calls = () => music.callListeners.filter((e) => e.event === 'onCallChange');
+  assert.equal(calls().length, 0, 'exklusiv: keine Anruf-Erkennung');
+  playbackSettings.set({ mixWithOthers: true });
+  AppState.change('active');
+  startUi();
+  assert.equal(calls().length, 1, 'nach dem Neueinrichten mit „Neben anderen Apps“ angemeldet');
+  player.playing = true;
+  calls()[0].l({ inCall: true });
+  assert.equal(player.playing, false, 'Anruf pausiert');
+  calls()[0].l({ inCall: false });
+  assert.equal(player.playing, true, 'danach weiter');
+  AppState.change('background');
+  AppState.change('active');
+  startUi();
+  assert.equal(calls().length, 1, 'kein doppelter Listener');
+  playbackSettings.set({ mixWithOthers: false });
+  AppState.change('background');
+  AppState.change('active');
+  startUi();
+  assert.equal(calls().length, 0, 'wieder exklusiv: abgemeldet (Android pausiert selbst)');
+  ok('Anruf-Erkennung nach jedem Einrichten passend zur Einstellung, ohne doppelten Listener');
 }
 
 console.log(`Alle ${n} Tests für den Start bestanden.`);
