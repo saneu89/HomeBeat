@@ -6,7 +6,7 @@ import TrackPlayer, {
   type MediaItem,
 } from '@rntp/player';
 
-import { getNetworkStateAsync } from 'expo-network';
+import { getNetworkStateAsync, NetworkStateType } from 'expo-network';
 import { AppState, Platform } from 'react-native';
 
 import { getCachedPlay, listCachedPlays } from '@/database/playCacheRepo';
@@ -31,6 +31,7 @@ import { playerHeaders } from './streams/playerHeaders';
 import { deadWays, isTooShort, trueDuration } from './streams/health';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
+import { noteSongStart, noteStall, type NetKind, type StartKind } from './playbackStats';
 import { reportPlaybackFailure } from './observe';
 import { findLocalFile } from './localMusic';
 import { PlayCache } from './PlayCache';
@@ -179,10 +180,22 @@ async function resolveEntry(entry: QueueEntry, token: number, lossless: ResolveO
   return result;
 }
 
+const startKind = (key: string | undefined): StartKind => (key === 'local:cache' ? 'cache' : key === 'local' || key === 'local:datei' ? 'handy' : 'stream');
+async function netKind(): Promise<NetKind> {
+  const type = (await getNetworkStateAsync().catch(() => null))?.type;
+  return type === NetworkStateType.WIFI || type === NetworkStateType.ETHERNET ? 'wlan' : type === NetworkStateType.CELLULAR ? 'mobil' : 'sonst';
+}
+/** Tageszusammenfassung: ein Song spielt (angetippt mit Ladezeit, vorgeladen ohne). */
+const countStart = (uid: string, ms?: number) => {
+  const kind = startKind(resolved.get(uid)?.attemptKey);
+  void netKind().then((net) => noteSongStart(kind, net, ms));
+};
+
 /** Erster Ton nach dem Antippen: Ladezeit für die Diagnose festhalten. */
 function noteStart() {
   const entry = currentEntry();
   if (!entry || isPlaceholder() || starting?.uid !== entry.uid || playerStore.get().loading) return;
+  countStart(entry.uid, Date.now() - starting.at);
   const details = [...(resolved.get(entry.uid)?.timing ?? []), `Player bis zum ersten Ton ${Date.now() - (starting.handed ?? starting.at)} ms`];
   measured = { uid: entry.uid, entry: logStart({ song: songName(entry), message: `${((Date.now() - starting.at) / 1000).toFixed(1)} s bis zum ersten Ton`, details }), stalls: 0 };
   starting = undefined;
@@ -199,6 +212,7 @@ function noteBuffering(state: PlaybackState) {
   const { position, buffered } = TrackPlayer.getProgress();
   if (state === PlaybackState.Buffering && !playerStore.get().loading && Date.now() - lastSeek > SEEK_MS) stall ??= { uid: entry.uid, at: Date.now(), position };
   if (state !== PlaybackState.Ready || !stall) return;
+  if (stall.uid === entry.uid) noteStall();
   if (stall.uid === entry.uid && ++measured.stalls <= MAX_STALLS) {
     measured.entry.details.push(`Nachgeladen bei ${formatDuration(stall.position)}: ${((Date.now() - stall.at) / 1000).toFixed(1)} s (danach ${Math.max(0, Math.round(buffered - position))} s Vorrat)`);
   }
@@ -537,6 +551,7 @@ function onTransition(mediaId: string | undefined, finished: boolean) {
   if (result) {
     stall = undefined;
     measured = { uid: entry.uid, entry: logStart({ song: songName(entry), message: 'vorgeladen', details: [...(result.timing ?? [])] }), stalls: 0 };
+    countStart(entry.uid);
     publishNowPlaying(entry, result);
     if (isDlna()) void DlnaService.load(entry.item, result.stream, true);
   }

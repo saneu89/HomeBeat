@@ -3,6 +3,7 @@ import TrackPlayer from '@rntp/player';
 import { AudioPlayerService } from './AudioPlayerService';
 import { AutoService } from './AutoService';
 import { loadErrorLog } from './errorLog';
+import { startPlaybackStats } from './playbackStats';
 import { noteStart } from './startLog';
 
 /**
@@ -18,6 +19,7 @@ TrackPlayer.registerPlaybackSession(() => {
   AudioPlayerService.listen();
   AutoService.setup();
   void loadErrorLog();
+  void startPlaybackStats(); // sendet abgeschlossene Tage (nur mit Zustimmung)
 });
 
 /** Die Oberfläche startet (aus index.ts): jetzt den Player einrichten. */

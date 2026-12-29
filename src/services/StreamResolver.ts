@@ -13,6 +13,7 @@ import { findLocalFile, localFormat, type LocalTrack } from './localMusic';
 import { losslessAttempts } from './lossless';
 import { bestMatch } from './matching';
 import { OFFLINE_MESSAGE, playbackSettings } from './playbackSettings';
+import { noteWay } from './playbackStats';
 import { remoteConfig } from './RemoteConfigService';
 import { assertStreamReadable } from './streams/fetchUtils';
 import { deadWays, HOST_UNREACHABLE, isTooShort, isTooSmall, serverAnswered } from './streams/health';
@@ -165,6 +166,7 @@ class StreamResolverImpl {
         const result: ResolveResult = { stream, attemptKey: candidate.key, playedItem: candidate.item, failures };
         result.timing = [...tried.map(([key, ms]) => `${key} gescheitert nach ${ms} ms`), `${candidate.key} ${Date.now() - started} ms`, ...(stream.steps ?? [])];
         deadWays.noteSuccess(candidate.key);
+        if (!candidate.key.startsWith('local')) noteWay(candidate.key, true);
         refused.forEach((key) => deadWays.noteFailure(key, item.id));
         // Beim Streamen auf ein anderes Gerät nicht merken, sonst ginge danach der Stream vor die Datei auf dem Handy.
         if (!stream.isLocal && !isCasting()) {
@@ -176,7 +178,9 @@ class StreamResolverImpl {
         const reason = e instanceof Error ? e.message : String(e);
         const ms = Date.now() - started;
         // Das Zeitlimit kann nur so spät greifen, wenn Android die App zwischendurch angehalten hat.
-        failures.push(`${candidate.key}: ${reason}${ms > limit + 5000 ? ` (erst nach ${Math.round(ms / 1000)} s, App war angehalten)` : ''}`);
+        const late = ms > limit + 5000 ? ` (erst nach ${Math.round(ms / 1000)} s, App war angehalten)` : '';
+        failures.push(`${candidate.key}: ${reason}${late}`);
+        if (!candidate.key.startsWith('local')) noteWay(candidate.key, false, reason + late, item.id);
         tried.push([candidate.key, ms]);
         if (!reason.startsWith(HOST_UNREACHABLE)) refused.push(candidate.key);
       }

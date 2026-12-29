@@ -117,12 +117,13 @@ const stubs: Record<string, string> = {
     }, { get: (t, k) => t[k] ?? (() => undefined) });`),
   // `observe.reports` = gemeldete Fehler, `observe.consent` = letzte Zustimmung, `observe.dispatched` = Absendungen.
   'expo-observe': js(`
-    export const observe = { reports: [], consent: null, config: null, dispatched: 0 };
+    export const observe = { reports: [], events: [], consent: null, config: null, dispatched: 0 };
     export const Observe = {
       configure: (c) => { observe.config = c; },
       reportError: (error, options) => { observe.reports.push({ name: error.name, message: error.message, stack: error.stack, attributes: options?.attributes ?? {} }); },
       setConsent: async (c) => { observe.consent = c; },
       dispatchEvents: async () => { observe.dispatched++; },
+      logEvent: (name, options) => { observe.events.push({ name, attributes: options?.attributes ?? {} }); },
     };
     export const ObserveRoot = ({ children }) => children;`),
 };

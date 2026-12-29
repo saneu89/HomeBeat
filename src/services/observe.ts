@@ -72,6 +72,28 @@ async function loadConsent() {
   if (stored === 'granted' || stored === FULL) await Observe.setConsent('granted').catch(() => undefined);
 }
 
+let consentLoaded: (() => void) | undefined;
+const loadedPromise = new Promise<void>((resolve) => (consentLoaded = resolve));
+/** Wartet, bis `setupObserve` die gespeicherte Wahl gelesen hat (die Wiedergabe-Sitzung kann vorher starten). */
+export const whenConsentLoaded = (): Promise<void> => loadedPromise;
+
+/** Ereignis mit Messwerten (z. B. `playback.daily`); nur mit neuer Zustimmung. Liefert, ob es aufgenommen wurde. */
+export function logMetrics(name: string, attributes: Record<string, string | number | boolean>): boolean {
+  if (!metricsAllowed()) return false;
+  Observe.logEvent(name, { attributes });
+  return true;
+}
+
+/** Warnung als Fehlermeldung mit eigenem Typ (z. B. „YouTube-Ablehnung“); nur mit neuer Zustimmung. */
+export function reportWarning(name: string, message: string, attributes: Record<string, string | number | boolean>): boolean {
+  if (!metricsAllowed()) return false;
+  const error = new Error(message);
+  error.name = name;
+  error.stack = undefined;
+  report(error, attributes);
+  return true;
+}
+
 let privateBefore = false;
 async function onPrivateChange() {
   const on = privateSession.get();
@@ -103,7 +125,7 @@ export function setupObserve(): void {
   if (installed) return;
   installed = true;
   applyConfig(); // bis die Wahl gelesen ist: höchstens Fehler
-  void loadConsent();
+  void loadConsent().finally(() => consentLoaded?.());
   privateSession.subscribe(() => void onPrivateChange());
   const previous = ErrorUtils.getGlobalHandler();
   ErrorUtils.setGlobalHandler((error: unknown, isFatal?: boolean) => {

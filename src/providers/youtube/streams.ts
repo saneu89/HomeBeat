@@ -5,6 +5,7 @@ import { getInnertube, resetInnertube } from './innertube';
 import { ensureMinter, getPoToken, resetPoToken } from './poToken';
 
 import { assertStreamReadable } from '@/services/streams/fetchUtils';
+import { notePoToken } from '@/services/playbackStats';
 import { HOST_UNREACHABLE, isTooShort, serverAnswered } from '@/services/streams/health';
 import { pickFormat, splitMime } from '@/services/streams/quality';
 import type { ResolvedStream, StreamAttempt, StreamQuality } from '@/services/streams/types';
@@ -124,7 +125,10 @@ async function resolveWithClient(
     ({ url, sizeBytes } = await reachable(url, { 'User-Agent': userAgentFor(client) }, signal));
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (poToken && /HTTP 403/.test(msg)) resetPoToken(); // der nächste Abruf holt einen neuen Minter
+    if (poToken && /HTTP 403/.test(msg)) {
+      resetPoToken(); // der nächste Abruf holt einen neuen Minter
+      notePoToken('403');
+    }
     throw new Error(`${msg} (Video ${videoId}, itag ${chosen.format.itag}${poToken ? `, PO-Token ${poToken.length} Zeichen` : ''})`);
   }
   step('Prüfabruf');

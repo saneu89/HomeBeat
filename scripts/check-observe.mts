@@ -9,7 +9,7 @@ let handler: (error: unknown, isFatal?: boolean) => void = (e) => void handled.p
 Object.assign(globalThis, { ErrorUtils: { getGlobalHandler: () => handler, setGlobalHandler: (h: typeof handler) => void (handler = h) } });
 
 const { observe } = (await import('expo-observe')) as unknown as {
-  observe: { reports: { name: string; message: string; stack?: string; attributes: Record<string, unknown> }[]; consent: string | null; config: unknown; dispatched: number };
+  observe: { reports: { name: string; message: string; stack?: string; attributes: Record<string, unknown> }[]; events: { name: string; attributes: Record<string, unknown> }[]; consent: string | null; config: unknown; dispatched: number };
 };
 const obs = await import('../src/services/observe.ts');
 const log = await import('../src/services/errorLog.ts');
@@ -116,6 +116,81 @@ await getDb();
   await obs.setConsent('not-granted');
   assert.deepEqual([obs.metricsAllowed(), (observe.config as { sampleRate: number }).sampleRate, changes], [false, 0, [true, false]]);
   ok('Zustimmung in zwei Stufen, Messwerte nur mit neuer Zustimmung und nie in der privaten Sitzung');
+}
+
+// ── 6 Tageszusammenfassung der Wiedergabe und Warnung „YouTube-Ablehnung“ ──
+{
+  const stats = await import('../src/services/playbackStats.ts');
+  assert.deepEqual(
+    [
+      `HTTP 403 nach 1,1 MB (Video abc123, itag 140, PO-Token 116 Zeichen)`,
+      'YouTube (YTMUSIC): kein PO-Token – PO-Token: Vorbereitung Zeitüberschreitung',
+      'YouTube (YTMUSIC): kein PO-Token – WebView antwortet nicht',
+      'YouTube (ANDROID_VR): LOGIN_REQUIRED – Sign in',
+      'Zeitüberschreitung (erst nach 94 s, App war angehalten)',
+      'Network request failed',
+      'Zeitüberschreitung',
+    ].map(stats.failCode),
+    ['403', 'Token-Zeitlimit', 'kein-Token', 'LOGIN_REQUIRED', 'angehalten', 'kein-Netz', 'Zeitlimit'],
+  );
+  const day1 = new Date(2027, 0, 5, 12).getTime();
+  const later = (min: number) => day1 + min * 60_000;
+  await obs.setConsent('granted');
+  await stats.startPlaybackStats(day1);
+  observe.reports.length = 0;
+  stats.noteSongStart('stream', 'wlan', 1200, later(1));
+  stats.noteSongStart('stream', 'mobil', 9000, later(2));
+  stats.noteSongStart('stream', 'wlan', 3000, later(3));
+  stats.noteSongStart('stream', 'wlan', undefined, later(4)); // vorgeladen: zählt, ohne Ladezeit
+  stats.noteSongStart('handy', 'wlan', 100, later(5));
+  stats.noteSongStart('cache', 'sonst', 50, later(6));
+  stats.noteStall(later(7));
+  stats.notePoToken('gut', later(8));
+  stats.notePoToken('schlecht', later(8));
+  stats.notePoToken('403', later(8));
+  const ytm = 'yt-direct:YTMUSIC';
+  stats.noteWay(ytm, true, '', 'yt:a', later(9));
+  // Zeitlimit, angehaltene App und fehlendes Internet sind keine Ablehnung.
+  stats.noteWay(ytm, false, 'Zeitüberschreitung', 'yt:x', later(10));
+  stats.noteWay(ytm, false, 'Zeitüberschreitung (erst nach 94 s, App war angehalten)', 'yt:y', later(10));
+  stats.noteWay(ytm, false, 'YouTube (YTMUSIC): kein PO-Token – PO-Token: Vorbereitung Zeitüberschreitung', 'yt:z', later(10));
+  stats.noteWay(ytm, false, `HTTP 403 (Video geheim1, ${URL_WITH_TOKEN})`, 'yt:1', later(11));
+  stats.noteWay(ytm, false, 'YouTube (YTMUSIC): kein PO-Token – WebView antwortet nicht', 'yt:2', later(12));
+  stats.noteWay(ytm, false, 'HTTP 403', 'yt:2', later(13));
+  assert.equal(observe.reports.length, 0, 'zwei verschiedene Songs reichen nicht');
+  stats.noteWay('yt-direct:frisch', false, 'HTTP 403', 'yt:3', later(14));
+  stats.noteWay(ytm, false, 'HTTP 403', 'yt:4', later(15));
+  assert.deepEqual(observe.reports.map((r) => [r.name, r.attributes['homebeat.songs']]), [['YouTube-Ablehnung', 3]], 'ab drei Songs, einmal am Tag');
+  stats.noteWay('jiosaavn', false, 'HTTP 404', 'yt:a', later(16));
+  const attrs = stats.dailyAttributes(stats.statsState().current!);
+  assert.deepEqual(
+    [attrs['homebeat.songs'], attrs['homebeat.songs.handy'], attrs['homebeat.songs.zwischenspeicher'], attrs['homebeat.start.anzahl'], attrs['homebeat.start.mittel_ms'], attrs['homebeat.start.median_ms'], attrs['homebeat.start.laengste_ms'], attrs['homebeat.start.ueber_8s']],
+    [6, 1, 1, 5, 2670, 1200, 9000, 1],
+  );
+  assert.deepEqual([attrs['homebeat.netz.wlan'], attrs['homebeat.netz.mobil'], attrs['homebeat.nachladen'], attrs['homebeat.potoken.gut'], attrs['homebeat.potoken.403']], [4, 1, 1, 1, 1]);
+  assert.equal(attrs[`homebeat.weg.${ytm}.ok`], 1);
+  assert.equal(attrs[`homebeat.weg.${ytm}.fehler`], '403:3,Zeitlimit:1,angehalten:1,Token-Zeitlimit:1,kein-Token:1');
+  const text = JSON.stringify([attrs, observe.reports]);
+  assert.ok(!/geheim1|GEHEIMTOKEN|yt:\d|googlevideo/.test(text), 'keine Video-IDs, Song-IDs, Adressen oder Token');
+  // Private Sitzung zählt nichts.
+  privateSession.set(true);
+  await new Promise((r) => setTimeout(r, 20));
+  stats.noteSongStart('stream', 'wlan', 500, later(20));
+  privateSession.set(false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(stats.dailyAttributes(stats.statsState().current!)['homebeat.songs'], 6);
+  // Nächster Tag, nächster Start: genau eine Zusammenfassung für den 5. Januar.
+  observe.events.length = 0;
+  await stats.saveStats();
+  const day2 = day1 + 24 * 60 * 60 * 1000;
+  await stats.startPlaybackStats(day2);
+  await stats.startPlaybackStats(day2 + 60_000);
+  assert.deepEqual(observe.events.map((e) => [e.name, e.attributes['homebeat.tag'], e.attributes['homebeat.songs']]), [['playback.daily', '2027-01-05', 6]]);
+  // Widerruf löscht alle Zähler.
+  stats.noteSongStart('stream', 'wlan', 500, day2 + 120_000);
+  await obs.setConsent('not-granted');
+  assert.deepEqual([stats.statsState().current, stats.statsState().pending, stats.statsState().rejects], [null, [], {}]);
+  ok('Tageszusammenfassung: Songs, Ladezeiten, Wege mit Fehlercode, PO-Token; Warnung ab 3 Songs; privat und Widerruf');
 }
 
 console.log(`Alle ${n} Tests für Fehlerberichte bestanden.`);

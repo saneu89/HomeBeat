@@ -15,6 +15,7 @@
 
 import { Platform } from 'react-native';
 
+import { notePoToken } from '@/services/playbackStats';
 import { fetchWithTimeout } from '@/services/streams/fetchUtils';
 
 /** Öffentliche Werte (BotGuard-Schlüssel der YouTube-Webseite, auch in BgUtils/NewPipe). */
@@ -240,6 +241,7 @@ async function createMinter(lengths: number[]): Promise<{ good: boolean; ttl: nu
   const it = await postJnn('GenerateIT', [REQUEST_KEY, bgResponse], ua);
   if (typeof it[0] !== 'string') throw new Error('PO-Token: GenerateIT ohne Integritäts-Token');
   lengths.push(it[0].length);
+  notePoToken(it[0].length === GOOD_INTEGRITY_LENGTH ? 'gut' : 'schlecht'); // nur die Länge, nie der Token
   await call<null>('hbSetIntegrityToken', it[0], 10_000);
   return { good: it[0].length === GOOD_INTEGRITY_LENGTH, ttl: typeof it[1] === 'number' ? it[1] : 3600 };
 }
@@ -252,6 +254,7 @@ export async function ensureMinter(): Promise<void> {
     const lengths: number[] = [];
     let minter = await createMinter(lengths).catch((e: unknown) => {
       if (minterInfo) minterInfo.error = e instanceof Error ? e.message : String(e);
+      notePoToken('fehler');
       throw e;
     });
     for (let i = 1; !minter.good && i < MAX_TRIES && Date.now() - started < TRY_MS; i++) minter = await createMinter(lengths);
