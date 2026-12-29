@@ -114,7 +114,7 @@ class DevicesModule : Module() {
     }
 
     Function("mediaServerLog") {
-      mediaServer?.recentLog() ?: emptyList()
+      mediaServer?.recentLog() ?: emptyList<String>()
     }
 
     AsyncFunction("stopMediaServer") {
