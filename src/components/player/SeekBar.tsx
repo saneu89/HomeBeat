@@ -11,7 +11,7 @@ import { formatDuration } from '@/utils/format';
 export function SeekBar({ fallbackDuration, isLive }: { fallbackDuration?: number; isLive?: boolean }) {
   const styles = useStyles();
   const { position, duration: nativeDuration, buffered } = useProgress(0.5);
-  const duration = nativeDuration > 0 ? nativeDuration : (fallbackDuration ?? 0);
+  const duration = nativeDuration > 0 ? AudioPlayerService.displayDuration(nativeDuration) : (fallbackDuration ?? 0);
   const [width, setWidth] = useState(0);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const widthRef = useRef(0);

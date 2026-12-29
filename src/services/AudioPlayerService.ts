@@ -7,6 +7,7 @@ import TrackPlayer, {
 } from '@rntp/player';
 
 import { getNetworkStateAsync } from 'expo-network';
+import { Platform } from 'react-native';
 
 import { getCachedPlay, listCachedPlays } from '@/database/playCacheRepo';
 import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
@@ -27,7 +28,7 @@ import { currentEntry, playerStore, type QueueEntry, type SleepTimerChoice } fro
 import { StreamResolver, StreamUnavailableError, type ResolveOptions, type ResolveResult } from './StreamResolver';
 import { fetchWithTimeout } from './streams/fetchUtils';
 import { playerHeaders } from './streams/playerHeaders';
-import { deadWays, isTooShort } from './streams/health';
+import { deadWays, isTooShort, trueDuration } from './streams/health';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
 import { findLocalFile } from './localMusic';
@@ -107,6 +108,9 @@ let measured: { uid: string; entry: PlaybackErrorEntry; stalls: number } | undef
 /** Der Player lädt gerade mitten im Song nach. */
 let stall: { uid: string; at: number; position: number } | undefined;
 let lastSeek = 0;
+/** iPhone: Fortschritt beim Songende, um ein Hängenbleiben an der echten Länge zu erkennen. */
+let endWatch: { uid: string; position: number; still: number; done?: boolean } | undefined;
+const IOS = Platform.OS === 'ios';
 
 /** Private Sitzung: nichts in den Verlauf. */
 const recordPlay = ({ item, context }: QueueEntry) => (privateSession.get() ? Promise.resolve() : savePlay(item, context));
@@ -217,12 +221,51 @@ function onFinished(entry: QueueEntry) {
   if (SPEECH_TYPES.has(entry.item.type)) deletePosition(entry.item.id).catch(() => undefined);
 }
 
+const knownDuration = (entry: QueueEntry | null | undefined) => (entry ? (entry.item.durationSec ?? resolved.get(entry.uid)?.stream.durationSec) : undefined);
+
+/** Stelle und Länge des laufenden Titels; die Länge beim iPhone berichtigt (`trueDuration`). */
+function progress() {
+  const { position, duration } = TrackPlayer.getProgress();
+  return { position, duration: trueDuration(duration, knownDuration(currentEntry()), IOS) };
+}
+
+/**
+ * iPhone mit berichtigter Länge: Der Player glaubt an die doppelte Dauer und meldet das Ende evtl. nicht.
+ * Bleibt die Stelle an der echten Länge stehen (oder läuft darüber), genau einmal wie am regulären Ende weiter.
+ */
+function onProgressTick(e: { mediaId: string; position: number; duration: number }) {
+  const entry = currentEntry();
+  if (!entry || entry.uid !== e.mediaId || closed || isPlaceholder() || playerStore.get().loading || playerStore.get().error) return;
+  const known = knownDuration(entry);
+  if (!known || e.duration === known || trueDuration(e.duration, known, IOS) !== known) return;
+  const prev = endWatch?.uid === entry.uid ? endWatch : undefined;
+  if (prev?.done) return;
+  const still = prev && Math.abs(e.position - prev.position) < 0.2 ? prev.still + 1 : 0;
+  endWatch = { uid: entry.uid, position: e.position, still };
+  const paused = TrackPlayer.getPlaybackState() === PlaybackState.Ready && !TrackPlayer.isPlaying();
+  if (e.position < known - 1.5 || paused || (still < 2 && e.position < known + 2)) return;
+  endWatch.done = true;
+  if (playerStore.get().sleepTimer === 'endOfTrack') {
+    TrackPlayer.cancelSleepTimer();
+    TrackPlayer.pause();
+    playerStore.set({ sleepTimer: 'off' });
+    startPauseTimer();
+    return;
+  }
+  const queue = TrackPlayer.getQueue();
+  const active = TrackPlayer.getActiveMediaItemIndex() ?? 0;
+  if (queue.length > active + 1) {
+    onFinished(entry); // der Übergang kommt dann nicht als „auto“
+    TrackPlayer.skipToNext();
+  } else onEnded();
+}
+
 /** Stelle im laufenden Hörbuch oder Podcast merken („Weiterhören“). */
 function rememberPosition() {
   const s = playerStore.get();
   const entry = currentEntry(s);
   if (!entry || !SPEECH_TYPES.has(entry.item.type) || entry.item.isLive || s.loading || s.error || privateSession.get() || isPlaceholder()) return;
-  const { position, duration } = TrackPlayer.getProgress();
+  const { position, duration } = progress();
   if (position < STARTED_AFTER_SEC || duration <= 0) return;
   const done = position > duration - FINISHED_BEFORE_END_SEC;
   (done ? deletePosition(entry.item.id) : savePosition(entry.item.id, position, duration, entry.context)).catch(() => undefined);
@@ -542,7 +585,7 @@ async function checkLength() {
   if (!result || s.loading || s.error || isPlaceholder() || entry.item.type !== 'track' || entry.item.isLive || result.attemptKey === 'local:datei') return;
   // Direkt nach dem Wechsel kann der Player noch den vorigen Song melden.
   if (TrackPlayer.getActiveMediaItem()?.mediaId !== entry.uid) return;
-  const { position, duration } = TrackPlayer.getProgress();
+  const { position, duration } = progress();
   const expected = entry.item.durationSec ?? result.playedItem.durationSec ?? result.stream.durationSec;
   if (!isTooShort(duration, expected)) return;
   const line = `${result.attemptKey}: nur ${Math.round(duration)} von ${expected} s lang – Hörprobe, verworfen`;
@@ -644,6 +687,8 @@ export const AudioPlayerService = {
         // Das Bild legt das Config-Plugin von expo-notifications unter diesem Namen an (app.json).
         notification: { channelId: 'wiedergabe', channelName: 'Wiedergabe', smallIcon: 'notification_icon' },
       },
+      // Nur fürs iPhone: Fortschritt jede Sekunde, auch bei gesperrtem Bildschirm (siehe onProgressTick).
+      ...(IOS && { progressSync: { intervalSeconds: 1 } }),
     });
     TrackPlayer.setCommands({
       capabilities: [PlayerCommand.PlayPause, PlayerCommand.Next, PlayerCommand.Previous, PlayerCommand.Seek, PlayerCommand.Stop],
@@ -672,6 +717,7 @@ export const AudioPlayerService = {
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
     TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
+    if (IOS) TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, onProgressTick);
     TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
     TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
       noteBuffering(e.state);
@@ -896,6 +942,9 @@ export const AudioPlayerService = {
     const cur = currentEntry();
     if (cur && SPEECH_TYPES.has(cur.item.type) && !isDlna()) TrackPlayer.setPlaybackSpeed(speed);
   },
+
+  /** Länge des laufenden Titels für die Anzeige; beim iPhone berichtigt. */
+  displayDuration: (playerSec: number) => trueDuration(playerSec, knownDuration(currentEntry()), IOS),
 
   isSpeechContent(item: UnifiedItem | undefined): boolean {
     return !!item && SPEECH_TYPES.has(item.type);

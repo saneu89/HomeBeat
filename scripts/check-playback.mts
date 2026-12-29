@@ -11,7 +11,7 @@ const { StreamResolver } = await import('../src/services/StreamResolver.ts');
 const { playbackErrorLines, recentPlaybackErrors, recentStarts } = await import('../src/services/errorLog.ts');
 const { playbackSettings } = await import('../src/services/playbackSettings.ts');
 const { playerStore } = await import('../src/services/playerStore.ts');
-const { deadWays, HOST_UNREACHABLE, isTooShort, isTooSmall } = await import('../src/services/streams/health.ts');
+const { deadWays, HOST_UNREACHABLE, isTooShort, isTooSmall, trueDuration } = await import('../src/services/streams/health.ts');
 const { playerHeaders } = await import('../src/services/streams/playerHeaders.ts');
 const { otherHosts } = await import('../src/providers/youtube/streams.ts');
 const pot = await import('../src/providers/youtube/poToken.ts');
@@ -329,6 +329,16 @@ const now = () => player.queue[0]?.url as string;
   clearInterval(all);
   assert.equal(most, 1);
   ok('Neben der Musik lädt höchstens ein YouTube-Download, danach die übrigen');
+}
+
+// ── iPhone: doppelte Länge ───────────────────────────
+{
+  assert.equal(trueDuration(434, 217, true), 217, '„In the End“ 7:14 statt 3:37');
+  assert.equal(trueDuration(434, 217, false), 434, 'Android bleibt unverändert');
+  assert.equal(trueDuration(300, 217, true), 300, 'nur beim Doppelten');
+  assert.equal(trueDuration(0, 217, true), 217, 'ohne Player-Länge die bekannte');
+  assert.equal(trueDuration(434, undefined, true), 434);
+  ok('iPhone: doppelt gemeldete Länge wird berichtigt');
 }
 
 console.log(`Alle ${n} Tests für das Abspielen bestanden.`);

@@ -67,8 +67,8 @@ function noteResult(host: string, ok: boolean) {
 
 async function viaInvidious(host: string, videoId: string, quality: Exclude<StreamQuality, 'auto'>, signal?: AbortSignal): Promise<ResolvedStream> {
   type Fmt = { url: string; type: string; bitrate?: string | number };
-  const data = await fetchJson<{ adaptiveFormats?: Fmt[]; liveNow?: boolean; hlsUrl?: string }>(
-    `${host}/api/v1/videos/${encodeURIComponent(videoId)}?local=true&fields=adaptiveFormats,liveNow,hlsUrl`,
+  const data = await fetchJson<{ adaptiveFormats?: Fmt[]; liveNow?: boolean; hlsUrl?: string; lengthSeconds?: number }>(
+    `${host}/api/v1/videos/${encodeURIComponent(videoId)}?local=true&fields=adaptiveFormats,liveNow,hlsUrl,lengthSeconds`,
     { timeoutMs: 8000, signal },
   );
   if (data.liveNow && data.hlsUrl) {
@@ -87,6 +87,7 @@ async function viaInvidious(host: string, videoId: string, quality: Exclude<Stre
     mimeType: chosen.mimeType,
     codec: chosen.codec,
     bitrateKbps: chosen.bitrateKbps,
+    durationSec: data.lengthSeconds || undefined,
     source: 'yt',
     via: 'Invidious',
     isLocal: false,
@@ -96,7 +97,7 @@ async function viaInvidious(host: string, videoId: string, quality: Exclude<Stre
 
 async function viaPiped(host: string, videoId: string, quality: Exclude<StreamQuality, 'auto'>, signal?: AbortSignal): Promise<ResolvedStream> {
   type Fmt = { url: string; mimeType?: string; codec?: string; bitrate?: number };
-  const data = await fetchJson<{ audioStreams?: Fmt[]; livestream?: boolean; hls?: string; error?: string }>(
+  const data = await fetchJson<{ audioStreams?: Fmt[]; livestream?: boolean; hls?: string; error?: string; duration?: number }>(
     `${host}/streams/${encodeURIComponent(videoId)}`,
     { timeoutMs: 8000, signal },
   );
@@ -117,6 +118,7 @@ async function viaPiped(host: string, videoId: string, quality: Exclude<StreamQu
     mimeType: chosen.mimeType,
     codec: chosen.codec,
     bitrateKbps: chosen.bitrateKbps,
+    durationSec: data.duration || undefined,
     source: 'yt',
     via: 'Piped',
     isLocal: false,
