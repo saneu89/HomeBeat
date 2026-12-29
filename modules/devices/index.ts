@@ -12,7 +12,6 @@ export interface CastState {
 interface DevicesModule {
   beginWork(id: number): Promise<void>;
   endAllWork(): Promise<void>;
-  showOutputSwitcher(): Promise<boolean>;
   searchCast(on: boolean): Promise<void>;
   connectCast(id: string): Promise<boolean>;
   disconnectCast(): Promise<void>;
@@ -21,6 +20,11 @@ interface DevicesModule {
   /** Meldet einen Song beim Webserver an; liefert die Adresse für das Gerät. */
   serveMedia(uri: string, headers: Record<string, string>, mime: string, extension: string): Promise<string>;
   stopMediaServer(): Promise<void>;
+  /** Ab APK 0.7.0: neue Adresse für einen abgelaufenen Song (Antwort auf `onMediaExpired`). */
+  renewMedia?(path: string, uri: string, headers: Record<string, string>): Promise<void>;
+  /** Ab APK 0.7.0: letzte Anfragen des Geräts an den Webserver (Bereich, Antwort der Quelle, Antwort ans Gerät). */
+  mediaServerLog?(): string[];
+  addListener(event: 'onMediaExpired', listener: (e: { path: string }) => void): EventSubscription;
   addListener(event: 'onDlnaFound', listener: (e: { location: string }) => void): EventSubscription;
   addListener(event: 'onDlnaTick', listener: () => void): EventSubscription;
   addListener(event: 'onCastChange', listener: (state: CastState) => void): EventSubscription;

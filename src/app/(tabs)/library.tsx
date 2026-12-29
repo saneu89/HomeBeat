@@ -13,10 +13,12 @@ import { listPlaylists, type PlaylistSummary } from '@/database/playlistRepo';
 import { useFavoritesVersion } from '@/services/favoritesStore';
 import { useLocalMusic } from '@/services/localMusic';
 import { playlistSheets, usePlaylistsVersion } from '@/services/playlistStore';
+import { useDownloadStatusKey } from '@/services/DownloadService';
+import { OfflineIcon, offlineText } from '@/components/ui/OfflineStatus';
 import { fonts, radius, spacing } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 import { errorText } from '@/utils/errorText';
-import { formatBytes, pluralize } from '@/utils/format';
+import { pluralize } from '@/utils/format';
 import { NAME_ORDERS, sortByName, type NameOrder } from '@/utils/sortName';
 import { useReload } from '@/utils/useReload';
 
@@ -43,7 +45,9 @@ export default function LibraryScreen() {
       .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, []);
 
-  useReload(load, `${version}-${favoritesVersion}`);
+  // Auch, wenn ein Download fertig wird oder wegfällt (Offline-Zeichen an den Playlists).
+  const downloads = useDownloadStatusKey();
+  useReload(load, `${version}-${favoritesVersion}-${downloads}`);
 
   if (state.kind === 'loading') {
     return (
@@ -101,17 +105,15 @@ export default function LibraryScreen() {
             meta="›"
             onPress={() => router.push('/stations')}
           />
-          <TrackCard
-            fallbackIcon="✈"
-            title={`Offline-Downloads (${counts.downloads})`}
-            subtitle={
-              counts.downloads > 0
-                ? `${formatBytes(counts.downloadBytes)} auf diesem Gerät • ohne Internet hörbar`
-                : 'Noch nichts heruntergeladen'
-            }
-            meta="›"
-            onPress={() => router.push('/downloads')}
-          />
+          {counts.recognized > 0 ? (
+            <TrackCard
+              fallbackIcon="🎙"
+              title={`Erkannt (${counts.recognized})`}
+              subtitle="In den letzten 24 Stunden erkannt"
+              meta="›"
+              onPress={() => router.push('/recognized')}
+            />
+          ) : null}
         </View>
       </View>
       <View>
@@ -130,9 +132,11 @@ export default function LibraryScreen() {
             {playlists.map((p) => (
               <TrackCard
                 key={p.id}
-                fallbackIcon={p.icon}
+                fallbackIcon={p.art.icon}
+                artworkUrl={p.art.uri}
                 title={p.name}
-                subtitle={pluralize(p.songCount, 'Song', 'Songs')}
+                subtitleIcon={<OfflineIcon total={p.downloadable} done={p.offline} saving={p.saving} />}
+                subtitle={[pluralize(p.songCount, 'Song', 'Songs'), offlineText({ total: p.downloadable, done: p.offline, saving: p.saving })].filter(Boolean).join(' • ')}
                 meta="›"
                 onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: String(p.id), name: p.name } })}
               />

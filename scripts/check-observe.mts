@@ -1,0 +1,99 @@
+// Selbsttest für Fehlerberichte über Expo Observe und das gespeicherte Fehlerprotokoll (v9.3, Block 7): `node scripts/check-observe.mts`
+import assert from 'node:assert/strict';
+
+import './ts-hooks.mjs';
+import './native-stubs.mts';
+
+let handled: unknown[] = [];
+let handler: (error: unknown, isFatal?: boolean) => void = (e) => void handled.push(e);
+Object.assign(globalThis, { ErrorUtils: { getGlobalHandler: () => handler, setGlobalHandler: (h: typeof handler) => void (handler = h) } });
+
+const { observe } = (await import('expo-observe')) as unknown as {
+  observe: { reports: { name: string; message: string; stack?: string; attributes: Record<string, unknown> }[]; consent: string | null; config: unknown; dispatched: number };
+};
+const obs = await import('../src/services/observe.ts');
+const log = await import('../src/services/errorLog.ts');
+const { privateSession } = await import('../src/services/privacy.ts');
+const { getDb } = await import('../src/database/db.ts');
+const { getSetting } = await import('../src/database/settingsRepo.ts');
+
+let n = 0;
+const ok = (msg: string) => console.log(`✓ ${++n} ${msg}`);
+const URL_WITH_TOKEN = 'https://rr1---sn-x.googlevideo.com/videoplayback?id=1&pot=GEHEIMTOKEN123&n=x';
+await getDb();
+
+// ── 1 Einrichten: nur Fehler, keine Metriken, eigener bereinigter Handler ──
+{
+  obs.setupObserve();
+  assert.deepEqual(observe.config, { sampleRate: 0, errorSampleRate: 1, errorHandlingEnabled: false, networkTraces: false });
+  const boom = new TypeError(`Abruf ${URL_WITH_TOKEN} fehlgeschlagen`);
+  boom.stack = `TypeError: ${boom.message}\n    at x (${URL_WITH_TOKEN})`;
+  handler(boom, true);
+  const [r] = observe.reports;
+  assert.equal(r.name, 'TypeError');
+  assert.ok(!JSON.stringify(r).includes('GEHEIMTOKEN'), 'kein Token in Text und Stack');
+  assert.equal(r.attributes['homebeat.fatal'], true);
+  assert.deepEqual(handled, [boom], 'der bisherige Handler bekommt den Fehler weiter (Absturz wie vorher)');
+  privateSession.set(true);
+  handler(new Error('privat'), false);
+  privateSession.set(false);
+  assert.equal(observe.reports.length, 1, 'private Sitzung meldet nichts');
+  ok('Einrichten, bereinigter Absturz, private Sitzung');
+}
+
+// ── 2 Abspielfehler: nur Weg und Status, kein Songtitel, je Ursache einmal pro Stunde ──
+{
+  observe.reports.length = 0;
+  const details = ['yt-direct:YTMUSIC: HTTP 403 nach 1,1 MB', `yt-direct:ANDROID_VR: LOGIN_REQUIRED (${URL_WITH_TOKEN})`, 'jiosaavn: keine Treffer – Treffer: „Geheimer Song“ – Band'];
+  assert.deepEqual(obs.playbackCause('yt', details), { key: 'yt|yt-direct:YTMUSIC 403,yt-direct:ANDROID_VR LOGIN_REQUIRED,jiosaavn Fehler', ways: 'yt-direct:YTMUSIC 403, yt-direct:ANDROID_VR LOGIN_REQUIRED, jiosaavn Fehler' });
+  const t = 1_000_000;
+  assert.equal(await obs.reportPlaybackFailure('yt', '„Geheimer Song“ konnte über keine Quelle geladen werden.', details, t), true);
+  assert.equal(await obs.reportPlaybackFailure('yt', 'egal', details, t + 59 * 60_000), false, 'dieselbe Ursache nicht vor Ablauf einer Stunde');
+  assert.equal(await obs.reportPlaybackFailure('yt', 'egal', details.slice(0, 1), t + 60_000), true, 'andere Ursache sofort');
+  assert.equal(await obs.reportPlaybackFailure('yt', 'egal', details, t + 61 * 60_000), true, 'nach einer Stunde wieder');
+  assert.match((await getSetting('observeSent')) ?? '', /yt\|/, 'Sperre übersteht einen Neustart');
+  const text = JSON.stringify(observe.reports);
+  assert.ok(!text.includes('Geheimer Song') && !text.includes('GEHEIMTOKEN'), 'weder Titel noch Token');
+  assert.equal(observe.reports[0].attributes['homebeat.quelle'], 'yt');
+  ok('Abspielfehler: Ursache, ohne Titel, höchstens einmal pro Stunde');
+}
+
+// ── 3 Zustimmung und „Bericht direkt senden“ ──
+{
+  observe.reports.length = 0;
+  assert.equal(await obs.getConsent(), null, 'noch nie gefragt');
+  await obs.setConsent('granted');
+  assert.deepEqual([observe.consent, await obs.getConsent(), obs.needsRestart()], ['granted', 'granted', false]);
+  const preview = obs.reportPreview({ message: `  Bricht ab ${URL_WITH_TOKEN} ${'x'.repeat(3000)}`, name: 'Oma', report: 'Version 0.7.1' });
+  assert.equal(preview.message.length, obs.MAX_MESSAGE);
+  assert.ok(!preview.message.includes('GEHEIMTOKEN'));
+  assert.equal(await obs.sendReport({ message: 'Hallo', name: 'Oma' }, false), 'queued', 'ohne Internet: „wird gesendet, sobald Internet da ist“');
+  assert.equal(await obs.sendReport({ message: 'Hallo' }, true), 'handed');
+  assert.equal(observe.dispatched, 1);
+  assert.deepEqual(observe.reports.map((r) => [r.name, r.attributes['homebeat.nachricht'], r.attributes['homebeat.name']]), [['Bericht', 'Hallo', 'Oma'], ['Bericht', 'Hallo', undefined]]);
+  privateSession.set(true);
+  assert.equal(await obs.sendReport({ message: 'Hallo' }, true), 'private');
+  privateSession.set(false);
+  await obs.setConsent('not-granted');
+  assert.equal(obs.needsRestart(), true, 'nach dem Widerruf erst nach einem Neustart wieder');
+  ok('Zustimmung, Vorschau mit Grenzen, Senden mit und ohne Internet');
+}
+
+// ── 4 Fehlerprotokoll: übersteht das Schließen, 50 Einträge, 14 Tage, nichts aus der privaten Sitzung ──
+{
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const entry = (at: number, extra: object = {}) => ({ at, song: 'S', message: 'm', details: [], ...extra });
+  const stored = log.storedLog([entry(now), entry(now, { private: true }), entry(now - 15 * day), ...Array.from({ length: 60 }, (_, i) => entry(now - i))], [entry(now)], now);
+  assert.equal(stored.errors.length, 50);
+  assert.ok(stored.errors.every((e) => !e.private && now - e.at < 14 * day));
+  log.logPlaybackError({ song: 'Neu', message: 'vorher', details: [] });
+  await log.loadErrorLog(now);
+  await log.saveErrorLog(now);
+  const saved = JSON.parse((await getSetting('errorLog')) ?? '{}') as { errors: { song: string }[] };
+  assert.equal(saved.errors[0].song, 'Neu');
+  ok('Fehlerprotokoll gespeichert (50 Einträge, 14 Tage, ohne private Sitzung)');
+}
+
+console.log(`Alle ${n} Tests für Fehlerberichte bestanden.`);
+process.exit(0);

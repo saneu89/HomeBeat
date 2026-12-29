@@ -22,6 +22,7 @@ const { parseRemoteConfig, compareVersions, isAttemptDisabled } = await import(p
 const example = parseRemoteConfig(JSON.parse(readFileSync('remote-config.example.json', 'utf8')));
 assert.equal(example.app?.latestVersion, '0.2.0');
 assert.deepEqual(example.youtubeClientOrder?.slice(0, 2), ['YTMUSIC', 'ANDROID_VR']);
+assert.equal(example.shazam?.enabled, true, 'Songerkennung im Beispiel an');
 
 // Falsche Schema-Version → verworfen
 assert.throws(() => parseRemoteConfig({ schemaVersion: 2 }));

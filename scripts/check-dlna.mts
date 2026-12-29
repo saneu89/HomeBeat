@@ -11,7 +11,7 @@ const { player, emit } = (await import('@rntp/player')) as unknown as {
   player: { playing: boolean; position: number; duration: number; volume: number; seeks: number[]; state: string };
   emit: (event: string, data?: object) => unknown[];
 };
-const { native } = (await import('expo')) as unknown as { native: { emit: (event: string, data?: object) => void; served?: { uri: string; mime: string }; server?: string | null } };
+const { native } = (await import('expo')) as unknown as { native: { emit: (event: string, data?: object) => void; served?: { uri: string; mime: string }; renewed?: { path: string; uri: string }; server?: string | null } };
 const { dlnaMedia, escapeXml, formatTime, parseDevice, parseTime, syncAction, unescapeXml } = await import('../src/services/dlna/protocol.ts');
 const { DlnaService } = await import('../src/services/dlna/DlnaService.ts');
 const { dlnaStore } = await import('../src/services/dlna/store.ts');
@@ -57,7 +57,7 @@ const until = async (done: () => boolean, what: string) => {
 }
 
 // ── Nachgebautes Gerät ───────────────────────────────
-const device = { state: 'NO_MEDIA_PRESENT', time: '0:00:00', volume: 30, calls: [] as string[], uri: '', meta: '', busy: false };
+const device = { state: 'NO_MEDIA_PRESENT', time: '0:00:00', volume: 30, fixedVolume: false, calls: [] as string[], uri: '', meta: '', busy: false };
 const server = createServer((req, res) => {
   if (req.url === '/desc.xml') {
     return res.end(`<root><device><friendlyName>192.168.1.5 - Sonos One</friendlyName><roomName>K&#252;che</roomName><manufacturer>Sonos</manufacturer><modelName>One</modelName><UDN>uuid:1</UDN>
@@ -87,7 +87,7 @@ const server = createServer((req, res) => {
     else if (action === 'GetTransportInfo') answer = `<CurrentTransportState>${device.state}</CurrentTransportState>`;
     else if (action === 'GetPositionInfo') answer = `<RelTime>${device.time}</RelTime>`;
     else if (action === 'GetVolume') answer = `<CurrentVolume>${device.volume}</CurrentVolume>`;
-    else if (action === 'SetVolume') device.volume = Number(/<DesiredVolume>(.*?)</.exec(body)![1]);
+    else if (action === 'SetVolume' && !device.fixedVolume) device.volume = Number(/<DesiredVolume>(.*?)</.exec(body)![1]);
     res.end(`<s:Envelope><s:Body><u:${action}Response>${answer}</u:${action}Response></s:Body></s:Envelope>`);
   });
 });
@@ -138,7 +138,12 @@ AudioPlayerService.setup();
   assert.equal(device.uri, 'http://handy:1/lied.m4a');
   assert.ok(device.meta.includes('<dc:creator>Rock &amp; Band</dc:creator>'), device.meta);
   assert.equal(player.volume, 0, 'Handy ist stumm');
-  ok('Gerät finden, verbinden, laufenden Song im passenden Format übergeben');
+  // Der Webserver meldet eine abgelaufene Adresse: frisch auflösen und dieselbe Stelle weiter beliefern.
+  native.emit('onMediaExpired', { path: '/unbekannt.m4a' });
+  native.emit('onMediaExpired', { path: '/lied.m4a' });
+  await until(() => native.renewed?.path === '/lied.m4a', 'Adresse erneuert');
+  assert.equal(native.renewed?.uri, 'https://test/aac');
+  ok('Gerät finden, verbinden, laufenden Song im passenden Format übergeben, Adresse erneuern');
 }
 
 // ── 3 Steuern ────────────────────────────────────────
@@ -172,9 +177,14 @@ AudioPlayerService.setup();
   device.state = 'PAUSED_PLAYBACK';
   await tick();
   assert.equal(player.playing, false, 'Pause an der Fernbedienung des Geräts');
+  assert.equal(await DlnaService.getVolume(), 30);
   assert.equal(await DlnaService.changeVolume(5), 35);
   assert.equal(device.volume, 35);
-  ok('Springen, Pause, Lautstärke – in beide Richtungen');
+  // Nimmt das Gerät den Befehl an, ändert aber nichts: Knöpfe weg, „am Gerät einstellen“.
+  device.fixedVolume = true;
+  assert.equal(await DlnaService.changeVolume(5), null);
+  device.fixedVolume = false;
+  ok('Springen, Pause, Lautstärke – in beide Richtungen, unwirksame Lautstärke erkannt');
 }
 
 // ── 4 Nächster Song, Trennen, Ausfall ────────────────

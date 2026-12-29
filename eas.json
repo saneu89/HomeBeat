@@ -16,9 +16,11 @@
       "environment": "preview",
       "distribution": "internal",
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "uploadDebugSymbols": true
       },
-      "channel": "preview"
+      "channel": "preview",
+      "uploadSourceMaps": true
     },
     "ios-sideload": {
       "environment": "preview",

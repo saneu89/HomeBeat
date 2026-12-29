@@ -22,17 +22,18 @@ Eine neue Version installierst du einfach darüber. Deine Playlists und Favorite
 ## Musik hören
 
 - **Suchen:** Tab „Suche“, Song oder Künstler eintippen, antippen, fertig.
+- **Song erkennen:** In der Suche aufs Mikrofon tippen und das Handy zur Musik halten. HomeBeat hört nur zu, solange „Hört zu …“ zu sehen ist. Was du in den letzten 24 Stunden erkannt hast, steht in der Bibliothek unter „Erkannt“. Alle älteren findest du unter Einstellungen → Bibliothek → „Erkannte Songs“; dort stellst du auch ein, wann sie endgültig gelöscht werden (7, 30 oder 90 Tage oder nie). Was du in Favoriten oder eine Playlist übernommen hast, bleibt dort immer.
 - **Stöbern:** Im leeren Such-Tab findest du Charts, Stimmungen, Genres und mehr.
 - **Radio:** Tab „Radio“. Mit „Filtern“ wählst du Land und Musikrichtung, mit ♡ merkst du dir einen Sender.
 - **Favorit:** ♡ neben dem Song. Du findest alle unter „Bibliothek“.
 - **Mehr zu einem Song:** Halte ihn gedrückt. So legst du ihn in eine Playlist, lädst ihn herunter oder öffnest den Künstler.
-- **Eigene Playlist:** Bibliothek → „+“ oben rechts. Dort kannst du auch Playlists importieren und deine Bibliothek sichern.
+- **Eigene Playlist:** Bibliothek → „+“ oben rechts. Dort kannst du auch Playlists importieren und deine Bibliothek sichern. Als Bild nimmt HomeBeat das Cover des ersten Songs. Stattdessen gehen ein Symbol, ein eigenes Emoji oder ein Foto vom Handy: beim Erstellen oder später auf der Playlist-Seite über „Bearbeiten“, dort auch der Name.
 
 **Musik ausmachen:** Wischst du HomeBeat aus der Liste der offenen Apps, stoppt die Musik. Das ist Absicht. Drückst du nur die Home-Taste, läuft sie weiter.
 
 ## Ohne Internet hören
 
-Tippe im Player auf ↓ oder bei Alben und Playlists auf „Offline speichern“. Heruntergeladene Songs haben ein ✓. Geladen wird nur im WLAN, außer du änderst es unter Einstellungen → Downloads & Speicher. Für größere Downloads lass HomeBeat offen.
+Tippe im Player auf ↓ oder bei Alben und Playlists auf „Offline speichern“. Heruntergeladene Songs haben ein ✓. An deinen Playlists zeigt ein Pfeil im Kreis vor der Songzahl den Stand: grün = alles offline, rot = nicht oder nicht vollständig. Alle Downloads siehst und löschst du unter Einstellungen → Downloads & Speicher → „Offline-Downloads verwalten“. Geladen wird nur im WLAN, außer du änderst es unter Einstellungen → Downloads & Speicher. Für größere Downloads lass HomeBeat offen.
 
 Im Flugzeug hilft der **Offline-Modus** (Einstellungen → Downloads & Speicher): Dann zeigt HomeBeat nur, was ohne Internet spielt.
 
@@ -40,8 +41,8 @@ Im Flugzeug hilft der **Offline-Modus** (Einstellungen → Downloads & Speicher)
 
 - **Fernseher und Lautsprecher im WLAN:** Tippe im Player auf das Lautsprecher-Symbol und wähle das Gerät. Handy und Gerät müssen im selben WLAN sein, nicht im Gäste-WLAN.
 - Bei Geräten mit dem Zusatz „DLNA“ muss HomeBeat auf dem Handy weiterlaufen.
-- **Bluetooth und Kopfhörer:** wie gewohnt in Android verbinden.
-- **Android Auto:** Einstellungen → Auto & Geräte erklärt, was du einmal einstellen musst.
+- **Bluetooth und Kopfhörer:** wie gewohnt in Android verbinden. Im Player öffnet das Lautsprecher-Symbol „Wiedergabe auf“: Dort steht, worüber die Musik gerade klingt (z. B. „MEGABOOM 3 (Bluetooth)“), mit einem Regler für die Lautstärke. „Bluetooth-Gerät verbinden“ öffnet die Bluetooth-Einstellungen. Bei Fernsehern und Lautsprechern im WLAN erscheint die Lautstärke nur, wenn sie sich von HomeBeat aus einstellen lässt, sonst „Lautstärke bitte am Gerät einstellen“.
+- **Android Auto:** Einstellungen → Auto & Geräte erklärt, was du einmal einstellen musst. Oben im Auto gibt es die Reiter Start, Bibliothek, Radio und Suchen. Unter „Suchen“ stehen deine letzten Suchen vom Handy, erkannte Songs und deine Künstler von A bis Z.
 
 ## Updates
 
@@ -166,8 +167,10 @@ Für alles außer neuen nativen Teilen (siehe [Neue APK](#neue-apk-bauen)).
 ```bash
 npx tsc --noEmit
 npm test
-npx eas-cli@latest update --channel preview --message "Kurz, was sich ändert" --environment preview
+npx eas-cli@latest update --channel preview --message "Kurz, was sich ändert" --environment preview --upload-source-maps
 ```
+
+`--upload-source-maps` (EAS CLI ab 24.9.0) sorgt dafür, dass Fehlerberichte aus diesem Update im Expo-Dashboard auf die richtige Stelle im Quelltext zeigen. Bei der APK erledigt das `eas.json` (`uploadSourceMaps`, `uploadDebugSymbols`; EAS CLI ab 28.3.0).
 
 Vorher in `src/config/changelog.ts` eintragen, was neu ist. Die Punkte erscheinen im Fenster „Was ist neu“.
 
@@ -217,6 +220,25 @@ Danach auf [expo.dev](https://expo.dev) → Projekt homebeat → Builds den iOS-
 **Updates:** `eas update` auf dem Kanal `preview` erreicht iPhone und Android zugleich, solange die `version` in `app.json` gleich ist. Erhöhst du sie, baue **beide** neu. Den Hinweis aus `app.latestVersion` sehen auch iPhones, dort ohne Link zur APK. Verteile die neue IPA dann selbst.
 
 Die Kennung `de.saschaneumann.homebeat` nie ändern, sonst gilt HomeBeat auf dem iPhone als neue, leere App.
+
+## Fehlerberichte (Expo Observe)
+
+Ab APK 0.7.1. Beim ersten Start fragt HomeBeat: „Fehlerberichte automatisch an Sascha senden?“ Nur bei „Ja“ gehen Meldungen raus, ändern lässt sich das unter Einstellungen → Privatsphäre → „Fehlerberichte senden“.
+
+- **Was gemeldet wird:** Abstürze (der Fehlertext ohne Token) und endgültige Abspielfehler, also Fehler, nach denen kein Weg mehr ging: Quelle, versuchte Wege und HTTP-Status, ohne Songtitel. Dieselbe Ursache höchstens einmal pro Stunde. Keine Playlists, kein Verlauf, keine Suchen, keine Nutzungsstatistik. In der privaten Sitzung geht nichts raus.
+- **Bericht direkt senden:** Einstellungen → Diagnose oder Über HomeBeat → „Bericht direkt senden“. Nachricht und freiwilliger Name, davor eine Vorschau. Ohne Internet bleibt der Bericht auf dem Handy und geht mit, sobald Internet da ist. Ob er angekommen ist, kann das Handy nicht sicher sagen; das zeigt nur das Dashboard.
+- **Ansehen:** [expo.dev](https://expo.dev) → Projekt homebeat → Observe → Errors. Ein Bericht heißt dort „Bericht“, ein Abspielfehler „Abspielfehler“; die Nachricht steht bei den Attributen (`homebeat.nachricht`).
+- **Nur Fehler:** HomeBeat schickt keine Metriken (`sampleRate: 0`) und keine Netzwerk-Spuren, kein Abo nötig. Wie viel das kostenlose Kontingent erlaubt, steht auf expo.dev unter Billing.
+
+**So prüfst du es mit der Test-APK:**
+1. APK installieren und öffnen. Nach „Was ist neu“ kommt die Frage nach den Fehlerberichten → „Ja“.
+2. Einstellungen → Diagnose → „Testfehler senden“. HomeBeat kurz in den Hintergrund schicken (Home-Taste), damit er abgeschickt wird.
+3. Nach ein paar Minuten steht „Testfehler“ im Dashboard unter Errors.
+4. „Bericht direkt senden“: Nachricht schreiben, Vorschau ansehen, senden. Danach erscheint „Bericht“ im Dashboard.
+5. Im Flugmodus senden → Hinweis „Wird gesendet, sobald Internet da ist“. Flugmodus aus, App in den Hintergrund → der Bericht kommt nach.
+6. Privatsphäre → „Fehlerberichte senden“ aus → „Testfehler senden“ ist in der Diagnose verschwunden.
+
+Auf dem iPhone gibt es die Fehlerberichte erst mit einer neuen IPA.
 
 ## Fern-Konfiguration ändern
 

@@ -51,6 +51,13 @@ async function list<T>(path: string): Promise<T[]> {
 
 export const deezerPlaylistTracks = async (id: string, limit: number) => (await list<DzTrack>(`playlist/${id}/tracks?limit=${limit}`)).map(mapTrack);
 
+/** Song zu einer ISRC (Songerkennung: liefert die Dauer für den Abgleich); undefined = unbekannt. */
+export async function deezerTrackByIsrc(isrc: string): Promise<UnifiedItem | undefined> {
+  await limiter(1, 9);
+  const t = await fetchJson<Partial<DzTrack> & { error?: unknown }>(`${API}/track/isrc:${encodeURIComponent(isrc)}`);
+  return t.error || !t.id || !t.title ? undefined : mapTrack(t as DzTrack);
+}
+
 /** Titel eines Deezer-Albums; Albumname und Cover stehen nur beim Album. */
 export async function deezerAlbumTracks(album: UnifiedItem): Promise<UnifiedItem[]> {
   const id = album.id.replace(/^deezer:album:/, '');

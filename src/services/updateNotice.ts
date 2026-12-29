@@ -12,6 +12,7 @@ import { keepAwake } from './background';
 import { askForNotifications, notificationsAllowed, notify, type NoticeData } from './notifications';
 import { playbackSettings } from './playbackSettings';
 import { refreshRemoteConfig, remoteConfig, remoteConfigStatus } from './RemoteConfigService';
+import { noteStart } from './startLog';
 
 /**
  * Update-Benachrichtigung ohne Server: Android startet die Prüfung alle paar Stunden im Hintergrund, geprüft wird
@@ -92,6 +93,7 @@ export async function checkForNotice(now = new Date()): Promise<void> {
 
 // Muss beim Laden der App feststehen, auch wenn Android sie ohne Oberfläche startet.
 TaskManager.defineTask(TASK, async () => {
+  void noteStart('Hintergrundprüfung');
   try {
     await keepAwake(checkForNotice());
     return BackgroundTask.BackgroundTaskResult.Success;

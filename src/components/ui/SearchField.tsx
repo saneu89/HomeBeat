@@ -5,8 +5,8 @@ import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 import { fonts, radius } from '@/theme/theme';
 import { themedStyles, useTheme } from '@/theme/ThemeContext';
 
-/** Einheitliches Suchfeld für alle Seiten; × leert es und lässt die Tastatur offen. */
-export function SearchField({ onLayout, ...props }: TextInputProps) {
+/** Einheitliches Suchfeld für alle Seiten; × leert es und lässt die Tastatur offen. `onMicrophone`: Knopf „Song erkennen“ links neben ×. */
+export function SearchField({ onLayout, onMicrophone, ...props }: TextInputProps & { onMicrophone?: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -14,7 +14,7 @@ export function SearchField({ onLayout, ...props }: TextInputProps) {
     <View onLayout={onLayout}>
       <TextInput
         ref={input}
-        style={styles.input}
+        style={[styles.input, onMicrophone && styles.withMicrophone]}
         placeholderTextColor={colors.textMuted}
         returnKeyType="search"
         autoCorrect={false}
@@ -22,6 +22,15 @@ export function SearchField({ onLayout, ...props }: TextInputProps) {
         selectionColor={colors.accent}
         {...props}
       />
+      {onMicrophone ? (
+        <Pressable
+          onPress={onMicrophone}
+          accessibilityRole="button"
+          accessibilityLabel="Song erkennen"
+          style={({ pressed }) => [styles.clear, props.value ? styles.beforeClear : null, pressed && styles.pressed]}>
+          <Ionicons name="mic-outline" size={20} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
       {props.value ? (
         <Pressable
           onPress={() => {
@@ -50,6 +59,8 @@ const useStyles = themedStyles(({ colors }) => ({
     color: colors.text,
     fontSize: fonts.size.md,
   },
+  withMicrophone: { paddingRight: 84 },
   clear: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
+  beforeClear: { right: 40 },
   pressed: { opacity: 0.6 },
 }));

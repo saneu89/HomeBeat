@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ActionRow, Group, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
+import { CONSENT_TEXT } from '@/components/ConsentQuestion';
 import { ConfirmDialog } from '@/components/ui/Sheet';
+import { getConsent, needsRestart, setConsent } from '@/services/observe';
 import { clearHistory, clearRecentSearches } from '@/database/searchRepo';
 import { privateSession, usePrivateSession } from '@/services/privacy';
 import { RecommendationService } from '@/services/RecommendationService';
@@ -43,6 +45,20 @@ const ACTIONS: Record<Pending, { run: () => Promise<void>; done: string; title: 
 export default function PrivacySettingsScreen() {
   const isPrivate = usePrivateSession();
   const [pending, setPending] = useState<Pending | null>(null);
+  const [reports, setReports] = useState(false);
+  useEffect(() => {
+    getConsent().then((c) => setReports(c === 'granted'), () => undefined);
+  }, []);
+  const changeReports = (on: boolean) => {
+    setReports(on);
+    setConsent(on ? 'granted' : 'not-granted').then(
+      () => on && needsRestart() && toast.show('Wirkt ab dem nächsten Start der App.', 4000),
+      (e: unknown) => {
+        setReports(!on);
+        toast.show(`Konnte nicht gespeichert werden: ${errorText(e)}`, 4000);
+      },
+    );
+  };
   const action = pending && ACTIONS[pending];
 
   const confirm = async () => {
@@ -65,6 +81,9 @@ export default function PrivacySettingsScreen() {
           value={isPrivate}
           onChange={privateSession.set}
         />
+      </Group>
+      <Group title="Fehlerberichte">
+        <SwitchRow label="Fehlerberichte senden" desc={CONSENT_TEXT.replace(/ Ändern kannst du.*$/, '')} value={reports} onChange={changeReports} />
       </Group>
       <Group title="Löschen">
         <ActionRow label="Verlauf löschen" desc="Gehörte Songs – auch die Grundlage für „Für dich“ und „Kürzlich gehört“" onPress={() => setPending('history')} danger />

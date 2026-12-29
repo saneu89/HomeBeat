@@ -59,7 +59,7 @@ export default function HomeListScreen() {
               subtitle={sub}
               artworkUrl={item.artworkUrl}
               round={item.type === 'artist'}
-              fallbackIcon={TYPE_ICON[item.type]}
+              fallbackIcon={item.icon ?? TYPE_ICON[item.type]}
               onPress={onPress}
               onLongPress={longPressMenu(item)}
               downloadId={item.id}

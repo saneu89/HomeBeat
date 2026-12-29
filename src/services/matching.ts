@@ -53,10 +53,11 @@ export const normalizeText = remembered((s) =>
     .trim(),
 );
 
+/** Trennt mehrere Künstler („A feat. B“, „A & B“, „A, B“). */
+export const ARTIST_SEPARATORS = /,|;|\s+x\s+|\s+&\s+|\s+und\s+|\s+and\s+|\s+feat\.?\s+|\s+ft\.?\s+/i;
+
 /** Erster Künstler, ohne „feat.“ usw. */
-export const primaryArtist = remembered((artist) =>
-  normalizeText(artist.split(/,|;|\s+x\s+|\s+&\s+|\s+und\s+|\s+and\s+|\s+feat\.?\s+|\s+ft\.?\s+/i)[0] ?? artist),
-);
+export const primaryArtist = remembered((artist) => normalizeText(artist.split(ARTIST_SEPARATORS)[0] ?? artist));
 
 function tokens(s: string): Set<string> {
   return new Set(s.split(' ').filter((t) => t.length > 0));

@@ -15,6 +15,9 @@ import { StateView } from '@/components/ui/StateView';
 import { getDb } from '@/database/db';
 import { DownloadService } from '@/services/DownloadService';
 import { matchImports } from '@/services/importMatcher';
+import { purgeRecognized } from '@/database/recognizedRepo';
+import { ConsentQuestion } from '@/components/ConsentQuestion';
+import { ObserveRoot } from 'expo-observe';
 import { scanLocalMusic } from '@/services/localMusic';
 import { initRemoteConfig } from '@/services/RemoteConfigService';
 import { showVersionHintIfNeeded } from '@/services/UpdateService';
@@ -28,9 +31,11 @@ export const unstable_settings = { screenErrorBoundary: CrashScreen };
 
 export default function RootLayout() {
   return (
-    <AppThemeProvider>
-      <App />
-    </AppThemeProvider>
+    <ObserveRoot>
+      <AppThemeProvider>
+        <App />
+      </AppThemeProvider>
+    </ObserveRoot>
   );
 }
 
@@ -41,6 +46,9 @@ function App() {
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>('loading');
   /** Fern-Konfiguration geladen (oder gescheitert) → „Was ist neu“ kennt auch die Mitteilung `news`. */
   const [configReady, setConfigReady] = useState(false);
+  /** „Was ist neu“ ist durch → erst dann die Frage nach den Fehlerberichten. */
+  const [whatsNewDone, setWhatsNewDone] = useState(false);
+  const whatsNewClosed = useCallback(() => setWhatsNewDone(true), []);
 
   const init = useCallback(() => {
     setState('loading');
@@ -50,6 +58,7 @@ function App() {
         // Im Hintergrund, verzögert den Start nicht.
         void scanLocalMusic();
         DownloadService.init().catch(() => undefined);
+        purgeRecognized().catch(() => undefined);
         initRemoteConfig()
           .then(showVersionHintIfNeeded)
           .catch(() => undefined)
@@ -104,7 +113,8 @@ function App() {
             </Stack>
             {/* Playlist-Fenster: aus Suche, Listen und Player erreichbar. */}
             <PlaylistSheets />
-            <WhatsNewSheet ready={configReady} />
+            <WhatsNewSheet ready={configReady} onDone={whatsNewClosed} />
+            <ConsentQuestion ready={whatsNewDone} />
             <NotificationTaps />
           </>
         ) : state === 'loading' || state === 'ready' ? (

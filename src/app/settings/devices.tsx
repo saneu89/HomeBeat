@@ -46,7 +46,7 @@ export default function DeviceSettingsScreen() {
         <ActionRow label="Gerät wählen" desc={device ? `Verbunden mit ${device}` : 'Chromecast- und DLNA-Geräte im selben WLAN'} onPress={() => setOpen(true)} />
       </Group>
       <Group title="Android Auto">
-        <Row desc="Im Auto findest du deine Mixe, Favoriten, Playlists, Downloads und Radiosender." />
+        <Row desc="Oben im Auto gibt es vier Reiter: Start (Kürzlich gehört, Weiterhören, Mixe), Bibliothek, Radio und Suchen. Unter „Suchen“ stehen deine letzten Suchen vom Handy, erkannte Songs und deine Künstler von A bis Z. Eine Suche direkt im Auto gibt es noch nicht." />
         <Row
           label="Einmal einrichten"
           desc={

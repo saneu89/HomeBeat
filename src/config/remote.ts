@@ -30,6 +30,18 @@ export interface RemoteConfig {
   app?: { latestVersion: string; downloadUrl: string; message?: string; minimumVersion?: string };
   /** Kurze Mitteilung ohne Update, einmal je `id` im Fenster „Was ist neu“ (Plan v9.0, A3). */
   news?: { id: string; text: string };
+  /** Songerkennung (Plan v9.2, S3): `enabled: false` blendet den Mikrofon-Knopf aus; übrige Felder ersetzen Werte aus `providers/shazam/client.ts`. */
+  shazam?: ShazamRemote;
+}
+
+export interface ShazamRemote {
+  enabled?: boolean;
+  /** Adresse mit den Platzhaltern {language}, {country}, {tag}, {installation}. */
+  endpoint?: string;
+  userAgent?: string;
+  language?: string;
+  country?: string;
+  timeoutMs?: number;
 }
 
 const MIN_TIMEOUT_MS = 1000;
@@ -100,6 +112,17 @@ export function parseRemoteConfig(raw: unknown): RemoteConfig {
   }
   if (isObj(raw.news) && typeof raw.news.id === 'string' && typeof raw.news.text === 'string' && raw.news.id && raw.news.text.trim()) {
     out.news = { id: raw.news.id.slice(0, 40), text: raw.news.text.trim().slice(0, 500) };
+  }
+  if (isObj(raw.shazam)) {
+    const { enabled, endpoint, userAgent, language, country, timeoutMs } = raw.shazam;
+    out.shazam = {
+      enabled: typeof enabled === 'boolean' ? enabled : undefined,
+      endpoint: typeof endpoint === 'string' && httpsUrl(endpoint.replace(/[{}]/g, '')) ? endpoint : undefined,
+      userAgent: typeof userAgent === 'string' && /^[\x20-\x7e]{1,200}$/.test(userAgent) ? userAgent : undefined,
+      language: typeof language === 'string' && /^[a-z]{2}$/.test(language) ? language : undefined,
+      country: typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : undefined,
+      timeoutMs: timeout(timeoutMs),
+    };
   }
   return out;
 }

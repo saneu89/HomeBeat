@@ -2,7 +2,7 @@
   "expo": {
     "name": "HomeBeat",
     "slug": "homebeat",
-    "version": "0.6.0",
+    "version": "0.7.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "homebeat",
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "app.homebeat.music",
-      "versionCode": 6,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -70,7 +70,17 @@
           "enableRemoteNotifications": false
         }
       ],
-      "./plugins/withAppIcons"
+      "./plugins/withAppIcons",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "HomeBeat hört nur zu, solange du auf „Song erkennen“ tippst.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      ["expo-observe", { "consent": "not-granted" }]
     ],
     "experiments": {
       "typedRoutes": true,

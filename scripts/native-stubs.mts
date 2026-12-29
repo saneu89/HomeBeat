@@ -18,7 +18,13 @@ const stubs: Record<string, string> = {
   'react-native': js(`
     export const device = { granted: false, answer: 'granted' };
     export const AppRegistry = { tasks: {}, registerHeadlessTask: (name, provider) => { AppRegistry.tasks[name] = provider(); } };
-    export const AppState = { addEventListener: (_, l) => { AppState.change = l; return { remove() {} }; } };
+    export const AppState = {
+      currentState: 'active',
+      listeners: [],
+      /** AppState.change('background') meldet allen Listenern den neuen Zustand. */
+      change: (state) => { AppState.currentState = state; AppState.listeners.forEach((l) => l(state)); },
+      addEventListener: (_, l) => { AppState.listeners.push(l); return { remove() {} }; },
+    };
     export const Platform = { OS: 'android', Version: 34 };
     export const PermissionsAndroid = {
       PERMISSIONS: { READ_MEDIA_AUDIO: 'audio', READ_EXTERNAL_STORAGE: 'storage' },
@@ -27,7 +33,7 @@ const stubs: Record<string, string> = {
     };`),
   // Musikdateien des nativen Moduls „LocalMusic“; `fail` lässt das Lesen scheitern.
   'expo': js(`
-    export const music = { files: [], fail: false };
+    export const music = { files: [], fail: false, callListeners: [] };
     /** Modul „Devices“: native.emit('onCastChange', …), native.work = angefangene Arbeiten. */
     export const native = { on: {}, work: [], ended: 0, emit: (event, data) => native.on[event]?.(data) };
     const devices = {
@@ -36,6 +42,7 @@ const stubs: Record<string, string> = {
       searchDlna: async (on) => { native.searching = on; },
       startMediaServer: async (host) => { native.server = host; },
       serveMedia: async (uri, headers, mime, extension) => { native.served = { uri, mime }; return 'http://handy:1/lied.' + extension; },
+      renewMedia: async (path, uri) => { native.renewed = { path, uri }; },
       stopMediaServer: async () => { native.server = null; },
       disconnectCast: async () => undefined,
       addListener: (event, l) => { native.on[event] = l; },
@@ -47,7 +54,9 @@ const stubs: Record<string, string> = {
       systemColors: () => null,
       sdCard: () => system.card,
     };
-    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; } });`),
+    /** Mikrofon von expo-audio: \`audio.module\` vor dem Import setzen (check-shazam), sonst fehlt es wie in älteren APKs. */
+    export const audio = { module: null };
+    export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : name === 'ExpoAudio' ? audio.module : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; }, addListener: (event, l) => { const entry = { event, l }; music.callListeners.push(entry); return { remove: () => { music.callListeners = music.callListeners.filter((e) => e !== entry); } }; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
   // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen.
@@ -92,7 +101,9 @@ const stubs: Record<string, string> = {
       addEventListener: (event, l) => { (player.on[event] ??= []).push(l); },
       getActiveMediaItem: () => player.queue[player.active],
       isPlaying: () => player.playing,
-      setupPlayer: (config) => { player.config = config; },
+      setupPlayer: (config) => { player.config = config; player.setups = (player.setups ?? 0) + 1; },
+      destroy: () => { player.destroyed = (player.destroyed ?? 0) + 1; player.queue = []; player.playing = false; },
+      registerPlaybackSession: (session) => session(),
       registerRemoteHandlers: (h) => { player.remote = h; },
       setBrowseTree: (menu) => { player.menu = menu; },
       updateMetadata: (i, m) => Object.assign(player.queue[i], m),
@@ -104,6 +115,16 @@ const stubs: Record<string, string> = {
       cancelSleepTimer: () => { player.sleep = null; },
       setVolume: (v) => { player.volume = v; },
     }, { get: (t, k) => t[k] ?? (() => undefined) });`),
+  // `observe.reports` = gemeldete Fehler, `observe.consent` = letzte Zustimmung, `observe.dispatched` = Absendungen.
+  'expo-observe': js(`
+    export const observe = { reports: [], consent: null, config: null, dispatched: 0 };
+    export const Observe = {
+      configure: (c) => { observe.config = c; },
+      reportError: (error, options) => { observe.reports.push({ name: error.name, message: error.message, stack: error.stack, attributes: options?.attributes ?? {} }); },
+      setConsent: async (c) => { observe.consent = c; },
+      dispatchEvents: async () => { observe.dispatched++; },
+    };
+    export const ObserveRoot = ({ children }) => children;`),
 };
 
 Object.assign(globalThis, { __DEV__: true });

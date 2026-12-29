@@ -55,18 +55,20 @@ interface ConfirmProps {
   title: string;
   message: string;
   okLabel: string;
+  /** Standard „Abbrechen“. */
+  cancelLabel?: string;
   onOk: () => void;
   onCancel: () => void;
 }
 
 /** „Sicher?“-Dialog aus Vorschau v8: Titel, Erklärung, „Abbrechen“ und Bestätigen. */
-export function ConfirmDialog({ visible, title, message, okLabel, onOk, onCancel }: ConfirmProps) {
+export function ConfirmDialog({ visible, title, message, okLabel, cancelLabel = 'Abbrechen', onOk, onCancel }: ConfirmProps) {
   const styles = useStyles();
   return (
     <Sheet visible={visible} title={title} onClose={onCancel} closeButton={false}>
       <Text style={styles.confirmText}>{message}</Text>
       <View style={styles.btnRow}>
-        <PillButton label="Abbrechen" onPress={onCancel} style={styles.btn} />
+        <PillButton label={cancelLabel} onPress={onCancel} style={styles.btn} />
         <PillButton label={okLabel} variant="primary" onPress={onOk} style={styles.btn} />
       </View>
     </Sheet>

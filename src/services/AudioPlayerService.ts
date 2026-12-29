@@ -7,7 +7,7 @@ import TrackPlayer, {
 } from '@rntp/player';
 
 import { getNetworkStateAsync } from 'expo-network';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { getCachedPlay, listCachedPlays } from '@/database/playCacheRepo';
 import { deletePosition, getPosition, savePosition } from '@/database/recentRepo';
@@ -20,7 +20,7 @@ import { formatDuration } from '@/utils/format';
 import { shuffled } from '@/utils/shuffle';
 
 import { keepAwake } from './background';
-import { castStore } from './castStore';
+import { castStore, isCasting } from './castStore';
 import { DlnaService } from './dlna/DlnaService';
 import { dlnaStore, isDlna } from './dlna/store';
 import { applyEqualizer } from './equalizer';
@@ -31,11 +31,13 @@ import { playerHeaders } from './streams/playerHeaders';
 import { deadWays, isTooShort, trueDuration } from './streams/health';
 import { DownloadService } from './DownloadService';
 import { logPlaybackError, logStart, type PlaybackErrorEntry } from './errorLog';
+import { reportPlaybackFailure } from './observe';
 import { findLocalFile } from './localMusic';
 import { PlayCache } from './PlayCache';
 import { playbackSettings, volumeFor } from './playbackSettings';
 import { privateSession } from './privacy';
 import { similarSongs } from './similarSongs';
+import { notePlayerSetup, type StartReason } from './startLog';
 import { toast } from './toastStore';
 
 /**
@@ -97,6 +99,8 @@ let loadToken = 0;
 /** Zählt jede neu gestartete Liste; wer im Hintergrund nachlädt, erkennt so, dass er überholt ist. */
 let session = 0;
 let setupDone = false;
+let listening = false;
+let subscribed = false;
 /** Player geleert, damit die Benachrichtigung verschwindet; „Play“ lädt den Song an dieser Stelle neu. */
 let closed: { uid: string; position: number } | undefined;
 /** Der Sleep-Timer des Players misst gerade die Pause (er zählt auch, wenn Android die Timer der App anhält). */
@@ -118,6 +122,8 @@ const recordSkip = (item: UnifiedItem) => (privateSession.get() ? Promise.resolv
 
 /** Ohne Audio-Fokus pausiert Android bei Anrufen nicht mehr – das übernimmt die Anruf-Erkennung des Moduls local-music. */
 let pausedForCall = false;
+/** Anruf-Erkennung nur, solange der Player ohne Audio-Fokus läuft; je Einrichten neu, damit sie zur aktuellen Einstellung passt. */
+let callSubscription: { remove: () => void } | undefined;
 function onCallChange({ inCall }: { inCall: boolean }) {
   if (inCall && TrackPlayer.isPlaying()) {
     pausedForCall = true;
@@ -302,6 +308,7 @@ async function load(options: LoadOptions): Promise<void> {
   const s = playerStore.get();
   const entry = currentEntry(s);
   if (!entry) return;
+  AudioPlayerService.setup('Wiedergabe'); // nach releaseWhenHidden oder beim ersten Abspielen
   playerStore.set({ loading: true, error: null, errorDetails: [] });
   closed = undefined;
   stall = undefined;
@@ -339,6 +346,8 @@ async function load(options: LoadOptions): Promise<void> {
     if (token !== loadToken) return;
     const online = (await getNetworkStateAsync().catch(() => null))?.isConnected !== false;
     if (token !== loadToken) return;
+    // Ohne Internet oder im Offline-Modus ist nichts kaputt: nicht als Fehler melden.
+    const fault = online && !playbackSettings.get().offlineMode;
     failStop(
       entry,
       !(e instanceof StreamUnavailableError)
@@ -348,6 +357,7 @@ async function load(options: LoadOptions): Promise<void> {
           : online
             ? `„${entry.item.title}“ konnte über keine Quelle geladen werden.`
             : 'Keine Internetverbindung. Gerade spielen nur Songs, die auf dem Handy gespeichert sind.',
+      fault,
     );
   }
 }
@@ -360,11 +370,12 @@ function errorText(e: unknown): string {
  * Kein Weg hat funktioniert: Wiedergabe bei diesem Song anhalten – nie automatisch weiterspringen.
  * Der Fehler erscheint im Player und (über die Titel-Metadaten) in der Benachrichtigung/auf dem Sperrbildschirm.
  */
-function failStop(entry: QueueEntry, reason: string) {
+function failStop(entry: QueueEntry, reason: string, report = true) {
   const message = withoutToken(reason);
   const details = attemptState(entry.uid).log.map(withoutToken);
   playerStore.set({ loading: false, error: message, errorDetails: details });
   logPlaybackError({ song: songName(entry), message, details });
+  if (report) void reportPlaybackFailure(entry.item.source, message, details).catch(() => undefined);
   toast.show(message);
   TrackPlayer.pause();
   DlnaService.setPlaying(false);
@@ -472,6 +483,20 @@ function close(position: number) {
   DownloadService.setPlaying(false);
   TrackPlayer.pause();
   TrackPlayer.clear();
+  releaseWhenHidden();
+}
+
+/**
+ * Leerer Player bei unsichtbarer App: Sitzung ganz beenden. Sonst bleibt bei Samsung eine leere Player-Kachel
+ * („HomeBeat wird ausgeführt“) in den Schnelleinstellungen. Das nächste Abspielen richtet den Player neu ein,
+ * `closed` merkt sich Song und Stelle.
+ */
+function releaseWhenHidden() {
+  if (!setupDone || AppState.currentState === 'active' || isDlna() || isCasting() || isPlaceholder() || playerStore.get().loading) return;
+  // Geöffnet, nichts gespielt, verlassen: auch dann bleibt sonst die leere Sitzung.
+  if (!closed && currentEntry()) return;
+  TrackPlayer.destroy();
+  setupDone = false;
 }
 
 /** Warteschlange zu Ende und nichts Ähnliches mehr gefunden. */
@@ -667,14 +692,76 @@ const streamingKey = () => {
 // ─── Öffentliche API ─────────────────────────────────
 
 export const AudioPlayerService = {
-  /** Einmalig beim App-Start (im Vordergrund) aus der Wiedergabe-Sitzung aufrufen. */
-  setup() {
+  /**
+   * Sofort in der Wiedergabe-Sitzung: nur die Listener (verlangt @rntp/player, damit Ereignisse im Hintergrund ankommen).
+   * Den Player selbst richtet erst `setup` ein. Ereignisse vorher stammen aus einer laufenden Sitzung ohne uns
+   * (Android Auto spielt etwas) – ein neuer Titel richtet den Player dann ein, alles andere wird übergangen.
+   */
+  listen() {
+    if (listening) return;
+    listening = true;
+    const ready =
+      <T,>(handle: (e: T) => unknown) =>
+      (e: T) =>
+        setupDone ? handle(e) : undefined;
+    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => {
+      if (!setupDone && e.item?.mediaId) AudioPlayerService.setup('Wiedergabe');
+      if (setupDone) onTransition(e.item?.mediaId, e.reason === 'auto');
+    });
+    if (IOS) TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, ready(onProgressTick));
+    TrackPlayer.addEventListener(Event.PlaybackError, ready((e) => keepAwake(onPlaybackError(e.code, e.message))));
+    TrackPlayer.addEventListener(
+      Event.PlaybackStateChanged,
+      ready((e) => {
+        noteBuffering(e.state);
+        if (e.state === PlaybackState.Ended) onEnded();
+        if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
+      }),
+    );
+    TrackPlayer.addEventListener(
+      Event.IsPlayingChanged,
+      ready(() => {
+        rememberPosition();
+        // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
+        if (TrackPlayer.isPlaying()) {
+          stopPauseTimer();
+          noteStart();
+          DlnaService.setPlaying(true);
+          DownloadService.setPlaying(true);
+          void applyEqualizer();
+        } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) {
+          DlnaService.setPlaying(false);
+          DownloadService.setPlaying(false);
+          startPauseTimer();
+        }
+      }),
+    );
+    TrackPlayer.addEventListener(
+      Event.SleepTimerTriggered,
+      ready(() => {
+        if (pauseTimer) {
+          pauseTimer = false;
+          close(TrackPlayer.getProgress().position);
+          return;
+        }
+        playerStore.set({ sleepTimer: 'off' });
+        startPauseTimer();
+      }),
+    );
+  },
+
+  /**
+   * Richtet den Player ein (nur einmal wirksam; nach `releaseWhenHidden` wieder). Aufgerufen beim Start der Oberfläche,
+   * vor jedem Laden eines Songs und wenn Android Auto etwas abspielt – nie von der Update-Prüfung im Hintergrund.
+   */
+  setup(reason: StartReason = 'Wiedergabe') {
+    AudioPlayerService.listen();
     if (setupDone) return;
     setupDone = true;
-    // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App.
+    notePlayerSetup(reason);
+    // Wirkt nur hier beim Einrichten – eine Änderung gilt ab dem nächsten Start der App oder nach `releaseWhenHidden`.
     // Ohne das Modul fehlt die Anruf-Erkennung und auch der Schalter (iOS, Einstellung aus einer Android-Sicherung).
     const mixWithOthers = !!LocalMusic && playbackSettings.get().mixWithOthers;
-    if (mixWithOthers) LocalMusic?.addListener('onCallChange', onCallChange);
     TrackPlayer.setupPlayer({
       contentType: 'music',
       handleAudioBecomingNoisy: true,
@@ -716,29 +803,10 @@ export const AudioPlayerService = {
       stop: () => close(TrackPlayer.getProgress().position),
       previous: () => (isPlaceholder() ? undefined : AudioPlayerService.previous()),
     });
-    TrackPlayer.addEventListener(Event.MediaItemTransition, (e) => onTransition(e.item?.mediaId, e.reason === 'auto'));
-    if (IOS) TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, onProgressTick);
-    TrackPlayer.addEventListener(Event.PlaybackError, (e) => keepAwake(onPlaybackError(e.code, e.message)));
-    TrackPlayer.addEventListener(Event.PlaybackStateChanged, (e) => {
-      noteBuffering(e.state);
-      if (e.state === PlaybackState.Ended) onEnded();
-      if (e.state === PlaybackState.Ready) void keepAwake(checkLength());
-    });
-    TrackPlayer.addEventListener(Event.IsPlayingChanged, () => {
-      rememberPosition();
-      // Nur echte Pausen, nicht die kurzen Unterbrechungen beim Nachladen.
-      if (TrackPlayer.isPlaying()) {
-        stopPauseTimer();
-        noteStart();
-        DlnaService.setPlaying(true);
-        DownloadService.setPlaying(true);
-        void applyEqualizer();
-      } else if (TrackPlayer.getPlaybackState() === PlaybackState.Ready) {
-        DlnaService.setPlaying(false);
-        DownloadService.setPlaying(false);
-        startPauseTimer();
-      }
-    });
+    callSubscription?.remove();
+    callSubscription = mixWithOthers ? LocalMusic?.addListener('onCallChange', onCallChange) : undefined;
+    if (subscribed) return;
+    subscribed = true;
     castStore.subscribe(onCastChange);
     dlnaStore.subscribe(onDlnaChange);
     Devices?.addListener('onBluetoothConnected', () => {
@@ -762,14 +830,8 @@ export const AudioPlayerService = {
       const s = playerStore.get();
       if (currentEntry(s) && !s.loading && !s.error) void prepareNext(++loadToken);
     });
-    TrackPlayer.addEventListener(Event.SleepTimerTriggered, () => {
-      if (pauseTimer) {
-        pauseTimer = false;
-        close(TrackPlayer.getProgress().position);
-        return;
-      }
-      playerStore.set({ sleepTimer: 'off' });
-      startPauseTimer();
+    AppState.addEventListener('change', (state) => {
+      if (state === 'background') releaseWhenHidden();
     });
   },
 

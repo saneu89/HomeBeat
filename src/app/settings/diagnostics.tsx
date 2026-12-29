@@ -1,11 +1,14 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
 import { Group, Row, SettingsPage, useSettingsStyles } from '@/components/settings/SettingsKit';
 import { PillButton } from '@/components/ui/PillButton';
-import { testSources, testYouTubeLong } from '@/services/DiagnosticsService';
+import { DirectReportSheet } from '@/components/DirectReportSheet';
+import { diagnosisReport, testSources, testYouTubeLong } from '@/services/DiagnosticsService';
+import { getConsent, reportTestError } from '@/services/observe';
 import { recentPlaybackErrors, recentStarts, type PlaybackErrorEntry } from '@/services/errorLog';
+import { startLogLines } from '@/services/startLog';
 import { toast } from '@/services/toastStore';
 
 /** Diagnose: Quellen testen, letzte Abspielfehler, Bericht teilen. */
@@ -13,6 +16,15 @@ export default function DiagnosticsScreen() {
   const settingsStyles = useSettingsStyles();
   const [report, setReport] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  const [starts, setStarts] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [consent, setConsent] = useState(false);
+  useEffect(() => {
+    startLogLines().then(setStarts, () => undefined);
+    getConsent().then((c) => setConsent(c === 'granted'), () => undefined);
+  }, [sending]);
+  // Nach einem Test geht dessen Bericht mit, sonst der allgemeine.
+  const diagnosis = useCallback(async () => report ?? (await diagnosisReport()), [report]);
 
   const run = async (test: () => Promise<string>) => {
     setTesting(true);
@@ -49,8 +61,32 @@ export default function DiagnosticsScreen() {
           ) : null}
         </Row>
       </Group>
-      <Entries title="Letzte Abspielfehler" entries={recentPlaybackErrors()} empty="Seit dem Start der App gab es keine Abspielfehler." />
-      <Entries title="Ladezeiten" entries={recentStarts()} empty="Seit dem Start der App wurde noch nichts abgespielt." />
+      <Group title="Fehlerberichte">
+        <Row desc="Schickt Sascha eine Nachricht mit dem Diagnose-Bericht, ohne Teilen-Menü. Vor dem Senden siehst du, was rausgeht.">
+          <View style={settingsStyles.buttonRow}>
+            <PillButton label="Bericht direkt senden" onPress={() => setSending(true)} disabled={testing} />
+            {consent ? (
+              <PillButton
+                label="Testfehler senden"
+                onPress={() => {
+                  reportTestError();
+                  toast.show('Testfehler gemeldet. Er geht mit, sobald HomeBeat in den Hintergrund wechselt.', 4000);
+                }}
+              />
+            ) : null}
+          </View>
+        </Row>
+      </Group>
+      <DirectReportSheet visible={sending} onClose={() => setSending(false)} diagnosis={diagnosis} />
+      <Entries title="Letzte Abspielfehler" entries={recentPlaybackErrors()} empty="In den letzten 14 Tagen gab es keine Abspielfehler." />
+      <Entries title="Ladezeiten" entries={recentStarts()} empty="In den letzten 14 Tagen wurde noch nichts abgespielt." />
+      <Group title="Starts der App">
+        <Row desc="Wann und wodurch HomeBeat zuletzt gestartet wurde und ob dabei der Player eingerichtet wurde.">
+          <Text style={settingsStyles.report} selectable>
+            {starts.slice(1).join('\n')}
+          </Text>
+        </Row>
+      </Group>
     </SettingsPage>
   );
 }

@@ -3,6 +3,7 @@ import { exportLibrary, importLibrary, type LibraryData, type RestoreCounts } fr
 import { SOURCE_BADGE, TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 
 import { parseDesign, type Design } from '@/theme/design';
+import { isCoverKind } from '@/utils/playlistCover';
 
 import { readDesignImage, restoreDesignImage } from './designImage';
 import { DownloadService } from './DownloadService';
@@ -42,6 +43,12 @@ const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null 
 const objects = (v: unknown) => (Array.isArray(v) ? v.filter(isObject) : []);
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+/** Eigenes Playlist-Bild: nur ein schlichter Dateiname (kein Pfad), wie ihn `imageStore` vergibt. */
+const coverImage = (v: unknown) => {
+  if (!isObject(v)) return undefined;
+  const [file, data] = [text(v.file), text(v.data)];
+  return file && data && /^bild-\d+\.(?:jpg|png|webp|gif|heic)$/.test(file) ? { file, data } : undefined;
+};
 /** Nur Adressen aus dem Netz – eine veränderte Datei soll nichts auf dem Handy öffnen können. */
 const webUrl = (v: unknown) => (/^https?:\/\//i.test(text(v) ?? '') ? text(v) : undefined);
 
@@ -90,6 +97,8 @@ export function parseBackup(content: string): Backup {
     playlists: objects(data.playlists).map((p) => ({
       name: text(p.name) ?? 'Playlist ohne Namen',
       icon: text(p.icon) ?? '🎶',
+      coverKind: isCoverKind(p.coverKind) ? p.coverKind : undefined,
+      image: coverImage(p.image),
       createdAt: num(p.createdAt) ?? 0,
       songs: Array.isArray(p.songs) ? p.songs.filter((id): id is string => typeof id === 'string' && known.has(id)) : [],
     })),
@@ -99,6 +108,12 @@ export function parseBackup(content: string): Backup {
       const [id, name] = [text(o.id), text(o.name)];
       const known = id && Object.hasOwn(SOURCE_BADGE, id.slice(0, id.indexOf(':')));
       return known && name ? [{ id, name, artworkUrl: webUrl(o.artworkUrl), addedAt: num(o.addedAt) ?? 0 }] : [];
+    }),
+    recognized: objects(data.recognized).flatMap((o) => {
+      const [title, artist] = [text(o.title), text(o.artist)];
+      return title && artist
+        ? [{ title, artist, album: text(o.album), artworkUrl: webUrl(o.artworkUrl), isrc: text(o.isrc), key: text(o.key), at: num(o.at) ?? 0 }]
+        : [];
     }),
     settings: Object.fromEntries(Object.entries(isObject(data.settings) ? data.settings : {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
   };

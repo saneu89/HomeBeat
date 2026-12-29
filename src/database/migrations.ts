@@ -171,6 +171,26 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE recent_searches ADD COLUMN item TEXT;
   `,
+  // 11 – Songerkennung (Plan v9.2): erkannte Songs mit Datum; derselbe Song (Künstler|Titel ohne Schreibweise) rückt nach oben.
+  `
+  CREATE TABLE recognized (
+    song_key      TEXT PRIMARY KEY NOT NULL,
+    title         TEXT NOT NULL,
+    artist        TEXT NOT NULL,
+    album         TEXT,
+    artwork_url   TEXT,
+    isrc          TEXT,
+    shazam_key    TEXT,
+    recognized_at INTEGER NOT NULL
+  );
+  `,
+  // 12 – Playlist-Bilder (v9.3, Block 5): Bild des ersten Songs (Standard), Symbol (Emoji in `icon`) oder eigenes Bild.
+  //      Bisher hatte jede Playlist ein Symbol; 🎶 war die Vorgabe und wird zum Bild des ersten Songs.
+  `
+  ALTER TABLE playlists ADD COLUMN cover_kind TEXT NOT NULL DEFAULT 'first';
+  ALTER TABLE playlists ADD COLUMN cover_image TEXT;
+  UPDATE playlists SET cover_kind = 'icon' WHERE icon <> '🎶';
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

@@ -25,6 +25,8 @@ const { createPlaylist } = await import('../src/database/playlistRepo.ts');
 const { toggleFavorite } = await import('../src/database/trackRepo.ts');
 const { queueDownloads, updateDownload } = await import('../src/database/downloadRepo.ts');
 const { writeCache } = await import('../src/database/cacheRepo.ts');
+const { addRecentSearch } = await import('../src/database/searchRepo.ts');
+const { addRecognized } = await import('../src/database/recognizedRepo.ts');
 const { getProvider } = await import('../src/providers/index.ts');
 const { getDb } = await import('../src/database/db.ts');
 
@@ -53,11 +55,16 @@ await playbackSettings.set({ autoplay: false });
 
 // Inhalt der Bibliothek: 60 Favoriten, eine Playlist, ein Download, ein Lieblingssender.
 for (let i = 1; i <= 60; i++) await toggleFavorite(song(`Fav${i}`));
-const list = await createPlaylist('Fahrt | Urlaub', '🚗', [song('P1'), song('P2'), song('P3')]);
+const list = await createPlaylist('Fahrt | Urlaub', '🚗', [song('P1'), song('P2'), song('P3', { artist: 'ABBA & Friends' })]);
 await queueDownloads([song('Geladen')]);
 await updateDownload('yt:Geladen', { status: 'done', file_uri: 'file:///geladen.webm' });
 await toggleFavorite(station('Mein Sender'));
 await writeCache('auto:sender', [station('Mein Sender'), station('Hit FM')]);
+// Suchen: ein angetippter Song, eine Textsuche (Treffer schon zwischengespeichert), ein erkannter Song.
+await addRecentSearch('Alte Suche');
+await writeCache('auto:suche:alte suche', [song('Treffer1', { artist: 'Andere' }), song('Treffer2', { artist: 'Andere' })]);
+await addRecentSearch(song('Gesucht', { artist: 'Zebra' }));
+await addRecognized({ title: 'Erkannt1', artist: 'Shazam-Band' });
 
 AudioPlayerService.setup();
 AutoService.setup();
@@ -72,12 +79,19 @@ const find = (items: Entry[], title: string): Entry => {
   throw new Error(`„${title}“ fehlt im Menü`);
 };
 const tab = (title: string) => player.menu!.find((c) => c.title === title)!.items;
+const favs = () => find(tab('Bibliothek'), 'Favoriten').children!;
 {
   await Promise.all(emit('BrowseRefreshRequested', { source: 'android-auto' }));
-  assert.deepEqual(player.menu!.map((c) => c.title), ['Favoriten', 'Bibliothek', 'Radio'], '„Für dich“ ist noch leer und fehlt');
-  assert.equal(tab('Favoriten').length, 50, 'Liste im Auto ist gekürzt');
+  assert.deepEqual(player.menu!.map((c) => c.title), ['Bibliothek', 'Radio', 'Suchen'], '„Start“ ist noch leer und fehlt');
+  assert.equal(favs().length, 50, 'Liste im Auto ist gekürzt');
   assert.deepEqual(tab('Radio').map((i) => i.title), ['Mein Sender', 'Hit FM'], 'Lieblingssender zuerst, nicht doppelt');
-  assert.deepEqual(tab('Bibliothek').map((i) => i.title), ['Eigene Playlists', 'Offline-Downloads'], 'leere Ordner fehlen');
+  assert.deepEqual(tab('Bibliothek').map((i) => i.title), ['Favoriten', 'Eigene Playlists', 'Offline-Downloads'], 'leere Ordner fehlen');
+  assert.deepEqual(tab('Suchen').map((i) => i.title), ['Letzte Suchen', 'Erkannt', 'Künstler von A bis Z']);
+  assert.deepEqual(find(tab('Suchen'), 'Letzte Suchen').children!.map((i) => i.title), ['Gesucht', 'Alte Suche'], 'Song direkt, Text als Ordner');
+  assert.deepEqual(find(tab('Suchen'), 'Alte Suche').children!.map((i) => i.title), ['Treffer1', 'Treffer2']);
+  assert.deepEqual(find(tab('Suchen'), 'Künstler von A bis Z').children!.map((i) => i.title), ['ABBA', 'Testband'], 'A bis Z, erster Künstler, nur aus der Bibliothek');
+  assert.equal(find(tab('Suchen'), 'Testband').children!.length, 25);
+  assert.match(find(tab('Suchen'), 'Erkannt').children![0].mediaId, /^car:erkannt\|import:/);
   assert.equal(find(tab('Bibliothek'), '🚗 Fahrt | Urlaub').children!.length, 3);
   const ids: string[] = [];
   const collect = (items: Entry[]) => items.forEach((i) => (ids.push(i.mediaId), i.children && collect(i.children)));
@@ -97,7 +111,7 @@ async function tapInCar(siblings: Entry[], title: string) {
 
 // ── 2 Antippen startet die ganze Liste ───────────────
 {
-  await tapInCar(tab('Favoriten'), tab('Favoriten')[2].title);
+  await tapInCar(favs(), favs()[2].title);
   assert.equal(player.queue.length, 1, 'vom Platzhalter bleibt nur der angetippte Eintrag');
   assert.ok(player.playing);
   emit('PlaybackError', { code: 'source', message: 'Platzhalter' });
@@ -112,18 +126,22 @@ async function tapInCar(siblings: Entry[], title: string) {
   assert.deepEqual(playerStore.get().queue.map((e) => e.item.title), ['P1', 'P2', 'P3']);
   assert.equal(playerStore.get().queue[0].context?.id, `local:playlist:${list.id}`, 'zählt als Playlist bei „Kürzlich gehört“');
 
+  await tapInCar(find(tab('Suchen'), 'Alte Suche').children!, 'Treffer2');
+  await until(() => player.queue[0].url === 'https://test/Treffer2');
+  assert.deepEqual(playerStore.get().queue.map((e) => e.item.title), ['Treffer1', 'Treffer2'], 'Treffer einer letzten Suche als Liste');
+
   await tapInCar(tab('Radio'), 'Hit FM');
   await until(() => player.queue[0].url === 'https://test/Hit FM');
   assert.equal(playerStore.get().queue.length, 1, 'Sender spielen allein');
-  ok('Antippen im Auto: Song, Playlist, Sender');
+  ok('Antippen im Auto: Song, Playlist, letzte Suche, Sender');
 }
 
 // ── 3 Fehler im Auto ─────────────────────────────────
 {
   broken = true;
   StreamResolver.invalidate('yt:Fav60');
-  await tapInCar(tab('Favoriten'), tab('Favoriten')[0].title);
-  StreamResolver.invalidate(tab('Favoriten')[0].mediaId.split('|')[1]);
+  await tapInCar(favs(), favs()[0].title);
+  StreamResolver.invalidate(favs()[0].mediaId.split('|')[1]);
   await until(() => playerStore.get().error !== null);
   assert.equal(player.playing, false);
   // Das Sicherheits-Token steht weder in den Fehlerdetails noch im Bericht.
@@ -188,6 +206,17 @@ const cast = (state: string) => native.emit('onCastChange', { available: true, s
   await assert.rejects(keepAwake(Promise.reject(new Error('x'))), /x/);
   await AppRegistry.tasks.HomeBeatWork({ id: 9999 }); // schon fertig → endet sofort
   ok('Arbeit im Hintergrund hält die App wach');
+}
+
+// ── Gerät, über das die Musik klingt (v9.3, Block 6) ──
+{
+  const { outputLabel } = await import('../src/services/sound.ts');
+  assert.equal(outputLabel({ kind: 'phone', name: 'SM-G991B' }), null, 'Handy selbst: „Dieses Handy“');
+  assert.equal(outputLabel({ kind: 'bluetooth', name: 'MEGABOOM 3' }), 'MEGABOOM 3 (Bluetooth)');
+  assert.equal(outputLabel({ kind: 'bluetooth', name: ' ' }), 'Bluetooth-Gerät (Bluetooth)');
+  assert.equal(outputLabel({ kind: 'wired', name: 'Headset' }), 'Kopfhörer mit Kabel');
+  assert.equal(outputLabel({ kind: 'usb', name: '' }), 'USB-Gerät (USB)');
+  ok('Name des Ausgabegeräts');
 }
 
 console.log(`Alle ${n} Tests für Auto & Geräte bestanden.`);

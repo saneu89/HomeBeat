@@ -14,6 +14,7 @@ const { createPlaylist, deletePlaylist, getPlaylistEntries, listPlaylists } = aw
 const { getFavoriteStations, getFavoriteTracks } = await import('../src/database/libraryRepo.ts');
 const { recordPlay, toggleFavorite } = await import('../src/database/trackRepo.ts');
 const { getDb, transaction } = await import('../src/database/db.ts');
+const { addRecognized, listRecognized } = await import('../src/database/recognizedRepo.ts');
 const { getSetting, setSetting } = await import('../src/database/settingsRepo.ts');
 const { parseBackup, pickBackup, restoreBackup, saveBackup } = await import('../src/services/BackupService.ts');
 const { getProvider } = await import('../src/providers/index.ts');
@@ -164,6 +165,8 @@ const station = (id: string): UnifiedItem => ({
 for (const s of ['b', 'a']) await toggleFavorite(station(s));
 await setSetting('radioView', '{"sort":"nameDesc"}');
 await setSetting('remoteConfig', 'nicht sichern');
+const heardAt = Date.now() - 60_000;
+await addRecognized({ title: 'Erkannt', artist: 'Band', isrc: 'DE1' }, heardAt);
 const before = {
   playlists: await Promise.all((await listPlaylists()).map(async (p) => [p.name, p.icon, (await getPlaylistEntries(p.id)).map((e) => e.item.id)])),
   favorites: await getFavoriteTracks(),
@@ -180,11 +183,12 @@ assert.ok(!saved.text.includes('nicht sichern'));
 picker.files = [{ uri: 'content://x/msf%3A12', bytes: strToU8(saved.text) }];
 
 // Auf demselben Handy: nichts doppelt
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0 });
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 0, songs: 0, favorites: 0, stations: 0, artists: 0, recognized: 0 });
 // Neues Handy: alles weg, dann wiederherstellen
 for (const p of await listPlaylists()) await deletePlaylist(p.id);
-for (const t of ['favorites', 'favorite_stations', 'history', 'tracks', 'settings']) await db.runAsync(`DELETE FROM ${t}`);
-assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2, artists: 0 });
+for (const t of ['favorites', 'favorite_stations', 'history', 'tracks', 'settings', 'recognized']) await db.runAsync(`DELETE FROM ${t}`);
+assert.deepEqual(await restoreBackup((await pickBackup())!), { playlists: 3, songs: 6, favorites: 2, stations: 2, artists: 0, recognized: 1 });
+assert.deepEqual((await listRecognized()).map((e) => [e.title, e.isrc, e.recognizedAt]), [['Erkannt', 'DE1', heardAt]], '„Erkannt“ mit Datum');
 assert.deepEqual(
   {
     playlists: await Promise.all((await listPlaylists()).map(async (p) => [p.name, p.icon, (await getPlaylistEntries(p.id)).map((e) => e.item.id)])),
@@ -205,7 +209,7 @@ const odd = parseBackup(JSON.stringify({
   playlists: [{ songs: ['yt:1', 'yt:2', 3] }, 'x'], favorites: [{ id: 'fehlt' }, { id: 'yt:2' }], stations: 'x',
 }));
 assert.deepEqual([odd.items.map((i) => [i.id, i.artworkUrl]), odd.playlists, odd.favorites.length, odd.stations, odd.settings], [
-  [['yt:2', undefined]], [{ name: 'Playlist ohne Namen', icon: '🎶', createdAt: 0, songs: ['yt:2'] }], 1, [], {},
+  [['yt:2', undefined]], [{ name: 'Playlist ohne Namen', icon: '🎶', coverKind: undefined, image: undefined, createdAt: 0, songs: ['yt:2'] }], 1, [], {},
 ]);
 ok('Sicherung prüfen: fremde, neuere und beschädigte Dateien');
 
@@ -218,6 +222,14 @@ await assert.rejects(transaction(async () => {
 assert.equal((await listPlaylists()).length, count);
 await createPlaylist('danach', '🎶', [catalog[0]]);
 ok('Transaktion: Fehler macht alles rückgängig');
+
+{
+  const wrap = (image: unknown) => parseBackup(JSON.stringify({ app: 'HomeBeat', backupVersion: 1, items: [], playlists: [{ name: 'P', icon: '🎶', coverKind: 'image', image }] })).playlists[0].image;
+  assert.deepEqual(wrap({ file: 'bild-5.png', data: 'AA==' }), { file: 'bild-5.png', data: 'AA==' });
+  for (const file of ['../bild-5.png', 'bild-5.png/../x', '/sdcard/x.jpg', 'bild-5.exe']) assert.equal(wrap({ file, data: 'AA==' }), undefined, file);
+  assert.equal(parseBackup(JSON.stringify({ app: 'HomeBeat', items: [], playlists: [{ name: 'P', coverKind: 'kaputt' }] })).playlists[0].coverKind, undefined);
+  ok('Sicherung: Playlist-Bild nur mit schlichtem Dateinamen');
+}
 
 console.log(`Alle ${n} Import-Tests bestanden.`);
 process.exit(0);
