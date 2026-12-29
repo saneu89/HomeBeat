@@ -33,7 +33,7 @@ Eine neue Version installierst du einfach darüber. Deine Playlists und Favorite
 
 ## Ohne Internet hören
 
-Tippe im Player auf ↓ oder bei Alben und Playlists auf „Offline speichern“. Heruntergeladene Songs haben ein ✓. Geladen wird nur im WLAN, außer du änderst es unter Einstellungen → Downloads & Speicher. Für größere Downloads lass HomeBeat offen.
+Tippe im Player auf ↓ oder bei Alben und Playlists auf „Offline speichern“. Heruntergeladene Songs haben ein ✓. An deinen Playlists zeigt ein Pfeil im Kreis vor der Songzahl den Stand: grün = alles offline, rot = nicht oder nicht vollständig. Alle Downloads siehst und löschst du unter Einstellungen → Downloads & Speicher → „Offline-Downloads verwalten“. Geladen wird nur im WLAN, außer du änderst es unter Einstellungen → Downloads & Speicher. Für größere Downloads lass HomeBeat offen.
 
 Im Flugzeug hilft der **Offline-Modus** (Einstellungen → Downloads & Speicher): Dann zeigt HomeBeat nur, was ohne Internet spielt.
 

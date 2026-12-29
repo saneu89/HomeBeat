@@ -10,6 +10,11 @@ export interface PlaylistSummary {
   name: string;
   icon: string;
   songCount: number;
+  /** Herunterladbare Songs (wie `canDownload`: keine eigenen Dateien, nichts Live, mit Quelle). */
+  downloadable: number;
+  /** Davon fertig heruntergeladen bzw. gerade in der Warteschlange. */
+  offline: number;
+  saving: number;
 }
 
 /** Ein Eintrag einer Playlist; `entryId` = Zeile in playlist_items. */
@@ -20,18 +25,27 @@ export interface PlaylistEntry {
 
 export const PLAYLIST_ICONS = ['🎶', '🚗', '🔥', '🏡', '🎉'] as const;
 
-const SUMMARY_SQL = `SELECT p.id, p.name, p.icon, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS songCount
-  FROM playlists p`;
+/** Eine Abfrage für alle Playlists, auch für die Offline-Zahlen (v9.3, Block 4). */
+const DOWNLOADABLE = `(t.source <> 'local' AND t.is_live = 0 AND t.type IN ('track', 'mix', 'podcast_episode') AND COALESCE(t.unresolved, 0) = 0)`;
+const summarySql = (where = '') => `SELECT p.id, p.name, p.icon, COUNT(i.id) AS songCount,
+    COALESCE(SUM(${DOWNLOADABLE}), 0) AS downloadable,
+    COALESCE(SUM(${DOWNLOADABLE} AND d.status = 'done'), 0) AS offline,
+    COALESCE(SUM(${DOWNLOADABLE} AND d.status IN ('queued', 'downloading', 'paused')), 0) AS saving
+  FROM playlists p
+  LEFT JOIN playlist_items i ON i.playlist_id = p.id
+  LEFT JOIN tracks t ON t.id = i.track_id
+  LEFT JOIN downloads d ON d.track_id = i.track_id
+  ${where} GROUP BY p.id`;
 
 /** Neueste zuerst – eine neue Playlist steht sofort oben. */
 export async function listPlaylists(): Promise<PlaylistSummary[]> {
   const db = await getDb();
-  return db.getAllAsync<PlaylistSummary>(`${SUMMARY_SQL} ORDER BY p.created_at DESC, p.id DESC`);
+  return db.getAllAsync<PlaylistSummary>(`${summarySql()} ORDER BY p.created_at DESC, p.id DESC`);
 }
 
 export async function getPlaylist(id: number): Promise<PlaylistSummary | null> {
   const db = await getDb();
-  return db.getFirstAsync<PlaylistSummary>(`${SUMMARY_SQL} WHERE p.id = ?`, id);
+  return db.getFirstAsync<PlaylistSummary>(summarySql('WHERE p.id = ?'), id);
 }
 
 export async function getPlaylistEntries(id: number): Promise<PlaylistEntry[]> {
@@ -66,8 +80,8 @@ export async function createPlaylist(name: string, icon: string, items: UnifiedI
     now,
   );
   const id = res.lastInsertRowId;
-  const added = await addToPlaylist(id, items);
-  return { id, name: finalName, icon, songCount: added };
+  await addToPlaylist(id, items);
+  return (await getPlaylist(id))!;
 }
 
 /** Hängt Songs ans Ende an; schon enthaltene werden übersprungen. Liefert die Zahl der neu hinzugefügten. */

@@ -3,14 +3,14 @@ import { Directory, Paths } from 'expo-file-system';
 import { useState } from 'react';
 
 import { ActionRow, ChoiceRow, Group, Row, SettingsPage, SwitchRow } from '@/components/settings/SettingsKit';
-import { DownloadService, useDownloadSettings, type DownloadSettings } from '@/services/DownloadService';
+import { DownloadService, useDownloadInfos, useDownloadSettings, type DownloadSettings } from '@/services/DownloadService';
 import { clearContentCache } from '@/database/cacheRepo';
 import { clearLyrics } from '@/database/lyricsRepo';
 import { PlayCache } from '@/services/PlayCache';
 import { playbackSettings, usePlaybackSettings, type PlaybackSettings } from '@/services/playbackSettings';
 import { toast } from '@/services/toastStore';
 import { errorText } from '@/utils/errorText';
-import { formatBytes } from '@/utils/format';
+import { formatBytes, pluralize } from '@/utils/format';
 
 const SPEEDS: { label: string; value: DownloadSettings['speedMBs'] }[] = [
   { label: 'Unbegrenzt', value: 0 },
@@ -50,6 +50,8 @@ export default function DownloadSettingsScreen() {
   const settings = useDownloadSettings();
   const { offlineMode, cacheMB } = usePlaybackSettings();
   const [cache, setCache] = useState(cacheBytes);
+  let done = 0;
+  for (const info of useDownloadInfos().values()) if (info.status === 'done') done++;
 
   const clearCache = async () => {
     try {
@@ -76,6 +78,13 @@ export default function DownloadSettingsScreen() {
 
   return (
     <SettingsPage title="Downloads & Speicher">
+      <Group>
+        <ActionRow
+          label="Offline-Downloads verwalten"
+          desc={done > 0 ? `${pluralize(done, 'Song', 'Songs')} • ${formatBytes(DownloadService.usedBytes())} belegt • einzeln löschen` : 'Noch nichts heruntergeladen'}
+          href="/downloads"
+        />
+      </Group>
       <Group>
         <SwitchRow
           label="Offline-Modus"
@@ -120,7 +129,6 @@ export default function DownloadSettingsScreen() {
             <Row desc="Gilt für neue Downloads, vorhandene bleiben, wo sie sind. Ohne die SD-Karte spielen die Songs darauf nur mit Internet. Löschst du HomeBeat, sind sie auch auf der Karte weg." />
           </>
         ) : null}
-        <ActionRow label="Offline-Downloads verwalten" href="/downloads" />
       </Group>
       <Group title="Cache">
         <Row label="Belegt" value={formatBytes(cache)} desc="Gehörte Songs, Cover, Liedtexte, Entdecken-Kacheln und Senderlisten." />

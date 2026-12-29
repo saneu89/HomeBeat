@@ -18,6 +18,8 @@ interface Props {
   /** Rundes Bild (Künstler). */
   round?: boolean;
   meta?: ReactNode;
+  /** Kleines Zeichen vor dem Untertitel (z. B. Offline-Stand einer Playlist). */
+  subtitleIcon?: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   accessibilityLabel?: string;
@@ -33,6 +35,7 @@ export function TrackCard({
   fallbackIcon = '🎵',
   round,
   meta,
+  subtitleIcon,
   onPress,
   onLongPress,
   accessibilityLabel,
@@ -57,7 +60,7 @@ export function TrackCard({
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          {badge || subtitle || offline ? (
+          {badge || subtitle || offline || subtitleIcon ? (
             <View style={styles.subRow}>
               {offline ? (
                 <Text style={styles.check} accessibilityLabel="heruntergeladen">
@@ -65,6 +68,7 @@ export function TrackCard({
                 </Text>
               ) : null}
               {badge ? <SourceBadge label={badge} /> : null}
+              {subtitleIcon}
               <Text style={styles.sub} numberOfLines={1}>
                 {subtitle}
               </Text>

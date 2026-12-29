@@ -421,6 +421,20 @@ export const useDownloadBlock = () => useSyncExternalStore(subscribe, () => bloc
 export const useDownloadSettings = () => useSyncExternalStore(subscribe, () => settings);
 
 /** Zusammenfassung für „Offline speichern“ einer Liste. */
+/** Ändert sich, wenn ein Download dazukommt, fertig wird oder wegfällt – nicht bei jedem Fortschritt. */
+let statusKey = '';
+let statusVersion = -1;
+export const useDownloadStatusKey = () =>
+  useSyncExternalStore(subscribe, () => {
+    if (statusVersion !== version) {
+      statusVersion = version;
+      let done = 0;
+      for (const info of infos.values()) if (info.status === 'done') done++;
+      statusKey = `${infos.size}/${done}`;
+    }
+    return statusKey;
+  });
+
 export function useDownloadSummary(ids: string[]): { done: number; pending: number; total: number } {
   // Die Map wird bei jeder Änderung ersetzt – als Wert genutzt, rechnet der React Compiler neu.
   const map = useSyncExternalStore(subscribe, () => infos);

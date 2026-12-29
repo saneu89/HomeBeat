@@ -6,9 +6,10 @@ import { DetailScreen } from '@/components/DetailScreen';
 import { DragList } from '@/components/ui/DragList';
 import { PillButton } from '@/components/ui/PillButton';
 import { canDownload, SaveOfflineButton } from '@/components/ui/DownloadButton';
+import { OfflineLine } from '@/components/ui/OfflineStatus';
 import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { setPlaylistKeepOffline } from '@/database/downloadRepo';
-import { DownloadService } from '@/services/DownloadService';
+import { DownloadService, useDownloadSummary } from '@/services/DownloadService';
 import { ConfirmDialog, Sheet } from '@/components/ui/Sheet';
 import { SongCard } from '@/components/ui/SongCard';
 import { SortChips } from '@/components/ui/SortChips';
@@ -65,6 +66,7 @@ export default function PlaylistScreen() {
   useReload(load, version);
 
   const title = state.kind === 'ready' ? state.playlist.name : (nameParam ?? 'Playlist');
+  const offline = useDownloadSummary(state.kind === 'ready' ? state.entries.map((e) => e.item).filter(canDownload).map((i) => i.id) : []);
 
   if (state.kind !== 'ready') {
     return (
@@ -142,7 +144,9 @@ export default function PlaylistScreen() {
           <View style={styles.header}>
             <View style={styles.hero}>
               <Text style={styles.heroIcon}>{playlist.icon}</Text>
-              <Text style={styles.count}>{pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist</Text>
+              <OfflineLine counts={{ total: offline.total, done: offline.done, saving: offline.pending }}>
+                {`${pluralize(entries.length, 'Song', 'Songs')} • Eigene Playlist`}
+              </OfflineLine>
             </View>
             <PlayAllButtons context={context} getItems={async () => items} disabled={entries.length === missing} />
             <SaveOfflineButton
