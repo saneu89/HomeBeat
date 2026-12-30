@@ -59,9 +59,11 @@ const stubs: Record<string, string> = {
     export const requireOptionalNativeModule = (name) => name === 'Devices' ? devices : name === 'HomeBeatSystem' ? homebeatSystem : name === 'ExpoAudio' ? audio.module : ({ getMusic: async () => { if (music.fail) throw new Error('kaputt'); return music.files; }, addListener: (event, l) => { const entry = { event, l }; music.callListeners.push(entry); return { remove: () => { music.callListeners = music.callListeners.filter((e) => e !== entry); } }; } });`),
   // Dateien im Speicher; `picker` = Auswahlfenster, `files`/`disk` für die Download-Tests.
   'expo-file-system': new URL('./expo-file-system-stub.mts', import.meta.url).href,
-  // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen.
+  // `notes.granted` = Erlaubnis; `notes.shown` = gezeigte bzw. geplante Mitteilungen; `notes.presented` = sichtbare (auch fremde).
   'expo-notifications': js(`
-    export const notes = { granted: false, answer: true, shown: [] };
+    export const notes = { granted: false, answer: true, shown: [], presented: [] };
+    export const getPresentedNotificationsAsync = async () => notes.presented;
+    export const dismissNotificationAsync = async (id) => { notes.presented = notes.presented.filter((n) => n.request.identifier !== id); };
     export const AndroidImportance = { DEFAULT: 3 }, SchedulableTriggerInputTypes = { DATE: 'date' };
     export const setNotificationHandler = () => {}, setNotificationChannelAsync = async () => {};
     export const getPermissionsAsync = async () => ({ granted: notes.granted });

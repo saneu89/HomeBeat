@@ -3,6 +3,7 @@ import TrackPlayer from '@rntp/player';
 import { AudioPlayerService } from './AudioPlayerService';
 import { AutoService } from './AutoService';
 import { loadErrorLog } from './errorLog';
+import { removeOrphanTile } from './orphanTile';
 import { startPlaybackStats } from './playbackStats';
 import { noteStart } from './startLog';
 
@@ -22,8 +23,9 @@ TrackPlayer.registerPlaybackSession(() => {
   void startPlaybackStats(); // sendet abgeschlossene Tage (nur mit Zustimmung)
 });
 
-/** Die Oberfläche startet (aus index.ts): jetzt den Player einrichten. */
-export function startUi() {
+/** Die Oberfläche startet (aus index.ts): erst eine verwaiste leere Kachel wegräumen, dann den Player einrichten. */
+export async function startUi(): Promise<void> {
   void noteStart('Oberfläche');
+  if (!AudioPlayerService.hasPlayer()) await removeOrphanTile();
   AudioPlayerService.setup('Oberfläche');
 }

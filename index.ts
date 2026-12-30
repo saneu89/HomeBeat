@@ -15,11 +15,11 @@ if (Platform.OS === 'android') {
   // Android Auto startet die App auch ohne Bildschirm. Die Oberfläche lädt deshalb erst, wenn Android sie wirklich zeigt:
   // `expo-router/entry` meldet sich dabei unter demselben Namen „main“ an und wird gleich gestartet.
   AppRegistry.registerRunnable('main', (parameters, displayMode) => {
-    startUi();
+    void startUi();
     require('expo-router/entry');
     AppRegistry.getRunnable('main')?.(parameters, displayMode);
   });
 } else {
-  startUi();
+  void startUi();
   require('expo-router/entry');
 }

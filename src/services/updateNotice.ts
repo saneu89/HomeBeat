@@ -12,6 +12,7 @@ import { keepAwake } from './background';
 import { askForNotifications, notificationsAllowed, notify, type NoticeData } from './notifications';
 import { playbackSettings } from './playbackSettings';
 import { refreshRemoteConfig, remoteConfig, remoteConfigStatus } from './RemoteConfigService';
+import { removeOrphanTile } from './orphanTile';
 import { noteStart } from './startLog';
 
 /**
@@ -95,7 +96,8 @@ export async function checkForNotice(now = new Date()): Promise<void> {
 TaskManager.defineTask(TASK, async () => {
   void noteStart('Hintergrundprüfung');
   try {
-    await keepAwake(checkForNotice());
+    // Aufräumen bei jedem Lauf, auch wenn heute schon geprüft wurde, offline oder die Hinweise aus sind.
+    await keepAwake(removeOrphanTile().then(() => checkForNotice()));
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;
@@ -103,13 +105,13 @@ TaskManager.defineTask(TASK, async () => {
 });
 
 /**
- * Beim App-Start und nach dem Umschalten: Hintergrundprüfung an- oder abmelden.
+ * Beim App-Start und nach dem Umschalten: Hintergrundprüfung anmelden – immer, weil sie auch die verwaiste
+ * Wiedergabe-Kachel wegräumt (orphanTile.ts); bei ausgeschalteten Hinweisen meldet sie nichts.
  * iOS: keine Update-Mitteilungen; expo-updates und die Fern-Konfiguration prüfen dort bei jedem App-Start.
  */
 export async function scheduleUpdateCheck(): Promise<void> {
   if (Platform.OS === 'ios') return;
-  if (await updateNoticesOn()) await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: EVERY_MIN });
-  else if (await TaskManager.isTaskRegisteredAsync(TASK)) await BackgroundTask.unregisterTaskAsync(TASK);
+  await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: EVERY_MIN });
 }
 
 export async function setUpdateNotices(on: boolean): Promise<void> {

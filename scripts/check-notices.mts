@@ -86,7 +86,7 @@ const day = (d: number, hour: number) => new Date(2026, 11, d, hour, 30);
   await checkForNotice(day(23, 7));
   await playbackSettings.set({ offlineMode: false });
   await setUpdateNotices(false);
-  assert.equal(background.registered, null);
+  assert.equal(background.registered?.minimumInterval, 180, 'bleibt angemeldet: räumt auch die leere Kachel weg');
   await checkForNotice(day(23, 8));
   assert.equal(notes.shown.length, 3);
   assert.equal(await tasks['homebeat-updates'](), 1);

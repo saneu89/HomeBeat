@@ -123,6 +123,7 @@ Das ist ein Tipp aus der SideStore-Gemeinschaft, die Namen der Aktionen können 
 | Musik stoppt bei ausgeschaltetem Bildschirm | Android-Einstellungen → Apps → HomeBeat → Akku → **Nicht eingeschränkt**. |
 | Keine Mitteilungen zu Updates | Einstellungen → Updates prüfen. Auch hier hilft Akku → **Nicht eingeschränkt**. |
 | Eigene Musikdateien fehlen | Einstellungen → Lokale Musik: Zugriff erlauben, dann „Jetzt neu einlesen“. |
+| Leere Kachel „HomeBeat wird ausgeführt“, obwohl die App zu ist | Verschwindet beim nächsten Öffnen von HomeBeat oder bei der nächsten Prüfung im Hintergrund (alle paar Stunden). Die Diagnose vermerkt es im Startprotokoll („leere Kachel entfernt“). |
 | Symbol auf dem Startbildschirm verschwunden | Nach dem Wechsel des App-Symbols normal: In der App-Übersicht HomeBeat suchen und neu ablegen. |
 
 ---
@@ -271,6 +272,7 @@ Ab Version 0.6.0 prüft jedes Handy einmal am Tag ab 6 Uhr selbst, ob es etwas N
 | `app.latestVersion` in der Fern-Konfiguration erhöhen | „Neue HomeBeat-Version … – tippen zum Herunterladen“ (öffnet `app.downloadUrl`) |
 
 - Jede Version wird nur einmal gemeldet.
+- Die Prüfung im Hintergrund läuft auch bei ausgeschalteten Update-Hinweisen: Sie räumt dann nur eine leere Wiedergabe-Kachel weg und meldet nichts.
 - Trag `latestVersion` erst ein, wenn `downloadUrl` auf die fertige APK zeigt. Sonst führt die Mitteilung ins Leere.
 - Nach der Erlaubnis für Mitteilungen fragt HomeBeat erst, wenn es zum ersten Mal etwas zu melden gab.
 - Manche Handys (Xiaomi, Huawei, teils Samsung) bremsen Apps im Hintergrund. Dann hilft in Android: HomeBeat → Akku → **Nicht eingeschränkt**. Der Hinweis beim Öffnen der App kommt in jedem Fall.

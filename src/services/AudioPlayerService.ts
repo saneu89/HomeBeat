@@ -765,6 +765,9 @@ export const AudioPlayerService = {
     );
   },
 
+  /** Ist in diesem Prozess ein Player eingerichtet? */
+  hasPlayer: () => setupDone,
+
   /**
    * Richtet den Player ein (nur einmal wirksam; nach `releaseWhenHidden` wieder). Aufgerufen beim Start der Oberfläche,
    * vor jedem Laden eines Songs und wenn Android Auto etwas abspielt – nie von der Update-Prüfung im Hintergrund.

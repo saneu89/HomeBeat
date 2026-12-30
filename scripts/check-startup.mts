@@ -13,6 +13,9 @@ const { player, emit } = (await import('@rntp/player')) as unknown as {
 };
 const { AppState } = (await import('react-native')) as unknown as { AppState: { change: (s: string) => void } };
 const { tasks } = (await import('expo-task-manager')) as unknown as { tasks: Record<string, () => Promise<number>> };
+type Presented = { request: { identifier: string; content: { title: string | null } } };
+const { notes } = (await import('expo-notifications')) as unknown as { notes: { presented: Presented[] } };
+const tile = (title: string | null): Presented => ({ request: { identifier: 'expo-notifications://foreign_notifications?id=1001', content: { title } } });
 
 let n = 0;
 const ok = (msg: string) => console.log(`✓ ${++n} ${msg}`);
@@ -44,7 +47,12 @@ getProvider('yt')!.fallbackStreamAttempts = undefined;
 // ── 1 Hintergrundprüfung, Android-Auto-Menü, fremde Ereignisse ──
 {
   AppState.change('background');
+  notes.presented = [tile('Echter Song'), { request: { identifier: 'release:x', content: { title: null } } }];
   await tasks['homebeat-updates']();
+  assert.equal(notes.presented.length, 2, 'Kachel mit Titel und fremde Mitteilungen bleiben');
+  notes.presented[0] = tile(null);
+  await tasks['homebeat-updates']();
+  assert.deepEqual(notes.presented.map((p) => p.request.identifier), ['release:x'], 'leere Kachel weg, die übrige Mitteilung bleibt');
   assert.equal(player.setups, undefined, 'Update-Prüfung richtet den Player nicht ein');
   await Promise.all(emit('BrowseRefreshRequested', { source: 'android-auto' }));
   assert.ok(player.menu?.length, 'Auto-Menü steht ohne Player');
@@ -53,16 +61,20 @@ getProvider('yt')!.fallbackStreamAttempts = undefined;
   emit('MediaItemTransition', { item: null, reason: 'playlistChanged' });
   assert.equal(player.setups, undefined, 'Ereignisse ohne neuen Titel richten ihn nicht ein');
   const log = (await startLogLines()).join('\n');
-  assert.match(log, /Hintergrundprüfung → Android Auto – ohne Player/, log);
-  ok('Hintergrundprüfung und Auto-Menü ohne Player, Startprotokoll mit Auslösern');
+  assert.match(log, /Hintergrundprüfung → Android Auto – ohne Player, leere Kachel entfernt/, log);
+  ok('Hintergrundprüfung und Auto-Menü ohne Player, leere Kachel entfernt, Startprotokoll mit Auslösern');
 }
 
 // ── 2 Ein Titel im Auto richtet ihn ein, die Oberfläche nicht noch einmal ──
 {
   emit('MediaItemTransition', { item: { mediaId: 'car:x|yt:a' }, reason: 'seek' });
   assert.equal(player.setups, 1, 'angetippt im Auto → eingerichtet');
-  startUi();
-  startUi();
+  notes.presented = [tile(null)];
+  await tasks['homebeat-updates']();
+  await startUi();
+  await startUi();
+  assert.equal(notes.presented.length, 1, 'Player eingerichtet (Auto) → nichts wird entfernt');
+  notes.presented = [];
   assert.equal(player.setups, 1, 'setup wirkt nur einmal');
   assert.match((await startLogLines())[1], /Android Auto → Wiedergabe → Oberfläche – Player eingerichtet \(Wiedergabe\)/);
   ok('Ein Titel im Auto richtet den Player ein, mehrfacher Aufruf wirkt einmal');
@@ -108,7 +120,9 @@ getProvider('yt')!.fallbackStreamAttempts = undefined;
   assert.equal(calls().length, 0, 'exklusiv: keine Anruf-Erkennung');
   playbackSettings.set({ mixWithOthers: true });
   AppState.change('active');
-  startUi();
+  notes.presented = [tile(null)];
+  await startUi();
+  assert.equal(notes.presented.length, 0, 'Oberfläche ohne Player: leere Kachel vor dem Einrichten entfernt');
   assert.equal(calls().length, 1, 'nach dem Neueinrichten mit „Neben anderen Apps“ angemeldet');
   player.playing = true;
   calls()[0].l({ inCall: true });
@@ -117,12 +131,12 @@ getProvider('yt')!.fallbackStreamAttempts = undefined;
   assert.equal(player.playing, true, 'danach weiter');
   AppState.change('background');
   AppState.change('active');
-  startUi();
+  await startUi();
   assert.equal(calls().length, 1, 'kein doppelter Listener');
   playbackSettings.set({ mixWithOthers: false });
   AppState.change('background');
   AppState.change('active');
-  startUi();
+  await startUi();
   assert.equal(calls().length, 0, 'wieder exklusiv: abgemeldet (Android pausiert selbst)');
   ok('Anruf-Erkennung nach jedem Einrichten passend zur Einstellung, ohne doppelten Listener');
 }

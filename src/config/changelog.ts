@@ -21,6 +21,12 @@ const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
 const ios = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? items : []);
 
 export const CHANGELOG: ChangelogEntry[] = [
+  ...android<ChangelogEntry>({
+    id: '2026-12-30-0.7.1-update2',
+    date: '30.12.2026',
+    title: 'Leere Kachel',
+    items: ['Behoben: Leere Kachel „HomeBeat wird ausgeführt“ bleibt nicht mehr stehen'],
+  }),
   {
     id: '2026-12-29-0.7.1-update1',
     date: '29.12.2026',

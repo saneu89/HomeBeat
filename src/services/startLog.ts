@@ -12,6 +12,8 @@ export interface StartEntry {
   reasons: StartReason[];
   /** Weswegen der Player eingerichtet wurde; fehlt = gar nicht. */
   player?: StartReason;
+  /** Eine verwaiste, leere Wiedergabe-Kachel wurde entfernt (orphanTile.ts). */
+  tileRemoved?: boolean;
 }
 
 const KEY = 'startLog';
@@ -52,6 +54,11 @@ export function notePlayerSetup(reason: StartReason) {
   return save();
 }
 
+export function noteTileRemoved() {
+  current.tileRemoved = true;
+  return save();
+}
+
 /** Für Diagnose und Bericht, neueste zuerst. */
 export async function startLogLines(): Promise<string[]> {
   await saving;
@@ -60,7 +67,7 @@ export async function startLogLines(): Promise<string[]> {
     `Starts der App (letzte ${list.length}):`,
     ...list.map(
       (e) =>
-        `  ${new Date(e.at).toLocaleString('de-DE')}: ${e.reasons.join(' → ') || 'unbekannt'} – ${e.player ? `Player eingerichtet (${e.player})` : 'ohne Player'}`,
+        `  ${new Date(e.at).toLocaleString('de-DE')}: ${e.reasons.join(' → ') || 'unbekannt'} – ${e.player ? `Player eingerichtet (${e.player})` : 'ohne Player'}${e.tileRemoved ? ', leere Kachel entfernt' : ''}`,
     ),
   ];
 }
