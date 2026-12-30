@@ -191,6 +191,10 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE playlists ADD COLUMN cover_image TEXT;
   UPDATE playlists SET cover_kind = 'icon' WHERE icon <> '🎶';
   `,
+  // 13 – Song aus „Kürzlich gehört“ genommen (Zeitpunkt); nach dem nächsten Hören (last_played_at später) erscheint er wieder.
+  `
+  ALTER TABLE history ADD COLUMN hidden_at INTEGER;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<number> {

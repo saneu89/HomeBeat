@@ -300,6 +300,10 @@ async function select(mediaId: string): Promise<void> {
 }
 
 export const AutoService = {
+  /** Eine Liste im Auto hat sich geändert (z. B. Eintrag aus „Weiterhören“ entfernt): Menü sofort neu veröffentlichen. */
+  refresh() {
+    if (Devices) keepAwake(publish()).catch(() => undefined);
+  },
   /** Einmal beim Start, nach AudioPlayerService.setup(). Ältere APKs tauchen im Auto nicht auf. */
   setup() {
     if (!Devices) return;

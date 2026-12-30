@@ -4,13 +4,14 @@ import { useSyncExternalStore } from 'react';
 import type { UnifiedItem } from '@/types/UnifiedItem';
 
 import { DownloadService } from './DownloadService';
+import type { HomeRemoval } from './HomeService';
 
 /**
  * Steuert die Playlist-Fenster (liegen einmal im RootLayout, damit Suche, Listen und Player sie öffnen können)
  * und meldet Änderungen, damit Bibliothek und Playlist-Seite neu laden.
  */
 export type PlaylistSheet =
-  | { kind: 'menu'; item: UnifiedItem }
+  | { kind: 'menu'; item: UnifiedItem; remove?: HomeRemoval }
   | { kind: 'add'; item: UnifiedItem }
   | { kind: 'create'; preselect?: UnifiedItem }
   | { kind: 'plus' } | null;
@@ -26,9 +27,9 @@ const subscribe = (l: () => void) => {
 
 export const playlistSheets = {
   /** Lang-Drück-Menü eines Songs oder Künstlers. */
-  openMenu(item: UnifiedItem) {
+  openMenu(item: UnifiedItem, remove?: HomeRemoval) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-    sheet = { kind: 'menu', item };
+    sheet = { kind: 'menu', item, remove };
     emit();
   },
   openAdd(item: UnifiedItem) {
@@ -63,5 +64,6 @@ export const usePlaylistsVersion = () => useSyncExternalStore(subscribe, () => v
 export const canAddToPlaylist = (item: UnifiedItem) =>
   !item.isLive && (item.type === 'track' || item.type === 'mix' || item.type === 'podcast_episode');
 
-/** Für `onLongPress` in Listen: öffnet das Menü eines Songs oder Künstlers, sonst nichts. */
-export const longPressMenu = (item: UnifiedItem) => (canAddToPlaylist(item) || item.type === 'artist' ? () => playlistSheets.openMenu(item) : undefined);
+/** Für `onLongPress` in Listen: öffnet das Menü eines Songs oder Künstlers; mit `remove` (Startseite) für jeden Eintrag. */
+export const longPressMenu = (item: UnifiedItem, remove?: HomeRemoval) =>
+  remove || canAddToPlaylist(item) || item.type === 'artist' ? () => playlistSheets.openMenu(item, remove) : undefined;
