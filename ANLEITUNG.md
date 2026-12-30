@@ -123,7 +123,7 @@ Das ist ein Tipp aus der SideStore-Gemeinschaft, die Namen der Aktionen können 
 | Musik stoppt bei ausgeschaltetem Bildschirm | Android-Einstellungen → Apps → HomeBeat → Akku → **Nicht eingeschränkt**. |
 | Keine Mitteilungen zu Updates | Einstellungen → Updates prüfen. Auch hier hilft Akku → **Nicht eingeschränkt**. |
 | Eigene Musikdateien fehlen | Einstellungen → Lokale Musik: Zugriff erlauben, dann „Jetzt neu einlesen“. |
-| Leere Kachel „HomeBeat wird ausgeführt“, obwohl die App zu ist | Verschwindet beim nächsten Öffnen von HomeBeat oder bei der nächsten Prüfung im Hintergrund (alle paar Stunden). Die Diagnose vermerkt es im Startprotokoll („leere Kachel entfernt“). |
+| Leere Kachel „HomeBeat wird ausgeführt“, obwohl die App zu ist | Ab Version 0.7.2 verschwindet sie wenige Sekunden nach dem Wegwischen. Sonst beim nächsten Öffnen von HomeBeat oder bei der nächsten Prüfung im Hintergrund (alle paar Stunden). Die Diagnose vermerkt es im Startprotokoll („leere Kachel entfernt“). |
 | Symbol auf dem Startbildschirm verschwunden | Nach dem Wechsel des App-Symbols normal: In der App-Übersicht HomeBeat suchen und neu ablegen. |
 
 ---

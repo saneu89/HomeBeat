@@ -76,6 +76,9 @@ class SystemModule : Module() {
       mapOf("uri" to Uri.fromFile(folder).toString(), "free" to folder.usableSpace.toDouble())
     }
 
+    // Wächter fürs Wegwischen (TileCleanup.kt); starten darf ihn die App nur, solange sie sichtbar ist.
+    OnActivityEntersForeground { appContext.reactContext?.let { TaskWatcher.start(it.applicationContext) } }
+
     OnDestroy {
       sound?.stop()
       sound = null
