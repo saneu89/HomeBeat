@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 
 import { getFavoriteStations } from '@/database/libraryRepo';
-import { getRecentItems, getStartedItems, ownPlaylistId, type StartedItem } from '@/database/recentRepo';
+import { forgetStarted, getRecentItems, getStartedItems, hideRecent, ownPlaylistId, type StartedItem } from '@/database/recentRepo';
 import { getSetting, setSetting } from '@/database/settingsRepo';
 import { TYPE_LABEL, type UnifiedItem } from '@/types/UnifiedItem';
 
 import { albumTracks } from './albums';
 import { AudioPlayerService } from './AudioPlayerService';
+import { AutoService } from './AutoService';
 import { isContainer, openDetail } from './details';
-import { countdown, parseLayout, releasesFor, shortDate, type HomeLayout, type HomeSectionId, type Release } from './home';
+import { countdown, parseLayout, releasesFor, sectionTitle, shortDate, type HomeLayout, type HomeSectionId, type Release } from './home';
 import { getPersonalItems } from './personalTiles';
 import { allowedItems } from './playbackSettings';
 import { RecommendationService, type Recommendations } from './RecommendationService';
@@ -23,6 +25,39 @@ export interface HomeEntry {
   onPress: () => unknown;
   /** Angekündigte Veröffentlichung: mit Glocke für die Erinnerung. */
   upcoming?: Release;
+  /** „Weiterhören“ und „Kürzlich gehört“: Eintrag per Lang-Drück-Menü entfernen. */
+  remove?: HomeRemoval;
+}
+
+export interface HomeRemoval {
+  /** Name des Abschnitts für Menüpunkt und Meldung. */
+  section: string;
+  run: () => Promise<void>;
+}
+
+// Zählt Entfernungen, damit Startseite und „Alle anzeigen“ sofort neu laden.
+let version = 0;
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const useHomeVersion = () => useSyncExternalStore(subscribe, () => version);
+
+const removal = (id: 'recent' | 'continue', run: () => Promise<unknown>): HomeRemoval => ({
+  section: sectionTitle(id),
+  run: async () => {
+    await run();
+    version++;
+    listeners.forEach((l) => l());
+  },
+});
+
+/** Stelle löschen; ist die Folge noch geladen, merkt der Player sie erst nach erneutem Abspielen wieder. Auch im Auto sofort weg. */
+async function forget(started: StartedItem): Promise<void> {
+  const ids = await forgetStarted(started);
+  AudioPlayerService.forgetPosition(ids, started.context?.type === 'audiobook' ? started.context.id : undefined);
+  AutoService.refresh();
 }
 
 const LIMIT = 50;
@@ -56,7 +91,7 @@ export async function sectionEntries(id: HomeSectionId, data: Recommendations | 
   switch (id) {
     case 'recent': {
       const items = await getRecentItems(LIMIT);
-      return items.map((item) => ({ item, sub: typeAndArtist(item), onPress: () => open(item, items) }));
+      return items.map((item) => ({ item, sub: typeAndArtist(item), onPress: () => open(item, items), remove: removal(id, () => hideRecent(item)) }));
     }
     case 'artistReleases':
       return releasesFor(id, data?.releases ?? [], now).map((r) => ({
@@ -97,6 +132,7 @@ export async function sectionEntries(id: HomeSectionId, data: Recommendations | 
         sub: s.context?.title ?? s.item.artist,
         progress: Math.min(1, s.positionSec / s.durationSec),
         onPress: () => resume(s),
+        remove: removal(id, () => forget(s)),
       }));
   }
 }

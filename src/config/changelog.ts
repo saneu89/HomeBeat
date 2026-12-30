@@ -21,6 +21,12 @@ const android = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? [] : items);
 const ios = <T>(...items: T[]): T[] => (Platform.OS === 'ios' ? items : []);
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '2026-12-30-0.7.1-update3',
+    date: '30.12.2026',
+    title: 'Startseite aufräumen',
+    items: ['Neu: „Weiterhören“ und „Kürzlich gehört“ per langem Drücken aufräumen'],
+  },
   ...android<ChangelogEntry>({
     id: '2026-12-30-0.7.1-update2',
     date: '30.12.2026',

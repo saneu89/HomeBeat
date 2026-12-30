@@ -280,11 +280,18 @@ function onProgressTick(e: { mediaId: string; position: number; duration: number
   } else onEnded();
 }
 
+/** Aus „Weiterhören“ entfernt, aber noch geladen (uid): erst nach erneutem Abspielen wieder merken. */
+let forgotten: string | undefined;
+
 /** Stelle im laufenden Hörbuch oder Podcast merken („Weiterhören“). */
 function rememberPosition() {
   const s = playerStore.get();
   const entry = currentEntry(s);
   if (!entry || !SPEECH_TYPES.has(entry.item.type) || entry.item.isLive || s.loading || s.error || privateSession.get() || isPlaceholder()) return;
+  if (forgotten === entry.uid) {
+    if (!TrackPlayer.isPlaying()) return;
+    forgotten = undefined;
+  }
   const { position, duration } = progress();
   if (position < STARTED_AFTER_SEC || duration <= 0) return;
   const done = position > duration - FINISHED_BEFORE_END_SEC;
@@ -767,6 +774,12 @@ export const AudioPlayerService = {
 
   /** Ist in diesem Prozess ein Player eingerichtet? */
   hasPlayer: () => setupDone,
+
+  /** Stelle wurde aus „Weiterhören“ gelöscht (`ids`, beim Hörbuch `bookId`): Ist die Folge geladen und pausiert, nicht gleich wieder merken. */
+  forgetPosition(ids: readonly string[], bookId?: string) {
+    const entry = currentEntry();
+    if (entry && (ids.includes(entry.item.id) || (!!bookId && entry.context?.id === bookId))) forgotten = entry.uid;
+  },
 
   /**
    * Richtet den Player ein (nur einmal wirksam; nach `releaseWhenHidden` wieder). Aufgerufen beim Start der Oberfläche,

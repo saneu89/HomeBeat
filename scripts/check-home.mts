@@ -16,7 +16,7 @@ const { privateSession } = await import('../src/services/privacy.ts');
 const { followStore, followedAs, toggleFollow } = await import('../src/services/followStore.ts');
 const { toast } = await import('../src/services/toastStore.ts');
 const { getPosition, ownPlaylistItem, getRecentItems, savePosition } = await import('../src/database/recentRepo.ts');
-const { recordPlay } = await import('../src/database/trackRepo.ts');
+const { recordPlay, upsertTrack } = await import('../src/database/trackRepo.ts');
 const { clearHistory } = await import('../src/database/searchRepo.ts');
 const { createPlaylist, deletePlaylist } = await import('../src/database/playlistRepo.ts');
 const { exportLibrary } = await import('../src/database/backupRepo.ts');
@@ -135,7 +135,24 @@ globalThis.fetch = (async () => {
   assert.deepEqual(await recent(), ['a1', 'Album', 'Meine', 'einzeln'], 'einzeln gespielt → wieder als Song');
   await deletePlaylist(own.id);
   assert.deepEqual(await recent(), ['a1', 'Album', 'einzeln'], 'gelöschte Playlist verschwindet');
-  ok('Kürzlich gehört: Alben und Playlists zusammengefasst');
+
+  // Entfernen (Lang-Drück-Menü): nur aus der Liste, Verlauf bleibt; nach erneutem Hören wieder da.
+  const entries = async () => (await loadHome()).find((s) => s.id === 'recent')?.entries ?? [];
+  const removeRecent = async (title: string) => (await entries()).find((e) => e.item.title === title)!.remove!.run();
+  assert.equal((await entries())[0].remove?.section, 'Kürzlich gehört');
+  await removeRecent('a1');
+  await removeRecent('Album');
+  assert.deepEqual(await recent(), ['einzeln']);
+  const db = await getDb();
+  assert.equal((await db.getFirstAsync<{ play_count: number }>("SELECT play_count FROM history WHERE track_id = 'yt:a1'"))?.play_count, 2, 'Verlauf bleibt');
+  await wait();
+  await recordPlay(song('a1'));
+  await wait();
+  await recordPlay(song('a2'), album);
+  assert.deepEqual(await recent(), ['Album', 'a1', 'einzeln'], 'nach erneutem Hören wieder da');
+  await removeRecent('einzeln');
+  assert.deepEqual(await recent(), ['Album', 'a1']);
+  ok('Kürzlich gehört: Alben und Playlists zusammengefasst, Einträge entfernen');
 }
 
 // ── 4 Weiterhören ────────────────────────────────────
@@ -165,6 +182,31 @@ globalThis.fetch = (async () => {
   await tick();
   assert.equal(await getPosition('yt:buch/1'), undefined, 'private Sitzung merkt nichts');
   privateSession.set(false);
+
+  // Entfernen: beim Hörbuch alle Kapitel; die geladene, pausierte Folge kommt erst nach erneutem Abspielen zurück.
+  const folge = song('folge', { type: 'podcast_episode', title: 'Folge', durationSec: 1000 });
+  await upsertTrack(folge);
+  await upsertTrack(part(2));
+  await savePosition('yt:folge', 100, 1000);
+  await savePosition('yt:buch/2', 100, 1000, book);
+  await savePosition('yt:buch/1', 200, 1000, book);
+  await savePosition('yt:buch/1', 300, 1000); // ohne Zugehörigkeit (aus „Weiterhören“ im Auto gestartet)
+  const started = async () => (await loadHome()).find((s) => s.id === 'continue')?.entries ?? [];
+  assert.deepEqual((await started()).map((e) => [e.item.title, e.sub]), [['Kapitel 1', 'Buch'], ['Folge', 'Testband']], 'bleibt beim Hörbuch');
+  player.playing = false;
+  assert.equal((await started())[0].remove?.section, 'Weiterhören');
+  await (await started())[0].remove!.run();
+  assert.deepEqual((await started()).map((e) => e.item.title), ['Folge'], 'kein anderes Kapitel rückt nach');
+  player.position = 500;
+  emit('IsPlayingChanged');
+  await tick();
+  assert.equal(await getPosition('yt:buch/1'), undefined, 'pausiert: nicht gleich wieder da');
+  player.playing = true;
+  emit('IsPlayingChanged');
+  await until(async () => (await getPosition('yt:buch/1')) === 500);
+  player.playing = false;
+  for (const e of await started()) await e.remove!.run();
+  assert.equal((await loadHome()).some((s) => s.id === 'continue'), false, 'leerer Abschnitt verschwindet');
 
   await savePosition('yt:buch/1', 50, 1000, book);
   await replaceTrack('yt:buch/1', part(3));

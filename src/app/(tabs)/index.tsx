@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 
 import { HomeRow } from '@/components/HomeRow';
@@ -7,7 +7,7 @@ import { PillButton } from '@/components/ui/PillButton';
 import { Screen } from '@/components/ui/Screen';
 import { StateView } from '@/components/ui/StateView';
 import { greeting } from '@/services/home';
-import { loadHome, type HomeSection } from '@/services/HomeService';
+import { loadHome, useHomeVersion, type HomeSection } from '@/services/HomeService';
 import { playbackSettings, usePlaybackSettings } from '@/services/playbackSettings';
 import { RecommendationService } from '@/services/RecommendationService';
 import { toast } from '@/services/toastStore';
@@ -36,6 +36,12 @@ export default function StartScreen() {
       if (turn === latest.current) setState({ kind: 'error', message: errorText(e) });
     }
   }, []);
+
+  // Eintrag aus „Weiterhören“/„Kürzlich gehört“ entfernt: sofort neu laden (leere Abschnitte verschwinden).
+  const homeVersion = useHomeVersion();
+  useEffect(() => {
+    if (homeVersion > 0) void show();
+  }, [homeVersion, show]);
 
   useFocusEffect(
     useCallback(() => {

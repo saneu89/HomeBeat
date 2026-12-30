@@ -17,6 +17,7 @@ import {
 import { CoverPicker, PlaylistArt, useCoverDraft } from '@/components/PlaylistCover';
 import { DEFAULT_ICON } from '@/utils/playlistCover';
 import { DownloadService, useDownload } from '@/services/DownloadService';
+import type { HomeRemoval } from '@/services/HomeService';
 import { toggleFavoriteItem, useIsFavorite } from '@/services/favoritesStore';
 import { toggleFollow, useIsFollowed } from '@/services/followStore';
 import { canAddToPlaylist, playlistSheets, usePlaylistSheet } from '@/services/playlistStore';
@@ -32,10 +33,13 @@ import { pluralize } from '@/utils/format';
 export function PlaylistSheets() {
   const sheet = usePlaylistSheet();
   const menu = sheet?.kind === 'menu' ? sheet.item : null;
+  const remove = sheet?.kind === 'menu' ? sheet.remove : undefined;
+  const kind = !menu ? null : menu.type === 'artist' ? 'artist' : canAddToPlaylist(menu) ? 'track' : 'other';
   return (
     <>
-      <TrackMenuSheet item={menu?.type === 'artist' ? null : menu} />
-      <ArtistMenuSheet item={menu?.type === 'artist' ? menu : null} />
+      <TrackMenuSheet item={kind === 'track' ? menu : null} remove={remove} />
+      <ArtistMenuSheet item={kind === 'artist' ? menu : null} remove={remove} />
+      <RemoveMenuSheet item={kind === 'other' ? menu : null} remove={remove} />
       <PlusSheet visible={sheet?.kind === 'plus'} />
       <AddToPlaylistSheet item={sheet?.kind === 'add' ? sheet.item : null} />
       <CreatePlaylistSheet visible={sheet?.kind === 'create'} preselect={sheet?.kind === 'create' ? sheet.preselect : undefined} />
@@ -61,7 +65,34 @@ function PlusSheet({ visible }: { visible: boolean }) {
   );
 }
 
-function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
+/** „Aus ‚Weiterhören‘ entfernen“ bzw. „Aus ‚Kürzlich gehört‘ entfernen“ (Startseite). */
+function RemoveRow({ remove }: { remove?: HomeRemoval }) {
+  if (!remove) return null;
+  const run = async () => {
+    playlistSheets.close();
+    try {
+      await remove.run();
+      toast.show(`Aus „${remove.section}“ entfernt`);
+    } catch (e) {
+      toast.show(`Entfernen fehlgeschlagen: ${errorText(e)}`, 4000);
+    }
+  };
+  return <Row icon="✕" label={`Aus „${remove.section}“ entfernen`} onPress={run} />;
+}
+
+/** Alben, Playlists, Sender usw. auf der Startseite: haben sonst kein Menü. */
+function RemoveMenuSheet({ item, remove }: { item: UnifiedItem | null; remove?: HomeRemoval }) {
+  const styles = useStyles();
+  return (
+    <Sheet visible={!!item && !!remove} title={item?.title ?? ''} onClose={playlistSheets.close}>
+      <View style={styles.list}>
+        <RemoveRow remove={remove} />
+      </View>
+    </Sheet>
+  );
+}
+
+function TrackMenuSheet({ item, remove }: { item: UnifiedItem | null; remove?: HomeRemoval }) {
   const styles = useStyles();
   const favorite = useIsFavorite(item?.id);
   const download = useDownload(item?.id);
@@ -122,13 +153,14 @@ function TrackMenuSheet({ item }: { item: UnifiedItem | null }) {
           {item.type === 'track' && item.artist ? (
             <Row icon="🎤" label="Zum Künstler" sub={item.artist} onPress={() => toArtist(item.artist)} />
           ) : null}
+          <RemoveRow remove={remove} />
         </View>
       ) : null}
     </Sheet>
   );
 }
 
-function ArtistMenuSheet({ item }: { item: UnifiedItem | null }) {
+function ArtistMenuSheet({ item, remove }: { item: UnifiedItem | null; remove?: HomeRemoval }) {
   const styles = useStyles();
   const followed = useIsFollowed(item);
   const run = (action: (artist: UnifiedItem) => unknown) => () => {
@@ -140,6 +172,7 @@ function ArtistMenuSheet({ item }: { item: UnifiedItem | null }) {
       <View style={styles.list}>
         <Row icon={followed ? '✓' : '➕'} label={followed ? 'Nicht mehr folgen' : 'Folgen'} onPress={run(toggleFollow)} />
         <Row icon="🎤" label="Zur Künstlerseite" onPress={run(openArtist)} />
+        <RemoveRow remove={remove} />
       </View>
     </Sheet>
   );

@@ -31,7 +31,7 @@ export async function getRecentItems(limit = 50): Promise<UnifiedItem[]> {
   const db = await getDb();
   const songs = await db.getAllAsync<TrackRow & { last_played_at: number }>(
     `SELECT t.*, h.last_played_at FROM history h JOIN tracks t ON t.id = h.track_id
-     WHERE h.context_id IS NULL AND h.play_count > 0 ORDER BY h.last_played_at DESC LIMIT ?`,
+     WHERE h.context_id IS NULL AND h.play_count > 0 AND (h.hidden_at IS NULL OR h.last_played_at > h.hidden_at) ORDER BY h.last_played_at DESC LIMIT ?`,
     limit,
   );
   const contexts = await db.getAllAsync<{ item: string; played_at: number }>('SELECT item, played_at FROM play_contexts ORDER BY played_at DESC LIMIT ?', limit);
@@ -52,6 +52,13 @@ export async function getRecentItems(limit = 50): Promise<UnifiedItem[]> {
     .map((r) => r.item);
 }
 
+/** Nur aus „Kürzlich gehört“ nehmen (Verlauf und Empfehlungen bleiben); nach dem nächsten Hören steht der Eintrag wieder da. */
+export async function hideRecent(item: UnifiedItem): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM play_contexts WHERE id = ?', item.id);
+  await db.runAsync('UPDATE history SET hidden_at = ? WHERE track_id = ?', Date.now(), item.id);
+}
+
 export interface StartedItem {
   item: UnifiedItem;
   /** Hörbuch oder Podcast, zu dem die Folge gehört. */
@@ -63,11 +70,14 @@ export interface StartedItem {
 export async function savePosition(id: string, positionSec: number, durationSec: number, context?: UnifiedItem): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    'INSERT OR REPLACE INTO play_positions (track_id, position_sec, duration_sec, context, updated_at) VALUES (?, ?, ?, ?, ?)',
+    // Ohne Zugehörigkeit (z. B. aus „Weiterhören“ im Auto gestartet) bleibt die bisherige, sonst zählte jedes Kapitel einzeln.
+    `INSERT OR REPLACE INTO play_positions (track_id, position_sec, duration_sec, context, updated_at)
+     VALUES (?, ?, ?, COALESCE(?, (SELECT context FROM play_positions WHERE track_id = ?)), ?)`,
     id,
     positionSec,
     durationSec,
     context ? JSON.stringify(context) : null,
+    id,
     Date.now(),
   );
 }
@@ -80,6 +90,18 @@ export async function getPosition(id: string): Promise<number | undefined> {
 export async function deletePosition(id: string): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM play_positions WHERE track_id = ?', id);
+}
+
+/** Aus „Weiterhören“ nehmen: die gemerkte Stelle, beim Hörbuch die aller Kapitel (sonst rückt das nächste nach). Liefert die Song-IDs. */
+export async function forgetStarted({ item, context }: Pick<StartedItem, 'item' | 'context'>): Promise<string[]> {
+  const db = await getDb();
+  const book = context?.type === 'audiobook' ? context.id : undefined;
+  const rows = await db.getAllAsync<{ track_id: string; context: string | null }>('SELECT track_id, context FROM play_positions');
+  const ids = rows
+    .filter((r) => r.track_id === item.id || (!!book && !!r.context && (JSON.parse(r.context) as UnifiedItem).id === book))
+    .map((r) => r.track_id);
+  if (ids.length) await db.runAsync(`DELETE FROM play_positions WHERE track_id IN (${ids.map(() => '?').join(', ')})`, ...ids);
+  return ids;
 }
 
 /** „Weiterhören“: angefangene Folgen und Kapitel, zuletzt gehörte zuerst; je Hörbuch nur die neueste Stelle. */

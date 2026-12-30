@@ -39,13 +39,13 @@ export function HomeRow({ section }: { section: HomeSection }) {
   );
 }
 
-function HomeCard({ entry: { item, sub, progress, onPress, upcoming } }: { entry: HomeEntry }) {
+function HomeCard({ entry: { item, sub, progress, onPress, upcoming, remove } }: { entry: HomeEntry }) {
   const styles = useStyles();
   const { design } = useTheme();
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={longPressMenu(item)}
+      onLongPress={longPressMenu(item, remove)}
       accessibilityRole="button"
       accessibilityLabel={[item.title, sub, progress !== undefined ? `${Math.round(progress * 100)} Prozent gehört` : ''].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>

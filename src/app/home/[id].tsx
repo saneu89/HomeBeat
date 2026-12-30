@@ -8,7 +8,7 @@ import { PlayAllButtons } from '@/components/ui/PlayAllButtons';
 import { StateView } from '@/components/ui/StateView';
 import { TrackCard } from '@/components/ui/TrackCard';
 import { sectionTitle, type HomeSectionId } from '@/services/home';
-import { loadHomeList, type HomeEntry } from '@/services/HomeService';
+import { loadHomeList, useHomeVersion, type HomeEntry } from '@/services/HomeService';
 import { longPressMenu } from '@/services/playlistStore';
 import { spacing } from '@/theme/theme';
 import { themedStyles } from '@/theme/ThemeContext';
@@ -30,7 +30,7 @@ export default function HomeListScreen() {
       .then((entries) => setState({ kind: 'ready', entries }))
       .catch((e: unknown) => setState({ kind: 'error', message: errorText(e) }));
   }, [id, name]);
-  useReload(load, 0);
+  useReload(load, useHomeVersion());
 
   const songs = state.kind === 'ready' ? state.entries.map((e) => e.item).filter((i) => i.type === 'track') : [];
   return (
@@ -53,7 +53,7 @@ export default function HomeListScreen() {
           initialNumToRender={12}
           windowSize={7}
           ListHeaderComponent={songs.length > 1 ? <PlayAllButtons getItems={async () => songs} /> : undefined}
-          renderItem={({ item: { item, sub, progress, onPress, upcoming } }) => (
+          renderItem={({ item: { item, sub, progress, onPress, upcoming, remove } }) => (
             <TrackCard
               title={item.title}
               subtitle={sub}
@@ -61,7 +61,7 @@ export default function HomeListScreen() {
               round={item.type === 'artist'}
               fallbackIcon={item.icon ?? TYPE_ICON[item.type]}
               onPress={onPress}
-              onLongPress={longPressMenu(item)}
+              onLongPress={longPressMenu(item, remove)}
               downloadId={item.id}
               meta={upcoming ? <ReminderButton release={upcoming} /> : progress !== undefined ? `${Math.round(progress * 100)} %` : formatDuration(item.durationSec)}
             />
